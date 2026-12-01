@@ -30,16 +30,20 @@ fn sources(h: &H, n: usize, len: usize) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Run a throttled copy until the on-disk journal holds at least `min_records` records,
-/// then pause it and return the journal as a crash would have left it.
+/// Run a throttled copy until at least `min_records` items are through, pause it, and
+/// return the on-disk journal (with those records) as a crash would have left it.
 fn interrupted_copy(j: &J, srcs: &[PathBuf], min_records: usize) -> (JobId, JournalJob) {
     let kind = JobKind::Copy { sources: srcs.to_vec(), dest_dir: j.h.p("dst"), rename_to: None };
     let id = j.h.engine.submit(throttled(kind, 200_000));
+    // Pause as soon as enough items are through, and only then wait for the journal: a
+    // journal write can take longer than the rest of the copy on a busy disk, and a
+    // finished job removes its journal.
+    wait_for(Duration::from_secs(20), || (j.h.snap(id).progress.items_done >= min_records as u64).then_some(()));
+    j.h.engine.pause(id);
     let job = wait_for(Duration::from_secs(20), || {
         let jobs = journal::read_journal(&j.path)?;
         jobs.into_iter().find(|jj| jj.records.len() >= min_records)
     });
-    j.h.engine.pause(id);
     (id, job)
 }
 
