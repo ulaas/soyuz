@@ -159,11 +159,11 @@ pub fn find(want: &FontWant) -> Option<(FontBytes, u32)> {
         }
         let bytes = Arc::new(std::fs::read(&path).ok()?);
         log::debug!("PDF font fallback: {} face {index}", path.display());
-        files.lock().insert(path, bytes.clone());
+        // Two workers can get here at once: the first copy read stays, the other is dropped.
+        let bytes = files.lock().entry(path).or_insert(bytes).clone();
         Some((bytes, index))
     });
-    memo.lock().insert(want.clone(), found.clone());
-    found
+    memo.lock().entry(want.clone()).or_insert(found).clone()
 }
 
 #[cfg(test)]
