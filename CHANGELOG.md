@@ -5,6 +5,22 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.8.10 (2026-12-02)
+
+### Fixes and security
+
+- fix(app): PDF find reports its pages in order, so a finished search no longer stays at "searching" (3766593)
+- fix(app): two PDF workers resolving the same fallback font share one copy of it (52ad7de)
+- fix(jobs): the crash-journal tests pause the copy before they wait for the journal (d0e8d6e)
+
+### Documentation
+
+- docs: changelog for 0.8.9 (ec184ad)
+
+### Other
+
+- release: 0.8.10 (a finished PDF search no longer stays at "searching") (3e83a48)
+
 ## 0.8.9 (2026-11-28)
 
 ### Other features
