@@ -472,10 +472,13 @@ impl Shared {
                     }
                 };
                 let matches = text::find(&t, &query);
+                // Report before queuing the next step: another worker could run it and
+                // report first, and the event with `searched == total` must come last.
+                self.send(Event::FindProgress { id: *id, page: p, matches, searched: n + 1, total });
                 if n + 1 < total {
                     self.push(Work::FindStep { id: *id, n: n + 1 }, prio::FIND);
                 }
-                Ok(Some(Event::FindProgress { id: *id, page: p, matches, searched: n + 1, total }))
+                Ok(None)
             }
             #[cfg(test)]
             Work::Test(TestOp::SleepMs(ms)) => {
@@ -849,6 +852,30 @@ mod tests {
             .sum();
         assert_eq!(hits, 1);
         s.cancel_find();
+    }
+
+    /// With several workers the steps of a sweep still report in order: the event with
+    /// `searched == total` is the last one (the viewer's "done" depends on it).
+    #[test]
+    fn find_progress_arrives_in_order_with_several_workers() {
+        let mut s = session(fixtures::many_pages(6), None, SessionCfg { threads: 4, ..Default::default() });
+        opened(&mut s);
+        // The first sweep fills the text cache: later steps take no time, the worst case.
+        for round in 0..300 {
+            let id = s.find(Query { text: "sweep".into(), ..Default::default() }, round % 6);
+            let ev = until(
+                &mut s,
+                |e| matches!(e, Event::FindProgress { id: i, searched, total, .. } if *i == id && searched == total),
+            );
+            let order: Vec<u32> = ev
+                .iter()
+                .filter_map(|e| match e {
+                    Event::FindProgress { id: i, searched, .. } if *i == id => Some(*searched),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(order, [1, 2, 3, 4, 5, 6], "round {round}");
+        }
     }
 
     #[test]
