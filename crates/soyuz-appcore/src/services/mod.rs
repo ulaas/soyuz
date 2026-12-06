@@ -45,6 +45,7 @@ pub mod store_file;
 pub mod tags;
 pub mod thumb_disk;
 pub mod thumb_folder;
+pub mod thumb_model;
 pub mod thumb_video;
 pub mod thumbs;
 pub mod timeline;

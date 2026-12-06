@@ -727,6 +727,11 @@ pub fn apply_core_settings(c: &Config) {
         crate::services::preview_pdf::engine_kind(c.preview.pdf_engine),
     );
     crate::services::thumbs::set_video_frames(c.appearance.video_thumbnails);
+    crate::services::thumb_model::configure(
+        c.appearance.model_thumbnails,
+        c.appearance.drawing_thumbnails,
+        &c.viewers.cad_view,
+    );
     crate::services::thumbs::set_program_icons(c.appearance.program_icons);
     crate::services::thumb_video::set_poster_secs(c.media.poster_secs);
     crate::services::media::configure(&c.media);

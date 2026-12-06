@@ -310,6 +310,22 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
         r.row_kw(
+            tr!("settings-appearance-model-thumbs"),
+            tr!("settings-appearance-model-thumbs-desc"),
+            "3d model mesh stl obj ply 3mf gltf glb off render",
+            |ui| {
+                switch(ui, &mut d.appearance.model_thumbnails);
+            },
+        );
+        r.row_kw(
+            tr!("settings-appearance-drawing-thumbs"),
+            tr!("settings-appearance-drawing-thumbs-desc"),
+            "cad dxf dwg drawing autocad plan",
+            |ui| {
+                switch(ui, &mut d.appearance.drawing_thumbnails);
+            },
+        );
+        r.row_kw(
             tr!("settings-appearance-program-icons"),
             tr!("settings-appearance-program-icons-desc"),
             "exe program application icon executable",

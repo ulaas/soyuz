@@ -182,6 +182,109 @@ fn stats(times: &[f64]) -> (f64, f64) {
     (worst, p95)
 }
 
+/// A binary STL UV sphere (`n` rings and segments) of radius `r`.
+fn sphere_stl(n: usize, r: f32) -> Vec<u8> {
+    let at = |i: usize, j: usize| {
+        let (t, p) = (std::f32::consts::PI * i as f32 / n as f32, std::f32::consts::TAU * j as f32 / n as f32);
+        [r * t.sin() * p.cos(), r * t.sin() * p.sin(), r * t.cos()]
+    };
+    let mut tris = Vec::new();
+    for i in 0..n {
+        for j in 0..n {
+            let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+            tris.push([a, b, c]);
+            tris.push([a, c, d]);
+        }
+    }
+    let mut out = vec![0u8; 80];
+    out.extend_from_slice(&(tris.len() as u32).to_le_bytes());
+    for t in tris {
+        out.extend_from_slice(&[0; 12]);
+        for v in t {
+            for c in v {
+                out.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        out.extend_from_slice(&[0; 2]);
+    }
+    out
+}
+
+/// An ASCII DXF: an `n` × `n` grid of lines and a circle in each cell.
+fn grid_dxf(n: usize) -> String {
+    let mut s = String::from(
+        "  0
+SECTION
+  2
+ENTITIES
+",
+    );
+    for i in 0..=n {
+        let v = i * 10;
+        let m = n * 10;
+        s.push_str(&format!(
+            "  0
+LINE
+  8
+0
+ 10
+{v}
+ 20
+0
+ 11
+{v}
+ 21
+{m}
+"
+        ));
+        s.push_str(&format!(
+            "  0
+LINE
+  8
+0
+ 10
+0
+ 20
+{v}
+ 11
+{m}
+ 21
+{v}
+"
+        ));
+    }
+    for i in 0..n {
+        for j in 0..n {
+            let c = 1 + (i + j) % 6;
+            s.push_str(&format!(
+                "  0
+CIRCLE
+  8
+0
+ 62
+{c}
+ 10
+{}
+ 20
+{}
+ 40
+3.5
+",
+                i * 10 + 5,
+                j * 10 + 5
+            ));
+        }
+    }
+    s.push_str(
+        "  0
+ENDSEC
+  0
+EOF
+",
+    );
+    s
+}
+
 #[test]
 #[ignore = "launches the GUI; run manually or in a desktop CI job"]
 fn scripted_tour_stays_within_frame_budget() {
@@ -217,6 +320,13 @@ fn scripted_tour_stays_within_frame_budget() {
     // A 200-page PDF for the viewer step.
     let book = data.join("book.pdf");
     std::fs::write(&book, text_pdf(200)).unwrap();
+    // Models and drawings for the thumbnail grid and the CAD / mesh viewer tabs.
+    let cad = data.join("cad");
+    std::fs::create_dir(&cad).unwrap();
+    for i in 0..24 {
+        std::fs::write(cad.join(format!("part_{i:02}.stl")), sphere_stl(48, 1.0 + i as f32 * 0.05)).unwrap();
+        std::fs::write(cad.join(format!("plan_{i:02}.dxf")), grid_dxf(40 + i)).unwrap();
+    }
     // Portable copy of the binary.
     let bin = tmp.path().join("bin");
     std::fs::create_dir(&bin).unwrap();
@@ -296,6 +406,23 @@ fn scripted_tour_stays_within_frame_budget() {
         "wait:500".into(),
         "editor:close".into(),
         "wait:300".into(),
+        // Model and drawing thumbnails in the grid, then the CAD and mesh viewer tabs.
+        format!("cd:{}", cad.display()),
+        "view_grid".into(),
+        "mark:cad".into(),
+        "wait:2500".into(),
+        "scroll:4000".into(),
+        "wait:800".into(),
+        format!("view:{}", cad.join("plan_05.dxf").display()),
+        "editor:maximize".into(),
+        "wait:1500".into(),
+        "editor:close".into(),
+        "wait:300".into(),
+        format!("view:{}", cad.join("part_05.stl").display()),
+        "editor:maximize".into(),
+        "wait:1500".into(),
+        "editor:close".into(),
+        "wait:300".into(),
         "mark:end".into(),
         "quit".into(),
     ]
@@ -332,9 +459,12 @@ fn scripted_tour_stays_within_frame_budget() {
     assert!(times.len() > 10, "too few frames logged:\n{log}");
     let (worst, p95) = stats(&times);
     println!("{} frames after load: worst {worst:.2} ms, p95 {p95:.2} ms (budget {budget} ms)", times.len());
-    for (name, from, to) in
-        [("720p CPU RGBA", "cpu", "gpu"), ("720p GPU YUV", "gpu", "pdf"), ("PDF viewer", "pdf", "end")]
-    {
+    for (name, from, to) in [
+        ("720p CPU RGBA", "cpu", "gpu"),
+        ("720p GPU YUV", "gpu", "pdf"),
+        ("PDF viewer", "pdf", "cad"),
+        ("Models / drawings", "cad", "end"),
+    ] {
         let seg = frame_times_until(&log, from, Some(to));
         let (w, p) = stats(&seg);
         println!("  {name}: {} frames, worst {w:.2} ms, p95 {p:.2} ms", seg.len());

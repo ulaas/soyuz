@@ -300,6 +300,7 @@ fn body(
                             } else if thumbs::is_thumbnailable(&e.path)
                                 || crate::services::thumb_video::is_video(&e.path)
                                 || thumbs::is_pdf_thumbnailable(&e.path)
+                                || thumbs::is_format_thumbnailable(&e.path)
                             {
                                 let (tex, label) = v.services.thumbs.get_labeled(&key());
                                 CellVisual { tex, label, ..Default::default() }
