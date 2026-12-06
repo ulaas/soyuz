@@ -21,6 +21,7 @@ pub mod aci;
 pub mod dxf;
 pub mod geo;
 pub mod geom;
+pub mod midi;
 pub mod reader;
 #[cfg(test)]
 mod tests;
@@ -376,6 +377,10 @@ pub fn load(format: Format, input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) ->
             dwg_facts(&head)
         }
         Format::Gpx | Format::Kml | Format::Kmz | Format::GeoJson => geo::load(format, input, caps, ctl),
+        Format::Midi => {
+            let data = input.read_capped(caps.max_file_bytes)?;
+            midi::parse(&data, caps, ctl)
+        }
         other => Err(LoadError::Unsupported(other)),
     }
 }

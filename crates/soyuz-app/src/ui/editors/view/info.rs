@@ -73,6 +73,14 @@ fn kind_glyph(k: SectionKind) -> &'static str {
         SectionKind::Event => ph::CALENDAR_BLANK,
         SectionKind::Todo => ph::CHECK_SQUARE,
         SectionKind::Contact => ph::USER_CIRCLE,
+        SectionKind::Executable => ph::CPU,
+        SectionKind::Security => ph::SHIELD_CHECK,
+        SectionKind::Version => ph::TAG,
+        SectionKind::Sections => ph::STACK,
+        SectionKind::Imports => ph::SIGN_IN,
+        SectionKind::Exports => ph::SIGN_OUT,
+        SectionKind::Libraries => ph::BOOKS,
+        SectionKind::LoadCommands => ph::LIST_BULLETS,
     }
 }
 
@@ -363,7 +371,7 @@ fn card(
     if !collapsed && !s.tree.is_empty() && (q.is_none() || matches!(k, Keep::All | Keep::Some { tree: true, .. })) {
         let cap = if look.compact { 8 } else { usize::MAX };
         for (i, n) in s.tree.iter().enumerate() {
-            walk_tree(n, vec![i], 0, view.as_deref(), path, q, &mut tree_rows, cap);
+            walk_tree(n, vec![i], 0, view.as_deref(), path, q, &mut tree_rows, cap, s.items);
         }
     }
     let tree_row_h = look.sz(24.0);
@@ -543,13 +551,14 @@ fn card(
                 continue;
             }
             let tid = cid.with(("node", &node_path));
-            let dir = n.is_dir();
+            // Name lists (`items`): only branches with children are folders.
+            let dir = if s.items { !n.children.is_empty() } else { n.is_dir() };
             let resp = ui.interact(tr_, tid, if look.interactive { Sense::click() } else { Sense::hover() });
             if look.interactive && resp.hovered() {
                 ui.painter().rect_filled(tr_, radius::same(radius::ROW), p.bg_surface2);
             }
             let x0 = tr_.left() + 10.0 + depth as f32 * look.sz(16.0);
-            let open = view.as_ref().is_none_or(|v| v.node_open(path, &node_path)) || q.is_some();
+            let open = view.as_ref().map_or(!s.items, |v| v.node_open_in(path, &node_path, s.items)) || q.is_some();
             if dir && !n.children.is_empty() {
                 let chev = if open { ph::CARET_DOWN } else { ph::CARET_RIGHT };
                 ui.painter().text(
@@ -560,8 +569,13 @@ fn card(
                     p.text_tertiary,
                 );
             }
-            let glyph = if dir { ph::FOLDER_SIMPLE } else { ph::FILE };
-            let gc = if dir { p.glyph_folder } else { p.text_secondary };
+            let glyph = match (s.items, dir) {
+                (true, true) => ph::BOOKS,
+                (true, false) => ph::FUNCTION,
+                (false, true) => ph::FOLDER_SIMPLE,
+                (false, false) => ph::FILE,
+            };
+            let gc = if dir && !s.items { p.glyph_folder } else { p.text_secondary };
             ui.painter().text(
                 pos2(x0 + 20.0, tr_.center().y),
                 Align2::CENTER_CENTER,
@@ -569,7 +583,11 @@ fn card(
                 icons::font(look.sz(13.0)),
                 gc,
             );
-            let size = soyuz_core::size::format_size(n.total(), soyuz_core::size::SizeStyle::Binary);
+            let size = match (s.items, dir) {
+                (true, true) => n.children.len().to_string(),
+                (true, false) => String::new(),
+                _ => soyuz_core::size::format_size(n.total(), soyuz_core::size::SizeStyle::Binary),
+            };
             let sg = ui.painter().layout_no_wrap(size, crate::theme::font::numbers(look.sz(12.0)), p.text_secondary);
             let sx = tr_.right() - 10.0 - sg.size().x;
             let ng = crate::ui::widgets::trunc_galley(
@@ -603,17 +621,18 @@ fn walk_tree<'a>(
     q: Option<&str>,
     out: &mut Vec<(Vec<usize>, &'a InfoNode, usize)>,
     cap: usize,
+    folded: bool,
 ) {
     if out.len() >= cap || q.is_some_and(|q| !node_matches(n, q)) {
         return;
     }
-    let open = q.is_some() || view.is_none_or(|v| v.node_open(section, &node_path));
+    let open = q.is_some() || view.map_or(!folded, |v| v.node_open_in(section, &node_path, folded));
     out.push((node_path.clone(), n, depth));
     if open {
         for (i, c) in n.children.iter().enumerate() {
             let mut cp = node_path.clone();
             cp.push(i);
-            walk_tree(c, cp, depth + 1, view, section, q, out, cap);
+            walk_tree(c, cp, depth + 1, view, section, q, out, cap, folded);
         }
     }
 }

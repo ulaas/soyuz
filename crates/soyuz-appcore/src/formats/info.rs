@@ -18,6 +18,7 @@
 //!
 //! Labels are translated at load time (the model is rebuilt when the file is opened again).
 
+pub mod exe;
 pub mod ical;
 pub mod torrent;
 pub mod x509;
@@ -112,6 +113,22 @@ pub enum SectionKind {
     Event,
     Todo,
     Contact,
+    /// An executable's header (PE / ELF / Mach-O).
+    Executable,
+    /// Loader-enforced security features (ASLR, DEP / NX, CFG, RELRO).
+    Security,
+    /// A Windows version resource.
+    Version,
+    /// Sections or segments of a binary.
+    Sections,
+    /// Imported names (by library).
+    Imports,
+    /// Exported names.
+    Exports,
+    /// Linked libraries.
+    Libraries,
+    /// Mach-O load commands.
+    LoadCommands,
 }
 
 /// A short status chip next to a section title ("Expired", "Valid").
@@ -169,6 +186,9 @@ pub struct InfoSection {
     /// A tree (a torrent's files).
     pub tree: Vec<InfoNode>,
     pub photo: Option<Photo>,
+    /// The tree lists names (imports, libraries, symbols), not files: branches show their
+    /// child count instead of a size, leaves show no size, and branches start folded.
+    pub items: bool,
 }
 
 impl InfoSection {
@@ -223,6 +243,7 @@ pub fn load(format: Format, input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) ->
         Format::Torrent => torrent::load(&data, caps, ctl)?,
         Format::Ics => ical::load_ics(&data, caps, ctl, SystemTime::now())?,
         Format::Vcf => ical::load_vcf(&data, caps, ctl)?,
+        Format::Executable => exe::load(&data, caps, ctl)?,
         other => return Err(LoadError::Unsupported(other)),
     };
     if doc.sections.is_empty() {

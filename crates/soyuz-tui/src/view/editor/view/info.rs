@@ -17,12 +17,24 @@ fn safe(s: &str) -> String {
     crate::dialog::safe(s)
 }
 
-fn tree(n: &InfoNode, depth: usize, out: &mut Vec<String>, left: &mut usize) {
+fn tree(n: &InfoNode, depth: usize, out: &mut Vec<String>, left: &mut usize, items: bool) {
     if *left == 0 {
         return;
     }
     *left -= 1;
     let pad = "  ".repeat(depth + 1);
+    if items {
+        // Name lists (imports, libraries): branches carry their count, leaves no size.
+        if n.children.is_empty() {
+            out.push(format!("{pad}  {}", safe(&n.name)));
+        } else {
+            out.push(format!("{pad}▾ {}  ({})", safe(&n.name), n.children.len()));
+        }
+        for c in &n.children {
+            tree(c, depth + 1, out, left, items);
+        }
+        return;
+    }
     let size = soyuz_core::size::format_size(n.total(), soyuz_core::size::SizeStyle::Binary);
     if n.is_dir() {
         out.push(format!("{pad}▾ {}/  {size}", safe(&n.name)));
@@ -30,7 +42,7 @@ fn tree(n: &InfoNode, depth: usize, out: &mut Vec<String>, left: &mut usize) {
         out.push(format!("{pad}  {}  {size}", safe(&n.name)));
     }
     for c in &n.children {
-        tree(c, depth + 1, out, left);
+        tree(c, depth + 1, out, left, false);
     }
 }
 
@@ -57,7 +69,7 @@ fn section(s: &InfoSection, depth: usize, out: &mut Vec<String>) {
     let mut left = TREE_MAX;
     let total: u64 = s.tree.iter().map(count_nodes).sum();
     for n in &s.tree {
-        tree(n, depth, out, &mut left);
+        tree(n, depth, out, &mut left, s.items);
     }
     if total > TREE_MAX as u64 {
         out.push(format!("{pad}  {}", tr!("viewer-info-more", count = total - TREE_MAX as u64)));

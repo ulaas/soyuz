@@ -154,7 +154,13 @@ impl InfoView {
 
     /// A tree folder is open: top-level nodes by default, deeper ones when toggled.
     pub fn node_open(&self, section: &[usize], node: &[usize]) -> bool {
-        let default = node.len() <= 1;
+        self.node_open_in(section, node, false)
+    }
+
+    /// [`InfoView::node_open`] for a section whose branches start `folded` (name lists:
+    /// [`crate::formats::info::InfoSection::items`]).
+    pub fn node_open_in(&self, section: &[usize], node: &[usize], folded: bool) -> bool {
+        let default = node.len() <= 1 && !folded;
         default != self.toggled.contains(&(section.to_vec(), node.to_vec()))
     }
 
