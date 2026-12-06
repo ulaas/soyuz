@@ -49,6 +49,10 @@ pub enum Kind {
     Pdf,
     /// The icon in a program's resources (`soyuz_fs::exe_icon`).
     ProgramIcon,
+    /// A 3D model rendered by `thumb_model` (source tag: its renderer version).
+    Model,
+    /// A CAD drawing rendered by `thumb_model` (source tag: renderer and drawing style).
+    Drawing,
 }
 
 /// Stable 64-bit FNV-1a (the std hasher is not stable across Rust releases).

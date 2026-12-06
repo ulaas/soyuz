@@ -118,6 +118,8 @@ impl Default for Appearance {
             folder_thumbnails: true,
             video_thumbnails: true,
             pdf_thumbnails: true,
+            model_thumbnails: true,
+            drawing_thumbnails: true,
             program_icons: true,
             os_thumbnail_cache: true,
             write_os_thumbnails: true,

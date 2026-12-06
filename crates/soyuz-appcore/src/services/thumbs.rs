@@ -10,7 +10,8 @@
 //!
 //! Besides pictures, workers make video thumbnails (the FFmpeg libraries, `thumb_video`;
 //! without them a duration label only), PDF first pages (the engine of `[preview]
-//! pdf_engine`: hayro, or pdfium when chosen and found), folder mosaics (`thumb_folder`) and program icons (the icon in an
+//! pdf_engine`: hayro, or pdfium when chosen and found), 3D models and CAD drawings
+//! (`thumb_model`, `[appearance] model_thumbnails` / `drawing_thumbnails`), folder mosaics (`thumb_folder`) and program icons (the icon in an
 //! `.exe`'s resources, `soyuz_fs::exe_icon`); every decoded result also goes
 //! through the on-disk cache (`thumb_disk`) so it survives restarts. On Linux / BSD,
 //! pictures, video frames and PDF pages Soyuz makes itself are also written to the shared
@@ -211,6 +212,12 @@ pub fn is_pdf_thumbnailable(path: &Path) -> bool {
     PDF_PAGES.load(Ordering::Relaxed) && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
 }
 
+/// A 3D model or CAD drawing that gets a rendered thumbnail (`[appearance]
+/// model_thumbnails` / `drawing_thumbnails`; by name, no I/O).
+pub fn is_format_thumbnailable(path: &Path) -> bool {
+    super::thumb_model::is_model(path) || super::thumb_model::is_drawing(path)
+}
+
 /// What the slots add up to, kept as they change: eviction checks it after every decode
 /// while the UI thread waits for the same lock.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -308,6 +315,9 @@ struct Shared {
     frame: AtomicU64,
     /// [`now_secs`] at the latest [`Thumbs::begin_frame`].
     frame_secs: AtomicU64,
+    /// The drawing style the drawing thumbnails in `slots` were made with
+    /// (`thumb_model::style_generation`).
+    drawing_gen: AtomicU64,
 }
 
 pub struct Thumbs {
@@ -345,6 +355,7 @@ impl Thumbs {
             slots: Mutex::new(SlotTable::default()),
             frame: AtomicU64::new(0),
             frame_secs: AtomicU64::new(now_secs()),
+            drawing_gen: AtomicU64::new(super::thumb_model::style_generation()),
         });
         for i in 0..threads.max(1) {
             let shared = shared.clone();
@@ -377,13 +388,18 @@ impl Thumbs {
         self.get_labeled(key).0
     }
 
-    /// Like [`Self::get`], plus the label to show on it (a video's duration). A video
+    /// Like [`Self::get`], plus the label to show on it (a video's duration). Also 3D
+    /// models and drawings ([`is_format_thumbnailable`]). A video
     /// without a frame (no FFmpeg libraries) returns `(None, Some(duration))`.
     pub fn get_labeled(&self, key: &ThumbKey) -> (Option<Tex>, Option<String>) {
         let kind = if super::thumb_video::is_video(&key.path) {
             Kind::Video
         } else if is_pdf_thumbnailable(&key.path) {
             Kind::Pdf
+        } else if super::thumb_model::is_model(&key.path) {
+            Kind::Model
+        } else if super::thumb_model::is_drawing(&key.path) {
+            Kind::Drawing
         } else {
             Kind::Image
         };
@@ -409,6 +425,20 @@ impl Thumbs {
         let frame = self.shared.frame.load(Ordering::Relaxed);
         let now = self.shared.frame_secs.load(Ordering::Relaxed);
         let mut slots = self.shared.slots.lock();
+        if kind == Kind::Drawing {
+            // `[viewers.cad_view]` changed: redraw the drawings (pending ones finish as they are).
+            let g = super::thumb_model::style_generation();
+            if self.shared.drawing_gen.swap(g, Ordering::Relaxed) != g {
+                let old: Vec<ThumbKey> = slots
+                    .iter()
+                    .filter(|(k, s)| !matches!(s, Slot::Pending { .. }) && super::thumb_model::is_drawing(&k.path))
+                    .map(|(k, _)| k.clone())
+                    .collect();
+                for k in &old {
+                    slots.remove(k);
+                }
+            }
+        }
         match slots.get_mut(key) {
             Some(Slot::Ready { tex, used, used_at, label, .. }) => {
                 (*used, *used_at) = (frame, now);
@@ -461,9 +491,24 @@ fn worker(shared: &Shared, wake: &Wake, upload: &Uploader) {
             }
             continue;
         }
+        // Scrolled away meanwhile (models and drawings stop their parse on it).
+        let stale = || match shared.slots.lock().get(&key) {
+            Some(Slot::Pending { wanted }) => {
+                shared.frame.load(Ordering::Relaxed).saturating_sub(*wanted) > STALE_FRAMES
+            }
+            _ => true,
+        };
         // Image decoders can panic on hostile input; never lose the worker over it.
-        let (decoded, label) =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| produce(&key, kind))).unwrap_or((None, None));
+        let (decoded, label) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| produce(&key, kind, &stale)))
+            .unwrap_or((None, None));
+        if decoded.is_none() && matches!(kind, Kind::Model | Kind::Drawing) && stale() {
+            // Abandoned, not failed: a later request starts fresh.
+            let mut slots = shared.slots.lock();
+            if matches!(slots.get(&key), Some(Slot::Pending { .. })) {
+                slots.remove(&key);
+            }
+            continue;
+        }
         let result = decoded.map(|img| {
             let name = format!("thumb:{}:{}", key.path.display(), key.px);
             Tex::upload_rgba(upload, name, &img)
@@ -594,8 +639,9 @@ fn trim_idle(slots: &mut SlotTable, frame: u64, now: u64, idle: u64) -> usize {
     before - slots.len()
 }
 
-/// Make one thumbnail (disk cache first): `(picture, label)`.
-fn produce(key: &ThumbKey, kind: Kind) -> (Option<RgbaImage>, Option<String>) {
+/// Make one thumbnail (disk cache first): `(picture, label)`. `stale()`: the request is
+/// no longer wanted (long model / drawing parses stop on it).
+fn produce(key: &ThumbKey, kind: Kind, stale: &dyn Fn() -> bool) -> (Option<RgbaImage>, Option<String>) {
     use super::thumb_disk;
     let label = if kind == Kind::Video { super::thumb_video::duration_label(&key.path) } else { None };
     // Video frames are keyed by the library build that made them (`media::source_tag`),
@@ -604,6 +650,8 @@ fn produce(key: &ThumbKey, kind: Kind) -> (Option<RgbaImage>, Option<String>) {
     let source = match (kind, &pdf) {
         (Kind::Video, _) => super::media::source_tag(),
         (_, Some(e)) => e.kind.cache_tag().to_string(),
+        (Kind::Model, _) => super::thumb_model::model_tag(),
+        (Kind::Drawing, _) => super::thumb_model::drawing_tag(),
         _ => String::new(),
     };
     let disk_key = thumb_disk::cache_key_with_source(kind, &key.path, key.size, key.mtime, key.px, &source);
@@ -634,6 +682,8 @@ fn produce(key: &ThumbKey, kind: Kind) -> (Option<RgbaImage>, Option<String>) {
         (Kind::Pdf, Some(e)) => pdf_first_page(key, e),
         (Kind::Pdf, None) => None,
         (Kind::ProgramIcon, _) => program_icon(key),
+        (Kind::Model, _) => super::thumb_model::model(&key.path, key.size, key.px, stale),
+        (Kind::Drawing, _) => super::thumb_model::drawing(&key.path, key.size, key.px, stale),
         (Kind::Folder, _) => super::thumb_folder::mosaic(&key.path, key.px, |p, px| {
             let size = std::fs::metadata(p).map(|m| m.len()).unwrap_or(u64::MAX);
             decode(&ThumbKey { path: p.to_path_buf(), mtime: None, size, px })
@@ -663,7 +713,7 @@ fn make_shared(key: &ThumbKey, kind: Kind, pdf: Option<&super::pdf::Engine>) -> 
         }
         Kind::Video => super::thumb_video::frame(&key.path, class_px)?,
         Kind::Pdf => pdf_first_page(&class_key, pdf?)?,
-        Kind::Folder | Kind::ProgramIcon => return None,
+        Kind::Folder | Kind::ProgramIcon | Kind::Model | Kind::Drawing => return None,
     };
     if before.is_some() {
         share_thumb(&key.path, &rgba, class_px, before);
@@ -1048,12 +1098,12 @@ mod tests {
         set_os_cache(false);
         set_video_frames(true);
         let key = ThumbKey { path: p, mtime: None, size, px: 64 };
-        let (img, label) = produce(&key, Kind::Video);
+        let (img, label) = produce(&key, Kind::Video, &|| false);
         assert!(img.is_none());
         assert_eq!(label.as_deref(), Some("0:01"));
         // The feature switch alone keeps the label too.
         set_video_frames(false);
-        let (img, label) = produce(&key, Kind::Video);
+        let (img, label) = produce(&key, Kind::Video, &|| false);
         assert!(img.is_none());
         assert_eq!(label.as_deref(), Some("0:01"));
         set_video_frames(true);

@@ -193,6 +193,7 @@ pub fn request_thumbs(core: &AppCore, pane: &Pane, vm: &mut PaneVm) {
         } else if thumbs::is_thumbnailable(&e.path)
             || thumb_video::is_video(&e.path)
             || thumbs::is_pdf_thumbnailable(&e.path)
+            || thumbs::is_format_thumbnailable(&e.path)
         {
             thumbs.get_labeled(&key())
         } else if thumbs::has_program_icon(&e.path) {
