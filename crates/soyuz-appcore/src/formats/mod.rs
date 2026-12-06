@@ -346,7 +346,7 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
         "xlsb" if !known || is_zip => F::Xlsb,
         "xls" if !known || is_cfb => F::Xls,
         "ods" if !known || is_zip => F::Ods,
-        "csv" if texty => F::Csv,
+        "csv" | "psv" if texty => F::Csv,
         "tsv" | "tab" if texty => F::Tsv,
         "docx" if !known || is_zip => F::Docx,
         "odt" if !known || is_zip => F::Odt,
@@ -682,6 +682,7 @@ mod tests {
         assert_eq!(r("t.xls", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), Some(Format::Xls));
         assert_eq!(r("t.csv", b"a,b\n1,2\n"), Some(Format::Csv));
         assert_eq!(r("t.tsv", b"a\tb\n"), Some(Format::Tsv));
+        assert_eq!(r("t.psv", b"a|b\n"), Some(Format::Csv));
         assert_eq!(r("README.md", b"# Title\n"), Some(Format::Markdown));
         assert_eq!(r("doc.txt", b"{\\rtf1\\ansi"), Some(Format::Rtf));
         assert_eq!(r("c.crt", b"-----BEGIN CERTIFICATE-----\n"), Some(Format::Pem));

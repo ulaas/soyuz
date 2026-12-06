@@ -70,6 +70,8 @@ mod headless {
     mod preview;
     /// T4: Quick Look.
     mod quicklook;
+    /// The spreadsheet / CSV viewer's table.
+    mod viewer_grid;
     /// The Info viewer (certificates, torrents, calendars, contacts) in a tab.
     mod viewer_info;
     // ---- Phase T5 + T6 ----

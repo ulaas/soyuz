@@ -64,6 +64,7 @@ quick-xml.workspace = true
 # Format viewers (`formats::grid`, `formats::info`): spreadsheets, OLE compound files, X.509.
 calamine.workspace = true
 cfb.workspace = true
+encoding_rs.workspace = true
 x509-cert.workspace = true
 skrifa.workspace = true
 ab_glyph.workspace = true

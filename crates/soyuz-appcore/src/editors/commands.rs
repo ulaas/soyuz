@@ -188,6 +188,10 @@ pub fn run(app: &mut AppCore, a: &Action) {
                 (DocKind::Pdf(p), a) => {
                     p.command(a);
                 }
+                // Find / go to in a viewer that has them (the grid).
+                (DocKind::View(v), a) => {
+                    v.command(a);
+                }
                 _ => {}
             }
         }

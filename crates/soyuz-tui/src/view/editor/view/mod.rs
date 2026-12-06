@@ -35,6 +35,15 @@ pub fn lines(d: &ViewDoc, name: &str) -> Option<Vec<String>> {
     }
 }
 
+/// The table of a spreadsheet / CSV tab sized for `area` (`None`: not a parsed grid).
+pub fn grid_body(d: &mut ViewDoc, area: ratatui::layout::Rect, focused: bool) -> Option<grid::GridVm> {
+    let ViewState::Ready(m) = &d.state else { return None };
+    let ViewModel::Grid(m) = &**m else { return None };
+    let soyuz_appcore::editors::view::FamilyView::Grid(v) = &mut d.view else { return None };
+    v.field_focus = focused && v.bar.is_some();
+    Some(grid::prepare(v, m, area.width, area.height, focused))
+}
+
 /// The preview panel's message for a parsed model: (title, body).
 pub fn preview(m: &ViewModel) -> (String, String) {
     (m.format().label().to_string(), model_lines(m).join("\n"))
