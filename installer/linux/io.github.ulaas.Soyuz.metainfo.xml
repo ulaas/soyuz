@@ -87,6 +87,17 @@
   </requires>
 
   <releases>
+    <release version="0.8.11" date="2026-12-06" type="development">
+      <description>
+        <p>New viewers: DXF drawings, 3D models (STL, OBJ, glTF, PLY, 3MF, OFF), documents
+          (DOCX, ODT, RTF, Markdown), spreadsheets, slides (PPTX, ODP), EPUB, mail (EML, MSG),
+          Jupyter notebooks, SQLite databases, GPS tracks (GPX, KML, GeoJSON), executables,
+          MIDI, certificates, torrents, calendars and contacts. Thumbnails for 3D models and
+          DXF drawings.</p>
+        <p>This PC: a drive details panel with S.M.A.R.T. data, and Eject for removable drives.
+          Jobs that fail with access denied can be retried as administrator (Windows).</p>
+      </description>
+    </release>
     <release version="0.8.10" date="2026-12-02" type="development">
       <description>
         <p>PDF viewer: a finished search no longer stays at "searching" (its pages now
