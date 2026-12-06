@@ -698,7 +698,11 @@ mod tests {
             DialogModel::Prompt(p) => crate::view::dialogs::prompt::body(p),
             _ => unreachable!(),
         };
-        assert!(shown.iter().any(|l| l.contains("administrator")), "the tip is shown: {shown:?}");
+        let tip = match &m {
+            DialogModel::Prompt(p) => p.elevate_tip(),
+            _ => unreachable!(),
+        };
+        assert!(!tip.is_empty() && shown.contains(&tip), "the tip is shown: {shown:?}");
         assert_eq!(
             response(on_input(&mut m, &mut u, &chord("Enter"))),
             r(PromptResponse::Error { action: ErrorAction::Retry, apply_to_all: false })
