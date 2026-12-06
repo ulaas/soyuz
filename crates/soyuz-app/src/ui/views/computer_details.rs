@@ -163,12 +163,16 @@ fn section(ui: &mut Ui, s: &Section, label_w: f32) {
     ui.add_space(8.0);
 }
 
+/// The widest the attribute table grows (before font growth).
+const TABLE_MAX_W: f32 = 980.0;
+
 /// The S.M.A.R.T. attribute table: fixed figure columns, the name takes the rest; the
 /// status cell carries the row's tone.
 fn table(ui: &mut Ui, t: &Table) {
     let p = palette(ui.ctx());
-    let w = ui.available_width();
     let g = crate::theme::font::growth();
+    // Wide windows: keep the figures near their names instead of across the screen.
+    let w = ui.available_width().min(TABLE_MAX_W * g);
     // ID, attribute, current, worst, threshold, raw, status.
     let fixed = [40.0, 0.0, 62.0, 56.0, 70.0, 190.0, 110.0].map(|x: f32| x * g);
     let flex = (w - fixed.iter().sum::<f32>() - 8.0 * 7.0).max(120.0);
