@@ -7161,6 +7161,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "similar",
  "skrifa 0.44.0",
