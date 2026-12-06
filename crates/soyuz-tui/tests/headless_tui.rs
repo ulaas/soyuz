@@ -70,6 +70,8 @@ mod headless {
     mod preview;
     /// T4: Quick Look.
     mod quicklook;
+    /// The Info viewer (certificates, torrents, calendars, contacts) in a tab.
+    mod viewer_info;
     // ---- Phase T5 + T6 ----
     /// T5: the AI assistant panel.
     mod ai;

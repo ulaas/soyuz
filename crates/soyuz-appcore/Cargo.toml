@@ -85,6 +85,8 @@ reqwest.workspace = true
 rustls.workspace = true
 tokio.workspace = true
 sha2.workspace = true
+# Format viewers (`formats::info`): certificate SHA-1 fingerprints and torrent v1 info hashes.
+sha1.workspace = true
 # Localization.
 fluent-bundle.workspace = true
 fluent-langneg.workspace = true
