@@ -661,15 +661,25 @@ mod tests {
     #[test]
     fn errors_space_trash_read_only_password() {
         let error = FsError::new(FsErrorKind::PermissionDenied, "read", None);
-        let mut m =
-            model(JobPrompt::Error { path: PathBuf::from("x"), error: error.clone(), retryable: true, in_use: None });
+        let mut m = model(JobPrompt::Error {
+            path: PathBuf::from("x"),
+            error: error.clone(),
+            retryable: true,
+            in_use: None,
+            elevate: false,
+        });
         let mut u = ui(&m);
         assert_eq!(
             response(on_input(&mut m, &mut u, &chord("Enter"))),
             r(PromptResponse::Error { action: ErrorAction::Retry, apply_to_all: false })
         );
-        let mut m =
-            model(JobPrompt::Error { path: PathBuf::from("x"), error: error.clone(), retryable: false, in_use: None });
+        let mut m = model(JobPrompt::Error {
+            path: PathBuf::from("x"),
+            error: error.clone(),
+            retryable: false,
+            in_use: None,
+            elevate: false,
+        });
         let mut u = ui(&m);
         assert_eq!(u.form.buttons.len(), 3);
         assert_eq!(
@@ -693,6 +703,7 @@ mod tests {
             error: error.clone(),
             retryable: true,
             in_use: Some(in_use.clone()),
+            elevate: false,
         };
         let mut m = model(busy());
         let mut u = ui(&m);

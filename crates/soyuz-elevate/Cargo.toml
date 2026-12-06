@@ -1,0 +1,18 @@
+[package]
+name = "soyuz-elevate"
+description = "Soyuz on-demand elevated helper: a narrow, validated file-operation protocol for \"Retry as administrator\""
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+soyuz-core.workspace = true
+soyuz-fs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+
+[lints]
+workspace = true

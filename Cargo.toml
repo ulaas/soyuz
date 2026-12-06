@@ -16,6 +16,7 @@ authors = ["The Soyuz contributors"]
 # --- internal crates ---
 soyuz-core = { path = "crates/soyuz-core" }
 soyuz-fs = { path = "crates/soyuz-fs" }
+soyuz-elevate = { path = "crates/soyuz-elevate" }
 soyuz-jobs = { path = "crates/soyuz-jobs" }
 soyuz-archive = { path = "crates/soyuz-archive" }
 soyuz-search = { path = "crates/soyuz-search" }

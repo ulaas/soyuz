@@ -496,6 +496,8 @@ pub fn queue_settings(config: &Config) -> soyuz_jobs::QueueSettings {
             soyuz_core::config::ItemGonePolicy::Wait => soyuz_jobs::GonePolicy::Wait,
         },
         history_limit: j.history_limit.max(1),
+        offer_elevated: true,
+        elevate_per_job: true,
     }
 }
 

@@ -117,6 +117,14 @@ pub struct EngineConfig {
     /// (`soyuz_media::search_dirs`); empty = only an already loaded runtime is used
     /// (`[media] ffmpeg = false`, or a resumed job before the app loaded them).
     pub media_dirs: Vec<PathBuf>,
+    /// Runs access-denied items elevated after "Retry as administrator"
+    /// (`soyuz_elevate::Client`); `None` = never offered.
+    pub elevator: Option<std::sync::Arc<dyn soyuz_elevate::Elevator>>,
+    /// Offer "Retry as administrator" on access denied (`[jobs] offer_elevated_retry`).
+    pub offer_elevated: bool,
+    /// After one "Retry as administrator", the job's later access-denied items go to the
+    /// helper without asking (`[jobs] elevated_retry_scope = "job"`).
+    pub elevate_per_job: bool,
 }
 
 impl Default for EngineConfig {
@@ -135,6 +143,9 @@ impl Default for EngineConfig {
             log_lines_per_job: 1000,
             journal_path: None,
             media_dirs: Vec::new(),
+            elevator: None,
+            offer_elevated: true,
+            elevate_per_job: true,
         }
     }
 }
@@ -149,6 +160,8 @@ pub struct QueueSettings {
     pub end_blockers: bool,
     pub item_gone: GonePolicy,
     pub history_limit: usize,
+    pub offer_elevated: bool,
+    pub elevate_per_job: bool,
 }
 
 impl From<&EngineConfig> for QueueSettings {
@@ -161,6 +174,8 @@ impl From<&EngineConfig> for QueueSettings {
             end_blockers: c.end_blockers,
             item_gone: c.item_gone,
             history_limit: c.history_limit,
+            offer_elevated: c.offer_elevated,
+            elevate_per_job: c.elevate_per_job,
         }
     }
 }

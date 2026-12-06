@@ -1057,7 +1057,8 @@ mod tests {
     fn in_use_prompt(blockers: Vec<soyuz_jobs::Blocker>, may_end: bool) -> PromptModel {
         let error = soyuz_core::FsError::new(soyuz_core::FsErrorKind::PermissionDenied, "trash", None);
         let in_use = Some(InUse { blockers, complete: true, may_end, still_open: false });
-        let p = JobPrompt::Error { path: PathBuf::from("dl").join("Rhea"), error, retryable: true, in_use };
+        let p =
+            JobPrompt::Error { path: PathBuf::from("dl").join("Rhea"), error, retryable: true, in_use, elevate: false };
         PromptModel::new(job(), p, "Trash".into(), shared())
     }
 
@@ -1102,7 +1103,7 @@ mod tests {
     #[test]
     fn error_prompt_answers() {
         let error = soyuz_core::FsError::new(soyuz_core::FsErrorKind::PermissionDenied, "read", None);
-        let p = JobPrompt::Error { path: PathBuf::from("x"), error, retryable: true, in_use: None };
+        let p = JobPrompt::Error { path: PathBuf::from("x"), error, retryable: true, in_use: None, elevate: false };
         let mut m = PromptModel::new(job(), p, "Copy".into(), shared());
         assert!(m.in_use_title().is_none() && m.in_use_lines().is_empty());
         assert_eq!(m.close_labels(), (None, None));

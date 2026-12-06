@@ -110,7 +110,7 @@ impl Default for CopyOptions {
 }
 
 /// Why a copy was skipped by the overwrite policy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SkipReason {
     Exists,
     Older,
@@ -119,14 +119,14 @@ pub enum SkipReason {
     SameFile,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CopyOutcome {
     Copied { bytes: u64, method: CopyMethod },
     Skipped(SkipReason),
 }
 
 /// How the bytes were copied.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CopyMethod {
     Reflink,
     CopyFileEx,

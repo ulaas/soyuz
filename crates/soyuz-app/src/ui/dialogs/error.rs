@@ -70,7 +70,7 @@ pub(crate) fn body(ui: &mut Ui, prompt: &JobPrompt, d: &mut PromptModel, p: &Pal
                 out = respond(ErrorAction::Abort);
             }
         }
-        JobPrompt::Error { path, error, retryable, in_use } => {
+        JobPrompt::Error { path, error, retryable, in_use, .. } => {
             ui.label(RichText::new(tr!("dialogs-prompt-error", name = name(path))).color(p.text_primary));
             ui.add_space(4.0);
             if let (Some(u), Some(title)) = (in_use, d.in_use_title()) {

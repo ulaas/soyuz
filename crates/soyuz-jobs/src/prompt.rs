@@ -56,6 +56,9 @@ pub enum JobPrompt {
         retryable: bool,
         /// Who keeps the item in use, when that is why it failed and it could be found.
         in_use: Option<InUse>,
+        /// Offer "Retry as administrator" (access denied, and the item can go to the
+        /// elevated helper: `soyuz_elevate`).
+        elevate: bool,
     },
     NotEnoughSpace {
         needed: u64,
@@ -92,6 +95,10 @@ pub enum PromptResponse {
     CloseBlockers {
         force: bool,
     },
+    /// Answer to an `Error` prompt with `elevate`: run this item (and, per
+    /// `QueueSettings::elevate_per_job`, the job's later access-denied items) in the
+    /// elevated helper.
+    Elevate,
     Space {
         proceed: bool,
     },

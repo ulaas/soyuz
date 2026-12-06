@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 soyuz-core.workspace = true
 soyuz-fs.workspace = true
+soyuz-elevate.workspace = true
 soyuz-archive.workspace = true
 soyuz-vfs.workspace = true
 soyuz-media.workspace = true

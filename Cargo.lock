@@ -7157,6 +7157,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "soyuz-elevate"
+version = "0.8.10"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "soyuz-core",
+ "soyuz-fs",
+]
+
+[[package]]
 name = "soyuz-fs"
 version = "0.8.10"
 dependencies = [
@@ -7227,6 +7238,7 @@ dependencies = [
  "serde_json",
  "soyuz-archive",
  "soyuz-core",
+ "soyuz-elevate",
  "soyuz-fs",
  "soyuz-media",
  "soyuz-vfs",

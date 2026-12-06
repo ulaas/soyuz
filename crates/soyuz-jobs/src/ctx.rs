@@ -307,8 +307,13 @@ impl JobCtx {
             let in_use = self.in_use(path, err).map(|u| InUse { still_open, ..u });
             // An item in use can be tried again once its program lets go of it.
             let retryable = err.is_retryable() || in_use.is_some();
-            let p =
-                JobPrompt::Error { path: path.to_path_buf(), error: err.clone(), retryable, in_use: in_use.clone() };
+            let p = JobPrompt::Error {
+                path: path.to_path_buf(),
+                error: err.clone(),
+                retryable,
+                in_use: in_use.clone(),
+                elevate: false,
+            };
             return match self.prompt(p) {
                 PromptResponse::Error { action, apply_to_all } => {
                     if (apply_to_all || action == ErrorAction::SkipAll)
