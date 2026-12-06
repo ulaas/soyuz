@@ -557,6 +557,13 @@ pub struct Sidebar {
     /// This PC's drive cards show each drive's health (SMART / NVMe: temperature, wear,
     /// bad sectors), and a drive that reports failing raises a warning.
     pub disk_health: bool,
+    /// This PC shows a details panel under the drive cards for the selected drive: volume,
+    /// model, serial, firmware, bus, health and the full SMART / NVMe health table.
+    pub drive_details: bool,
+    /// A single click on a drive card on This PC opens the drive (the old behaviour);
+    /// off, a click selects it (its details show in the panel) and a double click or
+    /// Enter opens it.
+    pub drive_single_click_opens: bool,
 }
 
 /// Which unmounted devices the sidebar's Devices section lists (Linux, UDisks2).

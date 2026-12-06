@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use crossterm::event::{Event, KeyCode, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use soyuz_appcore::cmd::Cmd;
-use soyuz_appcore::models::trash;
+use soyuz_appcore::models::{drive_details, trash};
 use soyuz_appcore::services::places;
 use soyuz_appcore::tr;
 use soyuz_core::{EntryKind, Location};
@@ -266,6 +266,44 @@ fn use_fake_drives(data: &Path) {
     };
     let vols = vec![vol("vol1", 600_000_000, VolumeKind::Fixed), vol("vol2", 20_000_000, VolumeKind::Removable)];
     places::set_volume_source(Some(Arc::new(move || vols.clone())));
+    // Made-up drive details and ejects: nothing reads or ejects a real device.
+    drive_details::set_backend(Box::new(FakeDrives { vol2: data.join("vol2"), ejected: Arc::default() }));
+}
+
+/// vol1 is a SATA disk with a S.M.A.R.T. table, vol2 an NVMe drive that can be ejected;
+/// an eject only sets `ejected`.
+struct FakeDrives {
+    vol2: PathBuf,
+    ejected: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl drive_details::DriveBackend for FakeDrives {
+    fn details(&self, mount: &Path) -> Option<Vec<soyuz_fs::health::DriveDetails>> {
+        Some(vec![if mount == self.vol2 { drive_details::demo_nvme() } else { drive_details::demo_ata() }])
+    }
+    fn can_eject(&self, mount: &Path) -> bool {
+        mount == self.vol2
+    }
+    fn eject(&self, _: &Path) -> std::io::Result<()> {
+        self.ejected.store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
+    }
+}
+
+/// The captions and values of the details panel in the last frame.
+fn detail_text(a: &App) -> Vec<String> {
+    use soyuz_tui::view::pane::places::DetailLine;
+    let Some(d) = page(a).and_then(|p| p.details.as_ref()) else { return Vec::new() };
+    d.lines
+        .iter()
+        .map(|l| match l {
+            DetailLine::Caption(c) | DetailLine::Note(c) => c.clone(),
+            DetailLine::Row { label, value, .. } => format!("{label}: {value}"),
+            DetailLine::Head(c) => c.iter().map(|(l, _)| l.as_str()).collect::<Vec<_>>().join(" "),
+            DetailLine::Cells(c, _) => c.join(" "),
+            DetailLine::Blank => String::new(),
+        })
+        .collect()
 }
 
 #[test]
@@ -299,17 +337,21 @@ fn computer_page(data: PathBuf) {
             }
             // The drive's menu opens with Open first.
             4 if menu_labels(a).first() == Some(&open) => key(KeyCode::Esc),
-            // A right click on vol1 opens its menu; a left click opens the drive.
+            // A right click on vol1 opens its menu; a left click moves the cursor there (its
+            // details show), a double click opens the drive.
             5 if open_menu(a).is_none() => press(row_at(a, 0)?, MouseButton::Right, KeyModifiers::NONE),
             6 if open_menu(a).is_some() => key(KeyCode::Esc),
             7 if open_menu(a).is_none() => press(row_at(a, 0)?, MouseButton::Left, KeyModifiers::NONE),
-            8 if at(a, &vol1) => ctrl('q'),
+            8 if computer(a) && cursor(a).as_deref().map(drive_name).as_deref() == Some("Fake vol1") => {
+                press(row_at(a, 0)?, MouseButton::Left, KeyModifiers::NONE)
+            }
+            9 if at(a, &vol1) => ctrl('q'),
             _ => return None,
         };
         phase += 1;
         Some(ev)
     });
-    assert_eq!(phase, 9);
+    assert_eq!(phase, 10);
     common::ok();
 }
 
@@ -363,5 +405,57 @@ fn menu_key_and_palette(data: PathBuf) {
         Some(ev)
     });
     assert_eq!(phase, 6);
+    common::ok();
+}
+
+/// The details panel under the drive list: the cursor drive's sections from the core
+/// (vol1's S.M.A.R.T. table, vol2's NVMe log), the ASCII-safe drawing, Eject (the header
+/// button and E) with its toast. Linux ejects through UDisks2, which the fake does not
+/// cover, so there the test stops after the details.
+#[test]
+fn computer_page_shows_drive_details_and_ejects() {
+    match common::relaunch(module_path!(), "computer_page_shows_drive_details_and_ejects", drives) {
+        Run::Child(data) => details_and_eject(data),
+        Run::Parent(_) => {}
+    }
+}
+
+fn details_and_eject(data: PathBuf) {
+    use_fake_drives(&data);
+    let mut app = app_at(&data, Location::Computer);
+    let smart = tr!("drives-section-smart").to_string();
+    let nvme = tr!("drives-section-nvme").to_string();
+    let realloc = tr!("drives-ata-5").to_string();
+    let linux = cfg!(target_os = "linux");
+    let mut phase = 0;
+    drive(&mut app, |a| {
+        let text = detail_text(a);
+        let has = |s: &str| text.iter().any(|l| l.contains(s));
+        let eject_button = page(a).is_some_and(|p| p.buttons.iter().any(|b| b.id == button::EJECT));
+        let ev = match phase {
+            // vol1 (the cursor): the ATA table with names; no Eject for it.
+            0 if has(&smart) && has(&realloc) && !eject_button => key(KeyCode::Down),
+            // vol2: the NVMe log replaces it; it can be ejected (not on Linux here).
+            1 if has(&nvme) && !has(&smart) && (linux || eject_button) => {
+                if linux {
+                    ctrl('q')
+                } else {
+                    key(KeyCode::Char('e'))
+                }
+            }
+            // The toast names the drive as its row does.
+            2 if names(a).get(1).is_some_and(|n| {
+                let ejected = tr!("app-device-ejected", name = n.as_str());
+                common::toasts(a).contains(&ejected)
+            }) =>
+            {
+                ctrl('q')
+            }
+            _ => return None,
+        };
+        phase += 1;
+        Some(ev)
+    });
+    assert_eq!(phase, if linux { 2 } else { 3 });
     common::ok();
 }

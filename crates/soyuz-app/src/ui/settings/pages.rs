@@ -525,6 +525,22 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.sidebar.disk_health);
             },
         );
+        r.row_kw(
+            tr!("settings-views-drive-details"),
+            tr!("settings-views-drive-details-desc"),
+            "drive details panel smart attributes nvme serial firmware model this pc",
+            |ui| {
+                switch(ui, &mut d.sidebar.drive_details);
+            },
+        );
+        r.row_kw(
+            tr!("settings-views-drive-single-click"),
+            tr!("settings-views-drive-single-click-desc"),
+            "single click open drive double click select this pc",
+            |ui| {
+                switch(ui, &mut d.sidebar.drive_single_click_opens);
+            },
+        );
     });
     any |= group(ui, q, ctx, tr!("settings-views-sysfolders"), |r| {
         r.row_kw(

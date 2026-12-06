@@ -625,6 +625,9 @@ pub enum DeviceCmd {
     Lock { dev: Box<soyuz_fs::udisks::BlockDevice>, container: String, name: String },
     /// Eject the drive of `dev` ([`eject_device`] with the current device list).
     Eject { dev: Box<soyuz_fs::udisks::BlockDevice> },
+    /// Eject the volume mounted at `mount` on any platform (`models::drive_details`:
+    /// UDisks2 on Linux, `soyuz_fs::eject` elsewhere); `name` names it in the toasts.
+    EjectVolume { mount: PathBuf, name: String },
 }
 
 /// Apply a [`DeviceCmd`].
@@ -646,6 +649,7 @@ pub fn apply(app: &mut crate::core::AppCore, host: &dyn Host, cmd: DeviceCmd) {
         DeviceCmd::Unmount { dev, name } => unmount_device(&dev, name),
         DeviceCmd::Lock { dev, container, name } => lock_device(&dev, container, name),
         DeviceCmd::Eject { dev } => eject_device(&dev, &block_devices()),
+        DeviceCmd::EjectVolume { mount, name } => crate::models::drive_details::eject_volume(app, &mount, name),
     }
 }
 

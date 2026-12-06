@@ -20,11 +20,14 @@
 //! | `Delete` / `DeletePermanent` (Del, Shift+Del) | the core asks to delete the selection (or the cursor's item) permanently | |
 //! | `Refresh` (F5) | list the bins again | list the drives again |
 //! | R (unbound letter) | restore the selection (or the cursor's item) | |
-//! | E (unbound letter) | empty the trash (the core asks first) | |
+//! | E (unbound letter) | empty the trash (the core asks first) | eject the drive (when it can be) |
+//! | Shift+Page Up / Down | | scroll the drive details |
 //!
 //! The mouse ([`on_mouse`], from `crate::input::mouse` for the `Places*` targets): a left
 //! press on a trashed item selects it like the GUI (Ctrl toggles, Shift extends); on a
-//! drive it opens the drive (the GUI's cards open on a click). A right press selects the
+//! drive it moves the cursor there (its details show below the list) and a double click
+//! opens it; with `[sidebar] drive_single_click_opens` (or the details panel off) one
+//! press opens it, like the GUI's cards. The wheel over the details scrolls them. A right press selects the
 //! item when it is not selected and opens its menu; a middle press on a drive follows
 //! `behaviour.middle_click`. A press on the page's empty area focuses the pane (the left
 //! button also clears the trash selection); the header buttons run; the wheel scrolls.
@@ -32,14 +35,12 @@
 use crossterm::event::{Event, MouseButton, MouseEvent, MouseEventKind};
 use soyuz_appcore::cmd::Cmd;
 use soyuz_appcore::core::AppCore;
-use soyuz_appcore::icon::IconId;
 use soyuz_appcore::keys::input::InputEvent;
-use soyuz_appcore::models::context_menu::{self as catalogue, Entry, Item, ItemStyle, MenuIcon, Run};
-use soyuz_appcore::models::devices;
+use soyuz_appcore::models::context_menu::Entry;
+use soyuz_appcore::models::drive_details;
 use soyuz_appcore::models::trash;
 use soyuz_appcore::ops::fileops::FileOpCmd;
 use soyuz_appcore::state::pane::PaneId;
-use soyuz_appcore::tr;
 use soyuz_core::Location;
 use soyuz_core::config::{Action, KeyChord, KeyContext, KeyName, MiddleClick, Mods};
 
@@ -137,6 +138,15 @@ fn moves(core: &AppCore, c: KeyChord) -> Option<(isize, Sel)> {
 /// One chord on the page; returns whether it was used.
 fn key(app: &mut App, pane: PaneId, page: Page, c: KeyChord) -> bool {
     let bound = app.core.keymap.lookup(KeyContext::FileList, c).cloned();
+    if page == Page::Computer && c.mods == Mods::SHIFT && matches!(c.key, KeyName::PageUp | KeyName::PageDown) {
+        let rows = view::nav(pane, page).detail_area.1.saturating_sub(2).max(1) as i32;
+        scroll_details(&app.core, pane, if c.key == KeyName::PageUp { -rows } else { rows });
+        return true;
+    }
+    if page == Page::Computer && c.mods.is_empty() && c.key == KeyName::E && bound.is_none() {
+        eject_cursor(&mut app.core, pane);
+        return true;
+    }
     if let Some((d, sel)) = moves(&app.core, c) {
         move_cursor(&mut app.core, pane, page, d, sel);
         return true;
@@ -220,6 +230,9 @@ fn move_cursor(core: &mut AppCore, pane: PaneId, page: Page, d: isize, sel: Sel)
         d => cur.saturating_add_signed(d).min(n - 1),
     };
     view::update(pane, page, |nav| {
+        if nav.cursor != to {
+            nav.detail_top = 0;
+        }
         nav.cursor = to;
         nav.follow = true;
     });
@@ -264,6 +277,26 @@ fn empty(core: &mut AppCore) {
     }
 }
 
+/// Eject the cursor's drive of pane `pane` when it can be ejected.
+fn eject_cursor(core: &mut AppCore, pane: PaneId) {
+    let cursor = view::nav(pane, Page::Computer).cursor;
+    let Some(v) = view::drives(core).get(cursor).cloned() else { return };
+    if drive_details::ejectable(&v.mount) && !drive_details::ejecting(&v.mount) {
+        core.cmds.push(drive_details::eject_cmd(&v));
+    }
+}
+
+/// Scroll pane `pane`'s drive details by `rows` lines.
+fn scroll_details(core: &AppCore, pane: PaneId, rows: i32) {
+    let cursor = view::nav(pane, Page::Computer).cursor;
+    let Some(v) = view::drives(core).get(cursor).cloned() else { return };
+    let lines = view::details_vm(&drive_details::view(&v), 0).lines.len();
+    view::update(pane, Page::Computer, |nav| {
+        let max = view::details_max_top(lines, nav.detail_area.1);
+        nav.detail_top = nav.detail_top.saturating_add_signed(rows as isize).min(max);
+    });
+}
+
 /// Open drive `index` in pane `pane`.
 fn open_drive(core: &mut AppCore, pane: PaneId, index: usize) {
     let Some(mount) = view::drives(core).get(index).map(|v| v.mount.clone()) else { return };
@@ -288,6 +321,11 @@ fn run_button(core: &mut AppCore, page: Page, id: u8) {
         }
         button::EMPTY => empty(core),
         button::REFRESH => refresh(core, page),
+        button::EJECT => {
+            if let Some((pane, Page::Computer)) = active(core) {
+                eject_cursor(core, pane);
+            }
+        }
         _ => {}
     }
 }
@@ -307,31 +345,10 @@ fn row_menu(core: &AppCore, pane: PaneId, page: Page, index: usize) -> Vec<Entry
         Page::Computer => {
             let drives = view::drives(core);
             let Some(v) = drives.get(index) else { return Vec::new() };
-            let path = v.mount.clone();
-            let mut out = vec![
-                Entry::Item(Item {
-                    icon: MenuIcon::Id(IconId::FolderOpen),
-                    label: tr!("app-ctx-open").to_string(),
-                    chord: None,
-                    enabled: true,
-                    style: ItemStyle::Plain,
-                    run: Some(Run::Cmd(Cmd::Navigate { pane, location: Location::Dir(path.clone()), select: None })),
-                    keep_open: false,
-                    tip: None,
-                }),
-                Entry::Separator,
-            ];
-            let removable = core.ui.sidebar.favorites.iter().any(|f| f.path == path);
-            out.extend(catalogue::place_menu(&path, removable));
-            let all = devices::block_devices();
-            if !all.is_empty()
-                && let Some(dev) = devices::device_at(&all, &path)
-            {
-                let label = soyuz_appcore::services::places::volume_label(v);
-                out.push(Entry::Separator);
-                out.extend(devices::device_menu(&dev, &all, &label));
-            }
-            out
+            let favorite = core.ui.sidebar.favorites.iter().any(|f| f.path == v.mount);
+            // Open, the place entries, the device entries / Eject, Properties (the GUI's
+            // card menu).
+            drive_details::card_menu(pane, v, Some(favorite))
         }
     }
 }
@@ -404,8 +421,16 @@ pub fn on_mouse(app: &mut App, target: HitTarget, m: &MouseEvent) -> bool {
     let Some(page) = app.core.ws.find_pane(pane).and_then(view::page) else { return true };
     match m.kind {
         MouseEventKind::Down(b) => press(app, pane, page, target, b, m),
-        MouseEventKind::ScrollDown => scroll(&app.core, pane, page, crate::input::mouse::WHEEL_ROWS),
-        MouseEventKind::ScrollUp => scroll(&app.core, pane, page, -crate::input::mouse::WHEEL_ROWS),
+        MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {
+            let rows = crate::input::mouse::WHEEL_ROWS;
+            let rows = if m.kind == MouseEventKind::ScrollUp { -rows } else { rows };
+            let (y, h) = view::nav(pane, page).detail_area;
+            if page == Page::Computer && h > 0 && (y..y + h).contains(&m.row) {
+                scroll_details(&app.core, pane, rows);
+            } else {
+                scroll(&app.core, pane, page, rows);
+            }
+        }
         _ => {}
     }
     true
@@ -431,7 +456,13 @@ fn press(app: &mut App, pane: PaneId, page: Page, target: HitTarget, b: MouseBut
                     let entries = row_menu(&app.core, pane, page, index);
                     open_entries(app, entries, anchor);
                 }
-                (Page::Computer, MouseButton::Left) => open_drive(&mut app.core, pane, index),
+                (Page::Computer, MouseButton::Left) => {
+                    let interval = crate::input::mouse::double_click_interval(&app.core.config);
+                    let double = app.input.mouse.press(target, std::time::Instant::now(), interval);
+                    if double || drive_details::click_opens(&app.core.config.sidebar) {
+                        open_drive(&mut app.core, pane, index);
+                    }
+                }
                 (Page::Computer, MouseButton::Right) => {
                     let entries = row_menu(&app.core, pane, page, index);
                     open_entries(app, entries, anchor);

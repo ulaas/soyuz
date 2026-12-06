@@ -309,6 +309,8 @@ Editable toolbar: action names plus `"|"` (separator), `"spacer"`, `"breadcrumb"
 | `unmounted_devices` | `"all"` \| `"removable"` \| `"off"` | `"all"` | Linux: unmounted disks and partitions listed under Devices (click to mount, or to unlock BitLocker / LUKS): `all` \| `removable` \| `off`. (`all`: Every mountable or unlockable disk and partition, internal ones included; `removable`: Only removable media (USB, SD cards); `off`: None: only mounted volumes are listed) |
 | `hidden_devices` | array of strings | `[]` | Linux: devices hidden from the Devices section ("Hide from sidebar"): filesystem UUIDs or device paths (`/dev/sdb1`). |
 | `disk_health` | boolean | `true` | This PC's drive cards show each drive's health (SMART / NVMe: temperature, wear, bad sectors), and a drive that reports failing raises a warning. |
+| `drive_details` | boolean | `true` | This PC shows a details panel under the drive cards for the selected drive: volume, model, serial, firmware, bus, health and the full SMART / NVMe health table. |
+| `drive_single_click_opens` | boolean | `false` | A single click on a drive card on This PC opens the drive (the old behaviour); off, a click selects it (its details show in the panel) and a double click or Enter opens it. |
 
 ## `[[sidebar.portal]]`
 

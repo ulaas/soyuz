@@ -528,6 +528,8 @@ fn devices(ui: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>) {
         let r = r.on_hover_text(tip);
         let dev = if desk_devices.is_empty() { None } else { device_at(&desk_devices, &v.mount) };
         let removable_dev = dev.as_ref().filter(|d| eject_plan(d, &desk_devices).is_some());
+        // Other platforms: `models::drive_details` knows which volumes eject.
+        let other_eject = dev.is_none() && crate::models::drive_details::ejectable(&v.mount);
         // Removable media: a small eject button on the right of the row.
         let eject_hit = removable_dev.and_then(|d| {
             let br = Rect::from_center_size(pos2(r.rect.right() - 14.0, r.rect.top() + 14.0), vec2(20.0, 20.0));
@@ -546,8 +548,31 @@ fn devices(ui: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>) {
             let er = er.on_hover_text(tr!("app-device-eject"));
             er.clicked().then(|| d.clone())
         });
+        let other_hit = other_eject && {
+            let br = Rect::from_center_size(pos2(r.rect.right() - 14.0, r.rect.top() + 14.0), vec2(20.0, 20.0));
+            let er = ui.interact(br, r.id.with("eject"), Sense::click());
+            let busy = crate::models::drive_details::ejecting(&v.mount);
+            if ui.is_rect_visible(br) && busy {
+                let p = palette(ui.ctx());
+                crate::ui::widgets::spinner(ui, br.center(), 5.0, p.accent);
+            } else if ui.is_rect_visible(br) && (r.hovered() || er.hovered()) {
+                let p = palette(ui.ctx());
+                let color = if er.hovered() { p.text_primary } else { p.text_tertiary };
+                ui.painter().text(
+                    br.center(),
+                    Align2::CENTER_CENTER,
+                    ph::EJECT_SIMPLE,
+                    crate::theme::icons::font(13.0),
+                    color,
+                );
+            }
+            let er = er.on_hover_text(tr!("app-device-eject"));
+            er.clicked() && !busy
+        };
         if let Some(d) = eject_hit {
             eject_device(&d, &desk_devices);
+        } else if other_hit {
+            c.cmds.push(crate::models::drive_details::eject_cmd(v));
         } else {
             row_clicks(&r, c, &v.mount);
         }
@@ -557,6 +582,12 @@ fn devices(ui: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>) {
             place_menu(ui, cmds, &v.mount, false);
             if let Some(d) = &dev {
                 device_menu(ui, d, &desk_devices, &label, cmds);
+            } else {
+                let eject = crate::models::drive_details::eject_entries(v);
+                if !eject.is_empty() {
+                    menu_separator(ui);
+                    crate::ui::context_menu::draw_entries(ui, eject, cmds);
+                }
             }
         });
     }
