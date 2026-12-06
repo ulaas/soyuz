@@ -266,6 +266,26 @@ impl ViewDoc {
         }
     }
 
+    /// A key the core did not bind (the terminal UI: arrows, Page Up / Down, Home / End,
+    /// Enter, Backspace in a bar) for families that navigate with them (the grid).
+    /// `false` when unused.
+    pub fn key(&mut self, key: soyuz_core::config::KeyName, mods: soyuz_core::config::Mods) -> bool {
+        let model = self.model().cloned();
+        match (&mut self.view, model.as_deref()) {
+            (FamilyView::Grid(g), Some(ViewModel::Grid(m))) => g.key(key, mods, Some(m), 0),
+            _ => false,
+        }
+    }
+
+    /// Text typed while the family's bar has the keyboard (the terminal UI).
+    pub fn type_text(&mut self, text: &str) -> bool {
+        let model = self.model().cloned();
+        match (&mut self.view, model.as_deref()) {
+            (FamilyView::Grid(g), Some(ViewModel::Grid(m))) => g.type_text(Some(m), text),
+            _ => false,
+        }
+    }
+
     /// Esc: close the view's open bar (find, go to). `false` when none was open.
     pub fn close_bars(&mut self) -> bool {
         self.view.close_bars()

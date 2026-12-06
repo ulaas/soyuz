@@ -70,6 +70,8 @@ mod headless {
     mod preview;
     /// T4: Quick Look.
     mod quicklook;
+    /// The spreadsheet / CSV viewer's table.
+    mod viewer_grid;
     // ---- Phase T5 + T6 ----
     /// T5: the AI assistant panel.
     mod ai;

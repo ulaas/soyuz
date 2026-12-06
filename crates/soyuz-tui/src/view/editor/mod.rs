@@ -153,6 +153,8 @@ pub enum BodyVm {
     Hex(hex::HexVm),
     Image(image::ImageVm),
     Pdf(pdf::PdfVm),
+    /// A spreadsheet / CSV viewer's table (`view::grid`).
+    Grid(view::grid::GridVm),
 }
 
 /// One row of a bar (find, replace, go to, save as) above the document.
@@ -411,9 +413,12 @@ fn prepare_editor(core: &mut AppCore, st: &mut crate::input::editor::State, regi
                     BodyVm::Text(text::prepare(t, v, save_as, body, &env))
                 }
                 DocKind::Hex(h) => BodyVm::Hex(hex::prepare(h, v, save_as, body, focused, &keys.notice)),
-                DocKind::View(w) => match view::lines(w, &d.name) {
-                    None => BodyVm::Loading,
-                    Some(lines) => BodyVm::Message(lines),
+                DocKind::View(w) => match view::grid_body(w, body, focused) {
+                    Some(g) => BodyVm::Grid(g),
+                    None => match view::lines(w, &d.name) {
+                        None => BodyVm::Loading,
+                        Some(lines) => BodyVm::Message(lines),
+                    },
                 },
                 DocKind::Pdf(p) => {
                     use soyuz_appcore::editors::pdf::Status;
@@ -527,6 +532,11 @@ pub fn draw_editor(f: &mut Frame<'_>, area: Rect, m: &EditorVm, theme: &TuiTheme
         BodyVm::Hex(h) => hex::draw(f, body, h, m.doc, theme, hits),
         BodyVm::Image(i) => image::draw(f, body, i, m.doc, theme, hits),
         BodyVm::Pdf(p) => pdf::draw(f, body, p, m.doc, theme, hits),
+        BodyVm::Grid(g) => {
+            if let Some((x, y)) = view::grid::draw(f.buffer_mut(), body, g, theme) {
+                f.set_cursor_position(ratatui::layout::Position { x, y });
+            }
+        }
     }
 }
 

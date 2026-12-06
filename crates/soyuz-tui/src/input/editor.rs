@@ -642,8 +642,18 @@ fn doc_event(app: &mut App, id: u64, ev: &InputEvent) {
         }
         return;
     }
-    // A format viewer is read-only: its keys come from the core (`KeyContext::Viewer`).
-    if matches!(d.kind, DocKind::View(_)) {
+    // A format viewer is read-only: its keys come from the core (`KeyContext::Viewer`);
+    // the families that move a cursor (the grid) also take the arrows and typed text.
+    if let DocKind::View(w) = &mut d.kind {
+        match ev {
+            InputEvent::Chord(c) => {
+                w.key(c.key, c.mods);
+            }
+            InputEvent::Text(t) => {
+                w.type_text(t);
+            }
+            _ => {}
+        }
         return;
     }
     if let DocKind::Image(i) = &mut d.kind {

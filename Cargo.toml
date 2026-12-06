@@ -128,6 +128,8 @@ quick-xml = "0.42.0"
 # sniffing; the version calamine uses) and X.509 certificates (der 0.8).
 calamine = { version = "0.39.0", default-features = false }
 cfb = "0.16.0"
+# CSV / TSV text encodings (UTF-16, windows-1252) for the grid viewer; calamine pulls it too.
+encoding_rs = "0.8.42"
 x509-cert = { version = "0.3.1", default-features = false, features = ["std", "pem"] }
 skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
 ab_glyph = "0.2.32"
