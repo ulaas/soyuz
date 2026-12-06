@@ -342,7 +342,10 @@ pub fn strip(ui: &mut Ui, full: Rect, app: &mut SoyuzApp, in_titlebar: bool) {
             Rect::from_min_size(pos2(x, r.top()), r.size())
         };
         let ghosted = dragging && far;
-        let hovered = resp.hovered() || dragging;
+        // The pointer over the tab's rect, not `resp.hovered()`: the close button on top of
+        // the tab takes the hover, so with `hovered` an inactive tab dropped its button on
+        // some frames under the pointer and the button's click never landed.
+        let hovered = resp.hovered() || (drag.is_none() && ui.rect_contains_pointer(rects[i])) || dragging;
         let hover_t = ctx.animate_bool_with_time(resp.id.with("h"), hovered, crate::theme::anim(&ctx, 0.1));
         let tab_painter = if ghosted { faded(painter.clone()) } else { painter.clone() };
         paint_tab(ui, &tab_painter, app, i, r, active, dragging, hover_t);
