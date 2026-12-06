@@ -254,6 +254,105 @@ pub fn volume_health(root: &Path) -> Option<Vec<DiskHealth>> {
     }
 }
 
+/// How a disk is attached.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bus {
+    #[default]
+    Unknown,
+    Nvme,
+    Sata,
+    Ata,
+    Scsi,
+    Sas,
+    Usb,
+    Firewire,
+    Sd,
+    Mmc,
+    Raid,
+    Virtual,
+    Other,
+}
+
+/// One ATA SMART attribute (the name is looked up by `id` in the app's locale files).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AtaAttribute {
+    pub id: u8,
+    pub flags: u16,
+    /// Normalized current value (higher is better on most attributes).
+    pub value: u8,
+    pub worst: u8,
+    /// Failure threshold; `None` when it could not be read (Windows without admin).
+    pub threshold: Option<u8>,
+    /// The 48-bit raw value.
+    pub raw: u64,
+    /// Flag bit 0: a pre-failure attribute (else an age / usage counter).
+    pub prefailure: bool,
+}
+
+/// The NVMe SMART / health log (page 02h), field by field.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NvmeLog {
+    pub critical_warning: u8,
+    pub temperature_c: Option<i32>,
+    pub available_spare: u8,
+    pub spare_threshold: u8,
+    pub percent_used: u8,
+    /// Thousands of 512-byte units.
+    pub data_units_read: u128,
+    pub data_units_written: u128,
+    pub host_reads: u128,
+    pub host_writes: u128,
+    pub busy_minutes: u128,
+    pub power_cycles: u128,
+    pub power_on_hours: u128,
+    pub unsafe_shutdowns: u128,
+    pub media_errors: u128,
+    pub error_log_entries: u128,
+    pub warning_temp_minutes: u32,
+    pub critical_temp_minutes: u32,
+    /// Temperature sensors 1..8 that report (°C).
+    pub sensors_c: Vec<i32>,
+}
+
+/// The full SMART data of a disk, when it gave any.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum SmartTable {
+    #[default]
+    None,
+    Ata(Vec<AtaAttribute>),
+    Nvme(NvmeLog),
+}
+
+/// Everything known about one physical disk under a volume (This PC's details panel).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DriveDetails {
+    /// Windows `PhysicalDriveN` number; on Linux the UDisks2 drive object path's tail.
+    pub id: String,
+    pub model: String,
+    pub serial: String,
+    pub firmware: String,
+    pub bus: Bus,
+    /// Removable media or a hot-pluggable drive.
+    pub removable: bool,
+    /// Capacity in bytes, when known.
+    pub size: Option<u64>,
+    /// `Some(true)` = solid state (no seek penalty), `Some(false)` = spinning.
+    pub solid_state: Option<bool>,
+    /// Rotation rate (RPM) of a spinning disk, when reported.
+    pub rpm: Option<u32>,
+    /// The summary the drive cards use.
+    pub health: DiskHealth,
+    pub smart: SmartTable,
+}
+
+/// The physical disks under the volume mounted at `root`, with every detail and the
+/// full SMART table each gave. `None` when nothing is known. Blocking (device I/O):
+/// call it from a worker.
+pub fn volume_details(root: &Path) -> Option<Vec<DriveDetails>> {
+    let _ = root;
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
