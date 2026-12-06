@@ -270,8 +270,7 @@ pub fn state_line(s: &JobSnapshot) -> String {
             None => tr!("panels-state-queued").into(),
         },
         JobState::Planning => tr!("panels-state-planning").into(),
-        // TODO(elevate-merge): once main is merged, add before this arm:
-        // `JobState::Running if s.progress.waiting_elevation => elevation_waiting_line(),`
+        JobState::Running if s.progress.waiting_elevation => elevation_waiting_line(),
         JobState::Running => s
             .progress
             .current
@@ -404,7 +403,7 @@ impl HistoryRow {
             sub.push_str(" \u{b7} ");
             sub.push_str(tr!("panels-history-partial"));
         }
-        // TODO(elevate-merge): once main is merged: `push_elevated_badge(&mut sub, h.elevated());`
+        push_elevated_badge(&mut sub, h.elevated());
         if !h.undoable && !h.undone {
             sub.push_str(" \u{b7} ");
             sub.push_str(tr!("panels-history-not-undoable"));
