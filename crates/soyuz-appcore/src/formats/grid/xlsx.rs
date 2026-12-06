@@ -138,7 +138,13 @@ pub(super) fn load(format: Format, bytes: Arc<[u8]>, caps: &Caps, ctl: &LoadCtl<
     let paths = if format == Format::Xlsb { Vec::new() } else { sheet_parts(&bytes, caps) };
     let infos: Vec<SheetInfo> = meta
         .iter()
-        .map(|s| SheetInfo { name: s.name.clone(), rows: 0, cols: 0, hidden: s.visible != SheetVisible::Visible })
+        .map(|s| SheetInfo {
+            name: s.name.clone(),
+            rows: 0,
+            cols: 0,
+            hidden: s.visible != SheetVisible::Visible,
+            kind: super::SheetKind::Sheet,
+        })
         .collect();
     let loader = Arc::new(Loader {
         wb: Mutex::new(wb),

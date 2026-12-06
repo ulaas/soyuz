@@ -4,7 +4,7 @@
 
 use egui::Ui;
 use soyuz_core::config::{
-    CadBackground, MeshDisplay, MeshRenderer, UpAxis, ViewerLinks, Viewers, ViewersGrid, ViewersMesh,
+    CadBackground, MeshDisplay, MeshRenderer, UpAxis, ViewerLinks, Viewers, ViewersGrid, ViewersMesh, ViewersSqlite,
 };
 
 use super::widgets::{group, number, segmented, switch};
@@ -234,6 +234,30 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-viewers-max-col"), tr!("settings-viewers-max-col-desc"), "column width", |ui| {
             number(ui, &mut g.max_col_width, ViewersGrid::MAX_COL_WIDTH_MIN..=ViewersGrid::MAX_COL_WIDTH_MAX, " px");
         });
+    });
+    any |= group(ui, q, ctx, tr!("settings-viewers-sqlite-group"), |r| {
+        let s = &mut d.viewers.sqlite_view;
+        r.row_kw(
+            tr!("settings-viewers-sqlite-page"),
+            tr!("settings-viewers-sqlite-page-desc"),
+            "sqlite rows page",
+            |ui| {
+                number(
+                    ui,
+                    &mut s.max_rows_per_page,
+                    ViewersSqlite::MAX_ROWS_PER_PAGE_MIN..=ViewersSqlite::MAX_ROWS_PER_PAGE_MAX,
+                    "",
+                );
+            },
+        );
+        r.row_kw(
+            tr!("settings-viewers-sqlite-system"),
+            tr!("settings-viewers-sqlite-system-desc"),
+            "sqlite system tables sqlite_sequence",
+            |ui| {
+                switch(ui, &mut s.show_system_tables);
+            },
+        );
     });
     any
 }

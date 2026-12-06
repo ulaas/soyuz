@@ -42,13 +42,18 @@ fn cell_line(c: &Cell) -> String {
 
 /// The width of column `col`: its widest sampled cell, between 3 and [`MAX_COL`].
 fn col_width(d: &SheetData, col: u32, rows: impl Iterator<Item = u32>) -> usize {
-    let mut w = grid::col_name(col).len();
+    let mut w = head_name(d, col).map_or_else(|| grid::col_name(col).len(), |n| fit::width(&n));
     for r in rows {
         if let Some(c) = d.get(r, col) {
             w = w.max(fit::width(&cell_line(c)));
         }
     }
     w.clamp(3, MAX_COL)
+}
+
+/// A database column's name (safe for the terminal); `None` for lettered columns.
+fn head_name(d: &SheetData, col: u32) -> Option<String> {
+    d.columns.get(col as usize).map(|h| crate::dialog::safe(&h.name.replace(['\n', '\r', '\t'], " ")))
 }
 
 /// Build the table for an area of `w` × `h` cells; keeps the cursor in view.
@@ -72,9 +77,12 @@ pub fn prepare(v: &mut GridView, m: &GridModel, w: u16, h: u16, focused: bool) -
     // Formula line: the cursor's reference and its formula or value.
     let (cr, cc) = v.cursor;
     let content = d.formula(cr, cc).map(str::to_string).or_else(|| d.get(cr, cc).map(|c| c.display().into_owned()));
-    let rf = grid::cell_ref(cr, cc);
+    let rf = match head_name(&d, cc) {
+        Some(n) => format!("{} · {}", fit::truncate_end(&n, 20), u64::from(cr) + 1),
+        None => grid::cell_ref(cr, cc),
+    };
     vm.lines.push(vec![
-        (format!("{rf:<8}"), Role::Title),
+        (format!("{rf:<8} "), Role::Title),
         ("│ ".into(), Role::Faint),
         (fit::truncate_end(&crate::dialog::safe(&content.unwrap_or_default()), w.saturating_sub(10)), Role::Text),
     ]);
@@ -144,7 +152,8 @@ pub fn prepare(v: &mut GridView, m: &GridModel, w: u16, h: u16, focused: bool) -
     let mut head = vec![(" ".repeat(gutter + 1), Role::Faint)];
     for (c, cw) in &cols {
         let role = if *c == cc { Role::Accent } else { Role::Muted };
-        head.push((fit::fit(&grid::col_name(*c), *cw), role));
+        let name = head_name(&d, *c).unwrap_or_else(|| grid::col_name(*c));
+        head.push((fit::fit(&name, *cw), role));
         head.push((if *c + 1 == fc { "┃" } else { " " }.into(), Role::Faint));
     }
     vm.lines.push(head);
@@ -167,6 +176,10 @@ pub fn prepare(v: &mut GridView, m: &GridModel, w: u16, h: u16, focused: bool) -
                 Role::Selected
             } else if matches!(cell, Some(Cell::Error(_))) {
                 Role::Danger
+            } else if matches!(cell, Some(Cell::Null)) {
+                Role::Faint
+            } else if matches!(cell, Some(Cell::Blob(_))) {
+                Role::Muted
             } else if header_row || *c < fc {
                 Role::Title
             } else {
@@ -260,6 +273,11 @@ pub fn lines(m: &GridModel) -> Vec<String> {
     out.push(String::new());
     let cols: Vec<(u32, usize)> =
         (0..d.cols.min(6)).map(|c| (c, col_width(&d, c, 0..d.rows.min(12)).min(14))).collect();
+    if !d.columns.is_empty() {
+        let line: Vec<String> =
+            cols.iter().map(|(c, w)| fit::fit(&head_name(&d, *c).unwrap_or_default(), *w)).collect();
+        out.push(line.join(" ").trim_end().to_string());
+    }
     for r in 0..d.rows.min(12) {
         let line: Vec<String> =
             cols.iter().map(|(c, w)| fit::fit(&d.get(r, *c).map(cell_line).unwrap_or_default(), *w)).collect();
