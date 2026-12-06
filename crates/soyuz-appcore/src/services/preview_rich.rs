@@ -1229,8 +1229,9 @@ mod tests {
         client.request(Source::File(docx), false, false, limits());
         let l = wait(&client);
         assert_eq!(l.kind, Kind::Document);
-        assert!(matches!(l.content, Content::Rich(Rich::Office(_))));
-        assert!(l.facts.iter().any(|(k, v)| k == "Author" && v == "Ada"));
+        // The document viewer family reads DOCX (`formats::richdoc`).
+        assert!(matches!(l.content, Content::Rich(Rich::View(_))));
+        assert!(l.facts.iter().any(|(k, v)| k == "Author" && v == "Ada"), "{:?}", l.facts);
 
         let stl = dir.path().join("m.stl");
         std::fs::write(&stl, "solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid\n").unwrap();

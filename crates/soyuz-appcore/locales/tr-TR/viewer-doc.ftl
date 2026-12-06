@@ -1,2 +1,24 @@
 # The document viewer (family RichDoc: DOCX, ODT, Markdown, RTF). Owned by the documents agent.
 viewer-doc-coming = Belge görüntüleyicisi yolda: bu { $format } dosyası burada okunacak.
+viewer-doc-fact-title = Başlık
+viewer-doc-fact-author = Yazar
+viewer-doc-fact-pages = Sayfa
+viewer-doc-fact-words = Sözcük
+viewer-doc-fact-headings = Başlıklar
+viewer-doc-fact-tables = Tablolar
+viewer-doc-fact-pictures = Resimler
+viewer-doc-warn-truncated = Belge, görüntüleyicinin sınırlarının izin verdiğinden uzun; geri kalanı gösterilmiyor.
+viewer-doc-warn-pictures = Bazı resimler gösterilmiyor (çok fazla, çok büyük ya da görüntüleyicinin okuyamadığı bir biçimde).
+viewer-doc-warn-depth = Dosya gruplarını çok derin iç içe koyuyor; en derindekiler düz okunuyor.
+viewer-doc-not-rtf = Bu bir RTF dosyası değil ({"{"}\rtf ile başlamıyor).
+viewer-doc-outline = Ana hat
+viewer-doc-outline-empty = Bu belgede başlık yok.
+viewer-doc-notes = Notlar
+viewer-doc-page-break = Sayfa sonu
+viewer-doc-picture = Resim: { $name }
+viewer-doc-empty = Bu belgede metin yok.
+viewer-doc-find-hint = Belgede bul
+viewer-doc-find-of = { $current } / { $count }
+viewer-doc-find-none = Eşleşme yok
+viewer-doc-link-ask = Bu bağlantı açılsın mı? { $url }
+viewer-doc-link-open = Bağlantıyı aç

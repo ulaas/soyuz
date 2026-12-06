@@ -248,6 +248,9 @@ pub struct Span {
     pub italic: bool,
     pub code: bool,
     pub link: bool,
+    /// The link target (`[text](url)`; the document viewer opens it per `[viewers]
+    /// external_links`).
+    pub url: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -433,7 +436,9 @@ pub fn inline(s: &str) -> Vec<Span> {
             {
                 flush(&mut cur, &mut out, bold, italic);
                 let text: String = chars[open + 1..close].iter().collect();
-                out.push(Span { text, link: !image, italic: image, bold, ..Default::default() });
+                let target: String = chars[close + 2..end].iter().collect();
+                let url = target.split_whitespace().next().filter(|_| !image).map(|u| u.chars().take(2048).collect());
+                out.push(Span { text, link: !image, italic: image, bold, url, ..Default::default() });
                 i = end + 1;
                 continue;
             }

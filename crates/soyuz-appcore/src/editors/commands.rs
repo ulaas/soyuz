@@ -188,6 +188,10 @@ pub fn run(app: &mut AppCore, a: &Action) {
                 (DocKind::Pdf(p), a) => {
                     p.command(a);
                 }
+                // A format viewer's find (documents).
+                (DocKind::View(v), a) => {
+                    v.editor_command(a);
+                }
                 _ => {}
             }
         }
