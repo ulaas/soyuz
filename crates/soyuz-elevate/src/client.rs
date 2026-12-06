@@ -28,6 +28,12 @@ const START_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// How often waiting threads look at their job's control.
 const POLL: Duration = Duration::from_millis(100);
 /// After a cancel, how long to wait for the helper's answer before giving up on it.
+/// After a separate launcher exits successfully (Windows: the prompt was approved and the
+/// helper exists), how long its hello may take. A helper that fails its attach checks
+/// can't signal the app (the app's copy of the pipe's client end keeps it open), so
+/// without this the start would wait the whole [`START_TIMEOUT`].
+const HELLO_AFTER_LAUNCH: Duration = Duration::from_secs(30);
+
 const CANCEL_GRACE: Duration = Duration::from_secs(15);
 
 /// "Administrator rights were not granted" (the prompt was declined or dismissed).
@@ -376,6 +382,7 @@ fn start(sh: &Arc<Shared>, generation: u64) -> FsResult<Started> {
     });
     let deadline = Instant::now() + START_TIMEOUT;
     let mut exit_code: Option<i32> = None;
+    let mut launched_at: Option<Instant> = None;
     let fail = |proc: HelperProcess, stream: &IpcStream, e: FsError| {
         stream.shutdown();
         proc.abandon();
@@ -393,10 +400,14 @@ fn start(sh: &Arc<Shared>, generation: u64) -> FsResult<Started> {
         if Instant::now() > deadline {
             return fail(proc, &stream, not_granted(Some("no answer to the prompt")));
         }
+        if launched_at.is_some_and(|at| at.elapsed() > HELLO_AFTER_LAUNCH) {
+            return fail(proc, &stream, transport("the elevated helper started but did not answer"));
+        }
         if exit_code.is_none()
             && let Some(code) = proc.launcher_exit()
         {
             exit_code = Some(code);
+            launched_at = Some(Instant::now());
             if code != 0 || proc.launcher_is_helper() {
                 let e = exit_error(sh.launch, proc.launcher_is_helper(), code);
                 return fail(proc, &stream, e);
