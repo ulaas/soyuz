@@ -402,6 +402,14 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
     if PEM_MAGIC.iter().any(|m| text_starts(head, m)) {
         return Some(F::Pem);
     }
+    // Executables and MIDI files by their content only: by name alone (Enter) they keep
+    // launching / playing with the default application.
+    if scene2d::midi::sniff(head) {
+        return Some(F::Midi);
+    }
+    if info::exe::sniff(head).is_some() && info::exe::routed_name(name, e) {
+        return Some(F::Executable);
+    }
     let is_cfb = head.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
     let is_zip = head.starts_with(b"PK\x03\x04");
     let texty = !known || crate::services::preview_text::looks_like_text(head);
@@ -801,6 +809,31 @@ mod tests {
         // Name-only routing (Enter): the extension decides.
         assert_eq!(r("m.3mf", b""), Some(Format::ThreeMf));
         assert_eq!(r("t.ods", b""), Some(Format::Ods));
+    }
+
+    #[test]
+    fn routes_executables_and_midi_by_content_only() {
+        let r = |n: &str, h: &[u8]| route(n, h);
+        let mut pe = vec![0u8; 0x80];
+        pe[0..2].copy_from_slice(b"MZ");
+        pe[0x3C] = 0x40;
+        pe[0x40..0x44].copy_from_slice(b"PE\0\0");
+        let elf = b"\x7FELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x03\0";
+        assert_eq!(r("app.exe", &pe), Some(Format::Executable));
+        assert_eq!(r("lib.DLL", &pe), Some(Format::Executable));
+        assert_eq!(r("ls", elf), Some(Format::Executable));
+        assert_eq!(r("libc.so.6", elf), Some(Format::Executable));
+        assert_eq!(r("x.dylib", b"\xCF\xFA\xED\xFE\x0C\0\0\x01"), Some(Format::Executable));
+        assert_eq!(r("Main.class", b"\xCA\xFE\xBA\xBE\0\0\0\x34"), None, "Java, not a universal binary");
+        assert_eq!(r("data.dat", &pe), None, "an unrelated extension stays with the hex editor");
+        assert_eq!(r("notes.txt", b"MZ is a nice text"), None);
+        // By name alone (Enter) programs launch and MIDI files play as before.
+        assert_eq!(r("app.exe", b""), None);
+        assert_eq!(r("song.mid", b""), None);
+        assert_eq!(r("song.mid", b"MThd\0\0\0\x06"), Some(Format::Midi));
+        assert_eq!(r("karaoke.kar", b"MThd\0\0\0\x06"), Some(Format::Midi));
+        assert_eq!(r("x.rmi", b"RIFF\0\0\0\0RMIDdata"), Some(Format::Midi));
+        assert_eq!(r("a.wav", b"RIFF\0\0\0\0WAVEfmt "), None);
     }
 
     #[test]

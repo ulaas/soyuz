@@ -72,6 +72,8 @@ mod headless {
     mod preview;
     /// T4: Quick Look.
     mod quicklook;
+    /// The executable (info card) and MIDI (piano roll) viewers in a tab.
+    mod viewer_exe_midi;
     /// The spreadsheet / CSV viewer's table.
     mod viewer_grid;
     /// The Info viewer (certificates, torrents, calendars, contacts) in a tab.

@@ -106,6 +106,9 @@ pub fn raster(m: &Scene2D, cols: usize, rows: usize) -> Vec<String> {
                 let n = scene2d::arc_segments(radius * s, *sweep).min(256);
                 poly(&mut cv, &scene2d::arc_points(*center, *radius, *start, *sweep, n), false, &mut budget);
             }
+            // Faint fills are background shading (a piano roll's black-key rows): outlines
+            // of them would only be noise on the dot canvas.
+            Shape::Fill { .. } if e.color[3] < 64 => {}
             Shape::Fill { loops, .. } => {
                 for l in loops {
                     poly(&mut cv, l, true, &mut budget);

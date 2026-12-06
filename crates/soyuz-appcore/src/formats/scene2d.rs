@@ -18,6 +18,7 @@
 pub mod aci;
 pub mod dxf;
 pub mod geom;
+pub mod midi;
 pub mod reader;
 #[cfg(test)]
 mod tests;
@@ -366,6 +367,10 @@ pub fn load(format: Format, input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) ->
                 }
             };
             dwg_facts(&head)
+        }
+        Format::Midi => {
+            let data = input.read_capped(caps.max_file_bytes)?;
+            midi::parse(&data, caps, ctl)
         }
         other => Err(LoadError::Unsupported(other)),
     }
