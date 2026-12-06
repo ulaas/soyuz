@@ -66,8 +66,6 @@ calamine.workspace = true
 cfb.workspace = true
 encoding_rs.workspace = true
 x509-cert.workspace = true
-# DXF `$DWGCODEPAGE` text (`formats::scene2d`).
-encoding_rs.workspace = true
 skrifa.workspace = true
 ab_glyph.workspace = true
 wuff.workspace = true
