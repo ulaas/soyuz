@@ -434,6 +434,9 @@ pub struct JobSummary {
     pub errors: Vec<(PathBuf, FsError)>,
     /// E.g. "owner not preserved (no SeRestorePrivilege)".
     pub notes: Vec<String>,
+    /// Some items were done by the elevated helper after "Retry as administrator".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elevated: bool,
 }
 
 /// Cap for [`JobSummary::errors`].

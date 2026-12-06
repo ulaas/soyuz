@@ -6,13 +6,16 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use soyuz_core::{ByteProgress, ConflictResolution, ErrorAction, FsError, FsErrorKind, FsResult, OpControl};
-use soyuz_fs::FsProbe;
+use soyuz_elevate::{ElevatedOp, MoveFastWire, OP_ELEVATE, OpOk, WirePath};
+use soyuz_fs::{CopyOutcome, FsProbe, MoveFast, TrashItem};
 
 use crate::engine::{GonePolicy, Inner, JobRt};
+use crate::history::UndoStamp;
 use crate::job::{JobId, JobOptions, JobState, JobSummary, LogLevel, LogLine, MAX_SUMMARY_ERRORS};
 use crate::policy::{self, PolicyMemory};
 use crate::progress::Progress;
@@ -48,6 +51,109 @@ pub(crate) struct JobCtx {
     own_memory: Mutex<PolicyMemory>,
     out: Mutex<Outcome>,
     started: Instant,
+    /// "Retry as administrator" was chosen with `QueueSettings::elevate_per_job`: the
+    /// job's later access-denied items go to the helper without asking. Per job, never
+    /// shared: every job needs its own click.
+    elevate_all: AtomicBool,
+    /// The user did not grant administrator rights: this job stops offering them.
+    elevate_declined: AtomicBool,
+}
+
+/// What an error prompt (or the elevated helper) decided for one failed item.
+#[derive(Debug)]
+pub(crate) enum ErrorOutcome {
+    Retry,
+    /// Skip it; the caller reports its own error.
+    Skip,
+    /// The elevated helper did it.
+    Done(OpOk),
+    /// It failed for good with this error (from the helper, or administrator rights were
+    /// not granted).
+    Fail(FsError),
+}
+
+/// What the user picked on an error prompt.
+enum Asked {
+    Retry,
+    Skip,
+    Elevate,
+}
+
+/// The value an elevated helper's answer stands for: what the unelevated call at the
+/// same site returns (`soyuz_elevate::FromOk` for the types of this crate's call sites).
+pub(crate) trait FromHelper: Sized {
+    fn from_helper(ok: OpOk) -> FsResult<Self>;
+}
+
+fn unexpected_answer() -> FsError {
+    FsError::with_message(FsErrorKind::Io, OP_ELEVATE, None, "unexpected answer from the elevated helper")
+}
+
+impl FromHelper for () {
+    fn from_helper(_: OpOk) -> FsResult<Self> {
+        Ok(())
+    }
+}
+
+impl FromHelper for CopyOutcome {
+    fn from_helper(ok: OpOk) -> FsResult<Self> {
+        match ok {
+            OpOk::Copied(c) => Ok(c),
+            _ => Err(unexpected_answer()),
+        }
+    }
+}
+
+impl FromHelper for MoveFast {
+    fn from_helper(ok: OpOk) -> FsResult<Self> {
+        match ok {
+            OpOk::Moved(MoveFastWire::Renamed) => Ok(MoveFast::Renamed),
+            OpOk::Moved(MoveFastWire::NeedsCopy) => Ok(MoveFast::NeedsCopy),
+            _ => Err(unexpected_answer()),
+        }
+    }
+}
+
+impl FromHelper for TrashItem {
+    fn from_helper(ok: OpOk) -> FsResult<Self> {
+        match ok {
+            OpOk::Trashed(item) => Ok(item),
+            _ => Err(unexpected_answer()),
+        }
+    }
+}
+
+impl FromHelper for PathBuf {
+    fn from_helper(ok: OpOk) -> FsResult<Self> {
+        match ok {
+            OpOk::Restored(p) => Ok(p),
+            _ => Err(unexpected_answer()),
+        }
+    }
+}
+
+/// An identity read by the helper; `path` is left empty (the caller knows it).
+impl FromHelper for UndoStamp {
+    fn from_helper(ok: OpOk) -> FsResult<Self> {
+        match ok {
+            OpOk::Identity { dev, id, size, modified_ns, created_ns } => {
+                Ok(UndoStamp { path: PathBuf::new(), dev, id, size, modified_ns, created_ns })
+            }
+            _ => Err(unexpected_answer()),
+        }
+    }
+}
+
+/// Call sites whose op reports some errors as a value (`Ok(Err(Unsupported))`).
+impl<T: FromHelper> FromHelper for Result<T, FsError> {
+    fn from_helper(ok: OpOk) -> FsResult<Self> {
+        T::from_helper(ok).map(Ok)
+    }
+}
+
+/// A local path for an [`ElevatedOp`].
+pub(crate) fn wire(p: &Path) -> WirePath {
+    WirePath::from_path(p)
 }
 
 impl JobCtx {
@@ -62,6 +168,8 @@ impl JobCtx {
             own_memory: Mutex::new(PolicyMemory::default()),
             out: Mutex::new(Outcome::default()),
             started: Instant::now(),
+            elevate_all: AtomicBool::new(false),
+            elevate_declined: AtomicBool::new(false),
         }
     }
 
@@ -302,17 +410,131 @@ impl JobCtx {
             Some(_) => return Ok(ErrorAction::Skip),
             None => {}
         }
+        match self.ask_error(path, err, false)? {
+            Asked::Retry => Ok(ErrorAction::Retry),
+            Asked::Skip | Asked::Elevate => Ok(ErrorAction::Skip),
+        }
+    }
+
+    /// [`JobCtx::on_error`] for a site that can hand the item to the elevated helper:
+    /// `elev` is what the helper would do. The prompt offers "Retry as administrator"
+    /// when [`JobCtx::may_elevate`] allows it; after that choice with
+    /// `QueueSettings::elevate_per_job`, the job's later access-denied items go to the
+    /// helper without asking (before any remembered Skip). `progress` gets the helper's
+    /// byte progress.
+    pub fn on_error_elevatable(
+        &self,
+        path: &Path,
+        err: &FsError,
+        elev: Option<&ElevatedOp>,
+        progress: &mut dyn FnMut(ByteProgress),
+    ) -> FsResult<ErrorOutcome> {
+        if self.rt.ctl.is_cancelled() {
+            return Err(FsError::interrupted("job"));
+        }
+        let elev = elev.filter(|_| self.may_elevate(path, err));
+        if let Some(op) = elev
+            && self.elevate_all.load(Ordering::SeqCst)
+        {
+            return self.elevated(path, op, progress);
+        }
+        let remembered = self.preset.error.or_else(|| self.memory(|m| m.error));
+        match remembered {
+            Some(ErrorAction::Abort) => return Err(err.clone()),
+            Some(_) => return Ok(ErrorOutcome::Skip),
+            None => {}
+        }
+        match (self.ask_error(path, err, elev.is_some())?, elev) {
+            (Asked::Retry, _) => Ok(ErrorOutcome::Retry),
+            (Asked::Elevate, Some(op)) => {
+                if self.inner.live.lock().elevate_per_job {
+                    self.elevate_all.store(true, Ordering::SeqCst);
+                }
+                self.elevated(path, op, progress)
+            }
+            _ => Ok(ErrorOutcome::Skip),
+        }
+    }
+
+    /// The elevated helper may get an item that failed with `err`: access denied on a
+    /// local path, an elevator that can run, this process not elevated already, the user
+    /// did not decline in this job, and `QueueSettings::offer_elevated`. (A prompt that
+    /// names programs keeping the item in use offers closing them instead.)
+    pub fn may_elevate(&self, path: &Path, err: &FsError) -> bool {
+        err.kind == FsErrorKind::PermissionDenied && self.can_elevate(path)
+    }
+
+    /// [`JobCtx::may_elevate`] without the error.
+    fn can_elevate(&self, path: &Path) -> bool {
+        let Some(el) = &self.inner.cfg.elevator else { return false };
+        self.inner.live.lock().offer_elevated
+            && !self.elevate_declined.load(Ordering::SeqCst)
+            && path.is_absolute()
+            && !soyuz_fs::instance::is_elevated()
+            && el.available()
+    }
+
+    /// Run `op` in the helper for `path`; a helper error asks again (without the offer).
+    fn elevated(&self, path: &Path, op: &ElevatedOp, progress: &mut dyn FnMut(ByteProgress)) -> FsResult<ErrorOutcome> {
+        self.log(LogLevel::Info, Some(path.to_path_buf()), "retrying as administrator".to_string());
+        match self.run_elevated(op, progress) {
+            Ok(ok) => Ok(ErrorOutcome::Done(ok)),
+            Err(e) if e.is_cancel() || self.rt.ctl.is_cancelled() => Err(e),
+            Err(e) if e.kind == FsErrorKind::PermissionDenied && e.op == OP_ELEVATE => {
+                // Not granted: the item fails with that, and the job stops offering.
+                self.elevate_declined.store(true, Ordering::SeqCst);
+                self.elevate_all.store(false, Ordering::SeqCst);
+                Ok(ErrorOutcome::Fail(e))
+            }
+            // E.g. no trash for the administrator: the call site has its own flow for it.
+            Err(e) if e.kind == FsErrorKind::Unsupported => Ok(ErrorOutcome::Fail(e)),
+            Err(e) => {
+                self.log(LogLevel::Warn, Some(path.to_path_buf()), format!("as administrator: {e}"));
+                match self.on_error(path, &e)? {
+                    ErrorAction::Retry => Ok(ErrorOutcome::Retry),
+                    _ => Ok(ErrorOutcome::Fail(e)),
+                }
+            }
+        }
+    }
+
+    /// Run `op` in the elevated helper (which may first wait for the OS's approval prompt:
+    /// `Progress::waiting_elevation` until the first byte or the answer).
+    fn run_elevated(&self, op: &ElevatedOp, progress: &mut dyn FnMut(ByteProgress)) -> FsResult<OpOk> {
+        let Some(el) = self.inner.cfg.elevator.clone() else {
+            return Err(FsError::unsupported(OP_ELEVATE, None));
+        };
+        self.progress(|p| p.waiting_elevation = true);
+        let mut waiting = true;
+        let r = el.run(op, self.ctl(), &mut |bp| {
+            if waiting {
+                waiting = false;
+                self.progress(|p| p.waiting_elevation = false);
+            }
+            progress(bp)
+        });
+        self.progress(|p| p.waiting_elevation = false);
+        if r.is_ok() {
+            self.out.lock().summary.elevated = true;
+        }
+        r
+    }
+
+    /// Ask about one failure (`offer`: with "Retry as administrator", unless the item is
+    /// held by programs that could be closed instead).
+    fn ask_error(&self, path: &Path, err: &FsError, offer: bool) -> FsResult<Asked> {
         let mut still_open = false;
         loop {
             let in_use = self.in_use(path, err).map(|u| InUse { still_open, ..u });
             // An item in use can be tried again once its program lets go of it.
             let retryable = err.is_retryable() || in_use.is_some();
+            let elevate = offer && in_use.is_none();
             let p = JobPrompt::Error {
                 path: path.to_path_buf(),
                 error: err.clone(),
                 retryable,
                 in_use: in_use.clone(),
-                elevate: false,
+                elevate,
             };
             return match self.prompt(p) {
                 PromptResponse::Error { action, apply_to_all } => {
@@ -322,8 +544,8 @@ impl JobCtx {
                         self.memory(|mem| mem.error = Some(m));
                     }
                     match action {
-                        ErrorAction::Retry => Ok(ErrorAction::Retry),
-                        ErrorAction::Skip | ErrorAction::SkipAll => Ok(ErrorAction::Skip),
+                        ErrorAction::Retry => Ok(Asked::Retry),
+                        ErrorAction::Skip | ErrorAction::SkipAll => Ok(Asked::Skip),
                         ErrorAction::Abort => Err(err.clone()),
                     }
                 }
@@ -333,10 +555,11 @@ impl JobCtx {
                         still_open = true;
                         continue;
                     }
-                    _ => Ok(ErrorAction::Retry),
+                    _ => Ok(Asked::Retry),
                 },
+                PromptResponse::Elevate if elevate => Ok(Asked::Elevate),
                 PromptResponse::Cancelled => Err(self.cancel_now()),
-                _ => Ok(ErrorAction::Skip),
+                _ => Ok(Asked::Skip),
             };
         }
     }
@@ -410,6 +633,70 @@ impl JobCtx {
                     }
                 }
             }
+        }
+    }
+
+    /// [`JobCtx::attempt`] at a site the elevated helper can take over: on access denied
+    /// the prompt can offer "Retry as administrator", and `elev()` (`None`: not this
+    /// item) is what the helper then runs; its answer becomes the `T` that `op` returns.
+    /// The helper's byte progress goes to the job's progress (taken back on failure).
+    pub fn attempt_elevatable<T: FromHelper>(
+        &self,
+        path: &Path,
+        elev: impl Fn() -> Option<ElevatedOp>,
+        mut op: impl FnMut() -> FsResult<T>,
+    ) -> FsResult<Result<T, FsError>> {
+        let mut auto = 0;
+        loop {
+            self.checkpoint()?;
+            match op() {
+                Ok(v) => return Ok(Ok(v)),
+                Err(e) if self.rt.ctl.is_cancelled() => return Err(e),
+                Err(e) => {
+                    let eop = if self.may_elevate(path, &e) { elev() } else { None };
+                    let to_helper = eop.is_some() && self.elevate_all.load(Ordering::SeqCst);
+                    if !to_helper && self.opts.errors == Some(ErrorAction::Retry) && auto < AUTO_RETRIES {
+                        auto += 1;
+                        self.log(LogLevel::Warn, Some(path.to_path_buf()), format!("{e}; retrying ({auto})"));
+                        std::thread::sleep(Duration::from_millis(50 * auto as u64));
+                        continue;
+                    }
+                    let mut reported = 0u64;
+                    let outcome = {
+                        let mut sink = |bp: ByteProgress| {
+                            reported += bp.delta;
+                            self.on_bytes(bp);
+                        };
+                        self.on_error_elevatable(path, &e, eop.as_ref(), &mut sink)
+                    };
+                    if !matches!(outcome, Ok(ErrorOutcome::Done(_))) {
+                        self.credit_bytes(-(reported as i64));
+                    }
+                    match outcome? {
+                        ErrorOutcome::Retry => continue,
+                        ErrorOutcome::Skip => return Ok(Err(e)),
+                        ErrorOutcome::Fail(e) => return Ok(Err(e)),
+                        ErrorOutcome::Done(ok) => return Ok(T::from_helper(ok)),
+                    }
+                }
+            }
+        }
+    }
+
+    /// The identity of `path` now for an undo check (`None`: it cannot be read). Access
+    /// denied with the elevated helper available goes through [`JobCtx::attempt_elevatable`].
+    pub fn stamp_now(&self, path: &Path) -> FsResult<Option<UndoStamp>> {
+        match UndoStamp::try_take(path) {
+            Ok(s) => Ok(Some(s)),
+            Err(e) if e.kind == FsErrorKind::PermissionDenied && self.can_elevate(path) => {
+                let r = self.attempt_elevatable(
+                    path,
+                    || Some(ElevatedOp::Identity { path: wire(path) }),
+                    || UndoStamp::try_take(path),
+                )?;
+                Ok(r.ok().map(|s| UndoStamp { path: path.to_path_buf(), ..s }))
+            }
+            Err(_) => Ok(None),
         }
     }
 

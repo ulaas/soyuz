@@ -18,6 +18,9 @@ pub struct Progress {
     pub current: Option<PathBuf>,
     pub current_bytes: u64,
     pub current_total: u64,
+    /// The current item waits for the elevated helper to start (the OS asks for
+    /// administrator approval): "Waiting for administrator approval…".
+    pub waiting_elevation: bool,
 }
 
 /// Cheap-to-clone view of one job.

@@ -19,10 +19,11 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use soyuz_core::{ConflictResolution, FsError, FsErrorKind, FsResult};
+use soyuz_core::{ConflictResolution, FsError, FsErrorKind, FsResult, OpControl};
+use soyuz_elevate::{ElevatedOp, Elevator};
 use soyuz_fs::{MetaSnapshot, MoveFast, MoveOptions, RenameMode, TrashItem, TrashSupport};
 
-use crate::ctx::JobCtx;
+use crate::ctx::{ErrorOutcome, FromHelper, JobCtx, wire};
 use crate::history::UndoStamp;
 use crate::kinds::{attrs, copy, delete, rename};
 
@@ -115,7 +116,7 @@ pub(crate) fn run_undo(ctx: &JobCtx, records: &[UndoRecord], stamps: &[UndoStamp
     for r in records {
         let (UndoRecord::Moved { from, to } | UndoRecord::Renamed { from, to }) = r else { continue };
         if let Some(s) = moved_stamp(to)
-            && let Some(now) = UndoStamp::take(to)
+            && let Some(now) = ctx.stamp_now(to)?
             && !s.same_object(&now)
         {
             ctx.begin_item(to, 0);
@@ -161,7 +162,8 @@ pub(crate) fn run_undo(ctx: &JobCtx, records: &[UndoRecord], stamps: &[UndoStamp
             UndoRecord::Created(p) => remove_created(ctx, p, false, stamp_of(p))?,
             UndoRecord::Trashed(item) => {
                 ctx.begin_item(&item.original, 0);
-                match ctx.attempt(&item.original, || soyuz_fs::trash::restore(item, None))? {
+                let elev = || Some(ElevatedOp::TrashRestore { item: item.clone(), to: None });
+                match ctx.attempt_elevatable(&item.original, elev, || soyuz_fs::trash::restore(item, None))? {
                     Ok(_) => {
                         ctx.item_ok(0);
                         true
@@ -174,7 +176,8 @@ pub(crate) fn run_undo(ctx: &JobCtx, records: &[UndoRecord], stamps: &[UndoStamp
             }
             UndoRecord::MetaChanged { path, before } => {
                 ctx.begin_item(path, 0);
-                match ctx.attempt(path, || attrs::restore_meta(path, before))? {
+                let elev = || Some(attrs::restore_meta_op(path, before));
+                match ctx.attempt_elevatable(path, elev, || attrs::restore_meta(path, before))? {
                     Ok(()) => {
                         ctx.item_ok(0);
                         true
@@ -193,7 +196,8 @@ pub(crate) fn run_undo(ctx: &JobCtx, records: &[UndoRecord], stamps: &[UndoStamp
                 // The edited file goes to the trash (identity-checked), then the backup returns.
                 if remove_created(ctx, path, false, stamp_of(path))? {
                     ctx.begin_item(path, 0);
-                    match ctx.attempt(path, || soyuz_fs::trash::restore(backup, None))? {
+                    let elev = || Some(ElevatedOp::TrashRestore { item: backup.clone(), to: None });
+                    match ctx.attempt_elevatable(path, elev, || soyuz_fs::trash::restore(backup, None))? {
                         Ok(_) => {
                             ctx.item_ok(0);
                             true
@@ -255,7 +259,7 @@ fn remove_created(ctx: &JobCtx, p: &Path, allow_tree: bool, stamp: Option<&UndoS
         return Ok(true);
     }
     if let Some(s) = stamp
-        && !UndoStamp::take(p).is_some_and(|now| s.matches(&now))
+        && !ctx.stamp_now(p)?.is_some_and(|now| s.matches(&now))
     {
         let e = FsError::with_message(
             FsErrorKind::Io,
@@ -279,9 +283,23 @@ fn remove_created(ctx: &JobCtx, p: &Path, allow_tree: bool, stamp: Option<&UndoS
             }
             Err(e) if e.kind == FsErrorKind::Unsupported => reason = Some(e.message),
             Err(e) => {
-                ctx.on_error(p, &e)?;
-                ctx.item_failed(p, e, 0);
-                return Ok(false);
+                let elev = ElevatedOp::Trash { path: wire(p) };
+                match ctx.on_error_elevatable(p, &e, Some(&elev), &mut |_| {})? {
+                    ErrorOutcome::Done(_) => {
+                        ctx.item_ok(0);
+                        return Ok(true);
+                    }
+                    // No trash for the administrator: as without a trash here.
+                    ErrorOutcome::Fail(e) if e.kind == FsErrorKind::Unsupported => reason = Some(e.message),
+                    ErrorOutcome::Fail(e) => {
+                        ctx.item_failed(p, e, 0);
+                        return Ok(false);
+                    }
+                    _ => {
+                        ctx.item_failed(p, e, 0);
+                        return Ok(false);
+                    }
+                }
             }
         }
     }
@@ -309,7 +327,14 @@ fn remove_created(ctx: &JobCtx, p: &Path, allow_tree: bool, stamp: Option<&UndoS
             return Ok(false);
         }
     }
-    let r = ctx.attempt(p, || {
+    let elev = || {
+        Some(if !allow_tree && is_dir {
+            ElevatedOp::DeleteEmptyDir { path: wire(p) }
+        } else {
+            delete::remove_op(ctx, p)
+        })
+    };
+    let r = ctx.attempt_elevatable(p, elev, || {
         if !allow_tree && is_dir { soyuz_fs::delete_empty_dir(p) } else { delete::remove_path_quiet(ctx, p) }
     })?;
     match r {
@@ -325,7 +350,8 @@ fn remove_created(ctx: &JobCtx, p: &Path, allow_tree: bool, stamp: Option<&UndoS
 }
 
 /// Identities of what `records` produced (taken on the worker when the job finishes).
-pub(crate) fn stamp_records(records: &[UndoRecord]) -> Vec<UndoStamp> {
+/// `elevator`: the job used the elevated helper, which reads what this process may not.
+pub(crate) fn stamp_records(records: &[UndoRecord], elevator: Option<&dyn Elevator>) -> Vec<UndoStamp> {
     records
         .iter()
         .filter_map(|r| match r {
@@ -334,6 +360,14 @@ pub(crate) fn stamp_records(records: &[UndoRecord]) -> Vec<UndoStamp> {
             UndoRecord::Moved { to, .. } | UndoRecord::Renamed { to, .. } => Some(to),
             _ => None,
         })
-        .filter_map(|p| UndoStamp::take(p))
+        .filter_map(|p| match UndoStamp::try_take(p) {
+            Ok(s) => Some(s),
+            Err(e) if e.kind == FsErrorKind::PermissionDenied => {
+                let op = ElevatedOp::Identity { path: wire(p) };
+                let ok = elevator?.run(&op, &OpControl::default(), &mut |_| {}).ok()?;
+                UndoStamp::from_helper(ok).ok().map(|s| UndoStamp { path: p.clone(), ..s })
+            }
+            Err(_) => None,
+        })
         .collect()
 }

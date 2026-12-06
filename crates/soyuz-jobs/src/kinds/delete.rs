@@ -2,10 +2,12 @@
 
 use std::path::{Path, PathBuf};
 
-use soyuz_core::{Attributes, ByteProgress, Control, EntryKind, ErrorAction, FsError, FsErrorKind, FsResult};
+use soyuz_core::{Attributes, ByteProgress, Control, EntryKind, FsError, FsErrorKind, FsResult};
 use soyuz_fs::{DeleteOptions, WalkItem, WalkOptions};
 
-use crate::ctx::JobCtx;
+use soyuz_elevate::ElevatedOp;
+
+use crate::ctx::{ErrorOutcome, JobCtx, wire};
 use crate::job::DeleteMode;
 use crate::planner;
 use crate::undo::UndoRecord;
@@ -49,6 +51,8 @@ enum What {
 /// policy and the read-only prompt. `wipe` = overwrite files first.
 pub(crate) fn delete_tree(ctx: &JobCtx, root: &Path, wipe: Option<u8>) -> FsResult<()> {
     let mut fatal: Option<FsError> = None;
+    // A folder the elevated helper removed whole (it could not be listed).
+    let mut removed: Option<PathBuf> = None;
     let opts = WalkOptions { follow_symlinks: false, post_order: true, ..WalkOptions::default() };
     let res = soyuz_fs::walk(root, &opts, ctx.ctl(), &mut |item| {
         let step = match item {
@@ -60,8 +64,22 @@ pub(crate) fn delete_tree(ctx: &JobCtx, root: &Path, wipe: Option<u8>) -> FsResu
                     None => delete_one(ctx, &entry.path, What::File, 0),
                 },
             },
+            WalkItem::DirDone { path, .. } if removed.as_ref() == Some(&path) => Ok(()),
             WalkItem::DirDone { path, .. } => delete_one(ctx, &path, What::Dir, 0),
-            WalkItem::Error { path, error } => ctx.on_error(&path, &error).map(|_| ctx.item_failed(&path, error, 0)),
+            WalkItem::Error { path, error } => {
+                // A folder that cannot be listed: the helper can remove it whole (never for
+                // a wipe, which must overwrite every file).
+                let elev = (wipe.is_none() && error.kind == FsErrorKind::PermissionDenied)
+                    .then(|| ElevatedOp::RemoveTree { path: wire(&path), opts: ctx.opts.delete.clone() });
+                ctx.on_error_elevatable(&path, &error, elev.as_ref(), &mut |_| {}).map(|o| match o {
+                    ErrorOutcome::Done(_) => {
+                        ctx.item_ok(0);
+                        removed = Some(path);
+                    }
+                    ErrorOutcome::Fail(e) => ctx.item_failed(&path, e, 0),
+                    _ => ctx.item_failed(&path, error, 0),
+                })
+            }
         };
         match step {
             Ok(()) => Control::Continue,
@@ -120,13 +138,23 @@ fn delete_one(ctx: &JobCtx, path: &Path, what: What, credit: u64) -> FsResult<()
                 ctx.item_skipped(path, credit, "folder still contains skipped items");
                 return Ok(());
             }
-            Err(e) => match ctx.on_error(path, &e)? {
-                ErrorAction::Retry => continue,
-                _ => {
-                    ctx.item_failed(path, e, credit);
-                    return Ok(());
+            Err(e) => {
+                let elev = match what {
+                    What::File => ElevatedOp::DeleteFile { path: wire(path), opts: opts.clone() },
+                    What::Dir => ElevatedOp::DeleteEmptyDir { path: wire(path) },
+                    What::Link => ElevatedOp::DeleteLink { path: wire(path) },
+                };
+                match ctx.on_error_elevatable(path, &e, Some(&elev), &mut |_| {})? {
+                    ErrorOutcome::Retry => continue,
+                    ErrorOutcome::Done(_) => {
+                        ctx.item_ok(0);
+                        ctx.credit_bytes(credit as i64);
+                    }
+                    ErrorOutcome::Fail(e) => ctx.item_failed(path, e, credit),
+                    ErrorOutcome::Skip => ctx.item_failed(path, e, credit),
                 }
-            },
+                return Ok(());
+            }
         }
     }
 }
@@ -153,6 +181,16 @@ fn wipe_one(ctx: &JobCtx, path: &Path, passes: u8, size: u64) -> FsResult<()> {
         Err(e) => ctx.item_failed(path, e, total),
     }
     Ok(())
+}
+
+/// What the elevated helper does for [`remove_path_quiet`] of `p`.
+pub(crate) fn remove_op(ctx: &JobCtx, p: &Path) -> ElevatedOp {
+    let opts = DeleteOptions { clear_readonly: true, posix_semantics: ctx.opts.delete.posix_semantics };
+    match soyuz_fs::stat(p, false).map(|e| e.kind) {
+        Ok(EntryKind::Symlink { .. } | EntryKind::Junction) => ElevatedOp::DeleteLink { path: wire(p) },
+        Ok(EntryKind::Dir) | Err(_) => ElevatedOp::RemoveTree { path: wire(p), opts },
+        Ok(_) => ElevatedOp::DeleteFile { path: wire(p), opts },
+    }
 }
 
 /// Delete `p` (file, link or whole tree) without per-entry accounting; the first error is

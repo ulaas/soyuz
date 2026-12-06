@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use soyuz_core::{Attributes, FsResult};
 use soyuz_fs::{AttrSet, MetaSnapshot, TimesSet};
 
-use crate::ctx::JobCtx;
+use soyuz_elevate::ElevatedOp;
+
+use crate::ctx::{JobCtx, wire};
 use crate::undo::UndoRecord;
 
 pub(crate) fn run_set_meta(
@@ -30,7 +32,8 @@ pub(crate) fn run_set_meta(
         // Clear flags first (a read-only file may refuse other changes), set them last.
         let clear = attrs.map(|a| a.clear).unwrap_or_else(Attributes::empty);
         let set = attrs.map(|a| a.set).unwrap_or_else(Attributes::empty);
-        let r = ctx.attempt(p, || {
+        let elev = || Some(ElevatedOp::SetMeta { path: wire(p), clear, set, times: times.copied(), mode });
+        let r = ctx.attempt_elevatable(p, elev, || {
             if !clear.is_empty() {
                 soyuz_fs::set_attributes(p, &AttrSet { set: Attributes::empty(), clear })?;
             }
@@ -60,16 +63,18 @@ pub(crate) fn run_set_meta(
     Ok(())
 }
 
+const SETTABLE: Attributes = Attributes::READONLY
+    .union(Attributes::HIDDEN)
+    .union(Attributes::SYSTEM)
+    .union(Attributes::ARCHIVE)
+    .union(Attributes::NOT_CONTENT_INDEXED)
+    .union(Attributes::IMMUTABLE);
+
 /// Restore `before` (used by undo): attributes that differ are flipped one by one
 /// (unsupported bits are ignored), then times and mode.
 pub(crate) fn restore_meta(path: &std::path::Path, before: &MetaSnapshot) -> FsResult<()> {
     let cur = soyuz_fs::meta_snapshot(path)?;
-    let settable = Attributes::READONLY
-        | Attributes::HIDDEN
-        | Attributes::SYSTEM
-        | Attributes::ARCHIVE
-        | Attributes::NOT_CONTENT_INDEXED
-        | Attributes::IMMUTABLE;
+    let settable = SETTABLE;
     let diff = (cur.attrs ^ before.attrs) & settable;
     let to_clear = diff & cur.attrs;
     let to_set = diff & before.attrs;
@@ -98,4 +103,17 @@ pub(crate) fn restore_meta(path: &std::path::Path, before: &MetaSnapshot) -> FsR
         }
     }
     flip(to_set, Attributes::empty())
+}
+
+/// [`restore_meta`] for the elevated helper: the attributes that differ now (all settable
+/// ones when the item cannot be read), then times and mode.
+pub(crate) fn restore_meta_op(path: &std::path::Path, before: &MetaSnapshot) -> ElevatedOp {
+    let (clear, set, mode) = match soyuz_fs::meta_snapshot(path) {
+        Ok(cur) => {
+            let diff = (cur.attrs ^ before.attrs) & SETTABLE;
+            (diff & cur.attrs, diff & before.attrs, before.mode.filter(|m| cur.mode != Some(*m)))
+        }
+        Err(_) => (SETTABLE - before.attrs, before.attrs & SETTABLE, before.mode),
+    };
+    ElevatedOp::SetMeta { path: wire(path), clear, set, times: Some(before.times), mode }
 }

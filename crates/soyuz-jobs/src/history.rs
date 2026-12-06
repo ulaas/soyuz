@@ -6,8 +6,9 @@
 //! atomically (`soyuz_fs::write_atomic`) on every change instead of appending; the file
 //! stays valid JSONL at all times and is bounded by `EngineConfig::history_limit`.
 //!
-//! Compatibility: fields added after the first release (`stamps`, `options`) are optional
-//! with serde defaults, so older files load unchanged and newer files stay readable.
+//! Compatibility: fields added after the first release (`stamps`, `options`,
+//! `summary.elevated`) are optional with serde defaults, so older files load unchanged and
+//! newer files stay readable.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -48,6 +49,14 @@ pub struct HistoryEntry {
     pub this_session: bool,
 }
 
+impl HistoryEntry {
+    /// Some of its items were done by the elevated helper ("Retry as administrator";
+    /// [`JobSummary::elevated`]), for a badge.
+    pub fn elevated(&self) -> bool {
+        self.summary.elevated
+    }
+}
+
 /// What a path looked like right after the job created it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UndoStamp {
@@ -73,14 +82,19 @@ pub struct UndoStamp {
 impl UndoStamp {
     /// Stamp of `path` as it is now (links not followed); `None` if it cannot be read.
     pub fn take(path: &Path) -> Option<UndoStamp> {
-        let ident = soyuz_fs::file_identity(path, false).ok()?;
-        let e = soyuz_fs::stat(path, false).ok()?;
+        Self::try_take(path).ok()
+    }
+
+    /// [`UndoStamp::take`] with the reason it could not be read.
+    pub fn try_take(path: &Path) -> soyuz_core::FsResult<UndoStamp> {
+        let ident = soyuz_fs::file_identity(path, false)?;
+        let e = soyuz_fs::stat(path, false)?;
         let dir = matches!(e.kind, soyuz_core::EntryKind::Dir);
         let to_ns = |t: Option<std::time::SystemTime>| {
             t.and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).and_then(|d| u64::try_from(d.as_nanos()).ok())
         };
         let ns = to_ns(e.modified);
-        Some(UndoStamp {
+        Ok(UndoStamp {
             path: path.to_path_buf(),
             dev: ident.dev,
             id: format!("{:x}", ident.id),
