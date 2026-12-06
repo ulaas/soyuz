@@ -12,6 +12,9 @@ use std::process::ExitCode;
 use soyuz_tui::launch::{self, Cli};
 
 fn main() -> ExitCode {
+    if let Some(code) = soyuz_elevate::helper_main() {
+        std::process::exit(code)
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Help / version / usage errors print to the terminal and never touch the log file
     // or the config folder. Writes ignore errors: a closed pipe (`soyuz-tui -h | head`)

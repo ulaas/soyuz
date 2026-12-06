@@ -25,6 +25,7 @@ pub mod create;
 pub mod delete;
 pub mod dragout;
 pub mod eject;
+pub mod elevate;
 mod err;
 pub mod exe_icon;
 pub mod fault;

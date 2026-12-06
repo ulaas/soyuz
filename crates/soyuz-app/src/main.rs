@@ -336,6 +336,9 @@ fn run_tui(_startup: soyuz_app::app::Startup, _screen_reader: bool) -> ExitCode 
 }
 
 fn main() -> ExitCode {
+    if let Some(code) = soyuz_elevate::helper_main() {
+        std::process::exit(code)
+    }
     // Started by "Update and restart" of an MSI install: run Windows Installer and start
     // Soyuz again. Nothing else happens in this process (no log file, no window).
     if let Some(code) = soyuz_app::services::updates::msi::helper_main() {

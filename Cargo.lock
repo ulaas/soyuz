@@ -7023,6 +7023,7 @@ dependencies = [
  "soyuz-appcore",
  "soyuz-archive",
  "soyuz-core",
+ "soyuz-elevate",
  "soyuz-fs",
  "soyuz-index",
  "soyuz-jobs",
@@ -7160,11 +7161,13 @@ dependencies = [
 name = "soyuz-elevate"
 version = "0.8.10"
 dependencies = [
+ "getrandom 0.4.3",
  "log",
  "serde",
  "serde_json",
  "soyuz-core",
  "soyuz-fs",
+ "tempfile",
 ]
 
 [[package]]
@@ -7380,6 +7383,7 @@ dependencies = [
  "soyuz-appcore",
  "soyuz-archive",
  "soyuz-core",
+ "soyuz-elevate",
  "soyuz-fs",
  "soyuz-jobs",
  "soyuz-mcp",
