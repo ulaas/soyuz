@@ -188,9 +188,12 @@ pub fn run(app: &mut AppCore, a: &Action) {
                 (DocKind::Pdf(p), a) => {
                     p.command(a);
                 }
-                // Find / go to in a viewer that has them (the grid).
+                // A format viewer's commands: the documents' find, then the family's own
+                // (the grid's find / go to).
                 (DocKind::View(v), a) => {
-                    v.command(a);
+                    if !v.editor_command(a) {
+                        v.command(a);
+                    }
                 }
                 _ => {}
             }

@@ -155,6 +155,8 @@ pub enum BodyVm {
     Pdf(pdf::PdfVm),
     /// A spreadsheet / CSV viewer's table (`view::grid`).
     Grid(view::grid::GridVm),
+    /// Styled lines from the top of the body (the document viewer).
+    Lines(Vec<crate::view::preview::PLine>),
 }
 
 /// One row of a bar (find, replace, go to, save as) above the document.
@@ -415,9 +417,12 @@ fn prepare_editor(core: &mut AppCore, st: &mut crate::input::editor::State, regi
                 DocKind::Hex(h) => BodyVm::Hex(hex::prepare(h, v, save_as, body, focused, &keys.notice)),
                 DocKind::View(w) => match view::grid_body(w, body, focused) {
                     Some(g) => BodyVm::Grid(g),
-                    None => match view::lines(w, &d.name) {
-                        None => BodyVm::Loading,
-                        Some(lines) => BodyVm::Message(lines),
+                    None => match view::doc::body(w, body.width, body.height) {
+                        Some(l) => BodyVm::Lines(l),
+                        None => match view::lines(w, &d.name) {
+                            None => BodyVm::Loading,
+                            Some(lines) => BodyVm::Message(lines),
+                        },
                     },
                 },
                 DocKind::Pdf(p) => {
@@ -526,6 +531,11 @@ pub fn draw_editor(f: &mut Frame<'_>, area: Rect, m: &EditorVm, theme: &TuiTheme
             for (i, l) in lines.iter().enumerate() {
                 let role = if i == 0 { Role::Text } else { Role::Muted };
                 centre(buf, body, top + i as u16, l, theme.style(role));
+            }
+        }
+        BodyVm::Lines(lines) => {
+            for (l, y) in lines.iter().zip(body.y..body.bottom()) {
+                crate::view::preview::put_line(buf, body.x, y, body.width, l, theme);
             }
         }
         BodyVm::Text(t) => text::draw(f, body, t, m.doc, theme, hits),

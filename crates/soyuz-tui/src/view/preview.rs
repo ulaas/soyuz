@@ -655,9 +655,17 @@ fn rich_body(r: &Rich, loaded: &Loaded, entry: &EntryInfo, scroll: &mut usize, w
             let lines = summary(loaded, &["Family", "Style", "Format"]).into_iter().collect();
             picture(pics, lines)
         }
+        // Documents read as styled, scrolling text (the RichDoc family's lines).
+        Rich::View(m) if let soyuz_appcore::formats::ViewModel::RichDoc(d) = &**m => {
+            window(crate::view::editor::view::doc::styled(d, w, false).0, scroll, h, 0)
+        }
         Rich::View(m) => {
             let (title, body) = crate::view::editor::view::preview(m);
             Body::Message { title, body }
+        }
+        // Office documents the viewer does not route (.docm, .dotx, .ott): their text.
+        Rich::Office(o) if let soyuz_appcore::services::preview_office::Office::Doc(d) = o.as_ref() => {
+            window(crate::view::editor::view::doc::office_lines(d, w), scroll, h, 0)
         }
         Rich::Office(_) | Rich::Epub { .. } | Rich::Font { .. } | Rich::Model { .. } => rich_msg(),
     }
@@ -992,7 +1000,7 @@ fn seg_style(s: &Seg, theme: &TuiTheme) -> Style {
     st
 }
 
-fn put_line(buf: &mut Buffer, x: u16, y: u16, w: u16, l: &PLine, theme: &TuiTheme) {
+pub(crate) fn put_line(buf: &mut Buffer, x: u16, y: u16, w: u16, l: &PLine, theme: &TuiTheme) {
     let spans: Vec<RSpan<'_>> = l.segs.iter().map(|s| RSpan::styled(s.text.as_str(), seg_style(s, theme))).collect();
     buf.set_line(x, y, &Line::from(spans), w);
 }

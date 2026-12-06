@@ -1,27 +1,77 @@
 //! The document viewer's per-tab state (family RichDoc; owned by the documents agent,
 //! `docs/VIEWERS-CONTRACT.md`): text zoom, scroll, the outline sidebar, the source view
 //! (Markdown / RTF text) and find.
+//!
+//! Find works on the model's text units (`formats::richdoc::for_each_unit`: one per
+//! paragraph-like block, in reading order). A match is `(top-level block, unit within it,
+//! byte range)`; the painters number the units the same way to highlight them, and
+//! [`DocView::goto`] asks them to bring a block into view.
+
+use std::ops::Range;
 
 use soyuz_core::config::{Action, ViewerLinks};
 
 use super::{Outcome, ViewCfg};
-use crate::formats::richdoc::RichDoc;
+use crate::formats::richdoc::{self, RichDoc};
 
 const ZOOM_STEP: f32 = 1.1;
+/// Matches kept by one search.
+pub const MAX_MATCHES: usize = 20_000;
+
+/// One find hit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hit {
+    /// Index into `RichDoc::blocks`.
+    pub block: usize,
+    /// The text unit within the block (see `richdoc::for_each_unit`).
+    pub unit: usize,
+    /// Byte range in the unit's text.
+    pub range: Range<usize>,
+}
+
+/// The find bar.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DocFind {
+    pub open: bool,
+    pub query: String,
+    pub case: bool,
+    pub whole_word: bool,
+    /// The frontend should focus (and select) the query field.
+    pub focus: bool,
+    pub hits: Vec<Hit>,
+    /// The current hit.
+    pub current: Option<usize>,
+    /// What `hits` were computed for: (query, case, whole word, model identity).
+    key: Option<(String, bool, bool, usize)>,
+}
+
+impl DocFind {
+    /// The active query (open and non-empty).
+    pub fn active(&self) -> bool {
+        self.open && !self.query.is_empty()
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DocView {
     /// Text scale (1.0 = the UI font size).
     pub zoom: f32,
-    /// First block in view.
+    /// First line in view (the terminal; the GUI keeps its own pixel position).
     pub scroll: usize,
+    /// Bring this top-level block into view (outline, find), taken by the painter.
+    pub goto: Option<usize>,
     /// The outline (headings) is shown.
     pub sidebar: bool,
-    /// The file's own text instead of the rendered document (textual formats).
+    /// The file's own text instead of the rendered document (Markdown, RTF).
     pub source: bool,
     pub field_focus: bool,
     /// `[viewers] external_links`.
     pub links: ViewerLinks,
+    pub find: DocFind,
+    /// The GUI has a text selection: `ViewerCopy` copies it instead of the whole text.
+    pub has_selection: bool,
+    /// Copy the selection on the next frame (set by `ViewerCopy`, taken by the painter).
+    pub copy_selection: bool,
 }
 
 impl DocView {
@@ -29,10 +79,14 @@ impl DocView {
         let mut v = DocView {
             zoom: 1.0,
             scroll: 0,
+            goto: None,
             sidebar: false,
             source: false,
             field_focus: false,
             links: ViewerLinks::Ask,
+            find: DocFind::default(),
+            has_selection: false,
+            copy_selection: false,
         };
         v.set_config(cfg);
         v
@@ -48,39 +102,197 @@ impl DocView {
             Action::ViewerZoomOut => self.zoom = (self.zoom / ZOOM_STEP).max(0.5),
             Action::ViewerFit | Action::ViewerResetView => self.zoom = 1.0,
             Action::ViewerToggleSidebar => self.sidebar = !self.sidebar,
-            Action::ViewerToggleSource => self.source = !self.source,
+            Action::ViewerToggleSource => {
+                if model.is_some_and(|m| m.source.is_none()) {
+                    return Outcome::Ignored;
+                }
+                self.source = !self.source;
+                self.scroll = 0;
+            }
             Action::ViewerCopy => {
+                if self.has_selection {
+                    self.copy_selection = true;
+                    return Outcome::Done;
+                }
                 let Some(m) = model else { return Outcome::Ignored };
-                return Outcome::Copy(plain_text(m));
+                return Outcome::Copy(if self.source { m.source.clone().unwrap_or_default() } else { plain_text(m) });
             }
             _ => return Outcome::Ignored,
         }
         Outcome::Done
     }
 
+    /// The editor commands a document takes (find, next / previous, match case, whole
+    /// word). `false`: not one of them.
+    pub fn editor_command(&mut self, a: &Action, model: Option<&RichDoc>) -> bool {
+        match a {
+            Action::EditorFind => {
+                self.find.open = true;
+                self.find.focus = true;
+                self.source = false;
+            }
+            Action::EditorFindNext => self.find_step(model, true),
+            Action::EditorFindPrev => self.find_step(model, false),
+            Action::EditorMatchCase if self.find.open => self.find.case = !self.find.case,
+            Action::EditorWholeWord if self.find.open => self.find.whole_word = !self.find.whole_word,
+            _ => return false,
+        }
+        if let Some(m) = model {
+            self.refresh_find(m);
+        }
+        true
+    }
+
     pub fn close_bars(&mut self) -> bool {
+        if self.find.open {
+            self.find.open = false;
+            self.find.hits.clear();
+            self.find.current = None;
+            self.find.key = None;
+            self.field_focus = false;
+            return true;
+        }
         false
     }
 
-    /// `editor:view=richdoc=<cmd>=<value>` (documents-agent commands, e.g. `find=text`).
+    /// Recompute the hits when the query, its options or the model changed (cheap when
+    /// nothing did). The current hit becomes the first one at or after the view.
+    pub fn refresh_find(&mut self, m: &RichDoc) {
+        let ident = m as *const RichDoc as usize;
+        let key = (self.find.query.clone(), self.find.case, self.find.whole_word, ident);
+        if !self.find.active() {
+            self.find.hits.clear();
+            self.find.current = None;
+            self.find.key = None;
+            return;
+        }
+        if self.find.key.as_ref() == Some(&key) {
+            return;
+        }
+        self.find.key = Some(key);
+        self.find.hits = find_hits(m, &self.find.query, self.find.case, self.find.whole_word);
+        self.find.current = if self.find.hits.is_empty() { None } else { Some(0) };
+        if let Some(h) = self.find.current.and_then(|i| self.find.hits.get(i)) {
+            self.goto = Some(h.block);
+        }
+    }
+
+    /// Next / previous hit (wrapping), brought into view.
+    pub fn find_step(&mut self, model: Option<&RichDoc>, forward: bool) {
+        if !self.find.open {
+            self.find.open = true;
+            self.find.focus = true;
+            return;
+        }
+        if let Some(m) = model {
+            self.refresh_find(m);
+        }
+        let n = self.find.hits.len();
+        if n == 0 {
+            return;
+        }
+        let next = match self.find.current {
+            None => 0,
+            Some(c) if forward => (c + 1) % n,
+            Some(c) => (c + n - 1) % n,
+        };
+        self.find.current = Some(next);
+        self.goto = Some(self.find.hits[next].block);
+    }
+
+    /// `editor:view=richdoc=<cmd>=<value>`: `find=<text>`, `next`, `prev`, `outline`,
+    /// `goto=<block>`.
     pub fn devscript(&mut self, cmd: &str, val: &str) -> bool {
-        let _ = (cmd, val);
-        false
+        match cmd {
+            "find" => {
+                self.find.open = true;
+                self.find.query = val.to_string();
+                self.source = false;
+            }
+            "next" => self.find_step(None, true),
+            "prev" => self.find_step(None, false),
+            "outline" => self.sidebar = true,
+            "goto" => match val.parse() {
+                Ok(b) => self.goto = Some(b),
+                Err(_) => return false,
+            },
+            _ => return false,
+        }
+        true
+    }
+
+    /// Scroll the terminal view by `delta` lines (clamped by the renderer).
+    pub fn scroll_by(&mut self, delta: isize) {
+        self.scroll = self.scroll.saturating_add_signed(delta);
     }
 }
 
-/// The document as plain text (paragraphs on their own lines).
+/// Byte ranges of `query` in `hay` (case-insensitive unless `case`; `whole` keeps hits
+/// with no letter or digit on either side).
+pub fn find_in(hay: &str, query: &str, case: bool, whole: bool) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    if query.is_empty() {
+        return out;
+    }
+    let fold = |c: char| if case { c } else { c.to_lowercase().next().unwrap_or(c) };
+    let q: Vec<char> = query.chars().map(fold).collect();
+    let h: Vec<(usize, char)> = hay.char_indices().map(|(i, c)| (i, fold(c))).collect();
+    if q.len() > h.len() {
+        return out;
+    }
+    let mut i = 0;
+    while i + q.len() <= h.len() {
+        if h[i..i + q.len()].iter().map(|x| x.1).eq(q.iter().copied()) {
+            let end_i = i + q.len();
+            let ok = !whole
+                || ((i == 0 || !h[i - 1].1.is_alphanumeric()) && (end_i == h.len() || !h[end_i].1.is_alphanumeric()));
+            if ok {
+                let end = h.get(end_i).map(|x| x.0).unwrap_or(hay.len());
+                out.push(h[i].0..end);
+                i = end_i;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Every hit of `query` in the document (at most [`MAX_MATCHES`]).
+pub fn find_hits(m: &RichDoc, query: &str, case: bool, whole: bool) -> Vec<Hit> {
+    let mut hits = Vec::new();
+    for (bi, b) in m.blocks.iter().enumerate() {
+        let mut unit = 0;
+        richdoc::for_each_unit(b, &mut |t| {
+            if hits.len() < MAX_MATCHES {
+                for r in find_in(t, query, case, whole) {
+                    hits.push(Hit { block: bi, unit, range: r });
+                }
+            }
+            unit += 1;
+        });
+        if hits.len() >= MAX_MATCHES {
+            hits.truncate(MAX_MATCHES);
+            break;
+        }
+    }
+    hits
+}
+
+/// The document as plain text (paragraphs on their own lines, table cells tab-separated,
+/// list markers kept).
 pub fn plain_text(m: &RichDoc) -> String {
     use crate::formats::richdoc::Block;
-    fn spans(s: &[crate::formats::richdoc::Span]) -> String {
-        s.iter().map(|s| s.text.as_str()).collect()
-    }
     fn walk(blocks: &[Block], out: &mut Vec<String>) {
         for b in blocks {
             match b {
-                Block::Heading { spans: s, .. } | Block::Paragraph { spans: s } | Block::ListItem { spans: s, .. } => {
-                    out.push(spans(s))
-                }
+                Block::Heading { spans: s, .. } | Block::Paragraph { spans: s } => out.push(richdoc::spans_text(s)),
+                Block::ListItem { depth, marker, spans } => out.push(format!(
+                    "{}{}{}",
+                    "  ".repeat(*depth as usize),
+                    if marker.is_empty() { String::new() } else { format!("{marker} ") },
+                    richdoc::spans_text(spans)
+                )),
                 Block::Code { text } => out.push(text.clone()),
                 Block::Quote { blocks } => walk(blocks, out),
                 Block::Table { rows } => {
@@ -94,11 +306,83 @@ pub fn plain_text(m: &RichDoc) -> String {
                         out.push(cells.join("\t"));
                     }
                 }
-                Block::Image { .. } | Block::Rule => {}
+                Block::Footnotes { notes } => {
+                    for n in notes {
+                        let mut c = Vec::new();
+                        walk(&n.blocks, &mut c);
+                        out.push(format!("[{}] {}", n.label, c.join(" ")));
+                    }
+                }
+                Block::Image { alt, .. } => out.push(format!("[{alt}]")),
+                Block::Rule | Block::PageBreak => out.push(String::new()),
             }
         }
     }
     let mut out = Vec::new();
     walk(&m.blocks, &mut out);
     out.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formats::Format;
+    use crate::formats::richdoc::{Block, Span};
+
+    fn doc() -> RichDoc {
+        let p = |t: &str| Block::Paragraph { spans: vec![Span { text: t.into(), ..Span::default() }] };
+        RichDoc {
+            format: Format::Markdown,
+            title: None,
+            blocks: vec![
+                p("Alpha beta"),
+                Block::Table { rows: vec![vec![vec![p("beta")], vec![p("gamma Beta")]]] },
+                p("alphabet"),
+            ],
+            images: Vec::new(),
+            facts: Vec::new(),
+            warnings: Vec::new(),
+            source: Some("# x".into()),
+        }
+    }
+
+    #[test]
+    fn find_counts_units_and_steps() {
+        assert_eq!(find_in("İstanbul ISTANBUL", "istanbul", false, false).len(), 2);
+        assert_eq!(find_in("aaa", "aa", false, false), vec![0..2]);
+        assert_eq!(find_in("alpha alphabet", "alpha", false, true), vec![0..5]);
+        let m = doc();
+        let hits = find_hits(&m, "beta", false, false);
+        assert_eq!(hits.len(), 3, "not inside \"alphabet\"");
+        assert_eq!(hits[1], Hit { block: 1, unit: 0, range: 0..4 });
+        assert_eq!(hits[2], Hit { block: 1, unit: 1, range: 6..10 });
+        assert_eq!(find_hits(&m, "beta", true, false).len(), 2);
+        assert_eq!(find_hits(&m, "alpha", false, true).len(), 1, "whole word");
+        let mut v = DocView::new(&ViewCfg::default());
+        assert!(v.editor_command(&Action::EditorFind, Some(&m)));
+        v.find.query = "beta".into();
+        v.refresh_find(&m);
+        assert_eq!(v.find.current, Some(0));
+        v.find_step(Some(&m), false);
+        assert_eq!(v.find.current, Some(2));
+        assert_eq!(v.goto, Some(1));
+        assert!(v.close_bars());
+        assert!(!v.close_bars());
+    }
+
+    #[test]
+    fn copy_source_and_selection() {
+        let m = doc();
+        let mut v = DocView::new(&ViewCfg::default());
+        assert_eq!(
+            v.command(&Action::ViewerCopy, Some(&m)),
+            Outcome::Copy("Alpha beta\nbeta\tgamma Beta\nalphabet".into())
+        );
+        v.command(&Action::ViewerToggleSource, Some(&m));
+        assert_eq!(v.command(&Action::ViewerCopy, Some(&m)), Outcome::Copy("# x".into()));
+        v.has_selection = true;
+        assert_eq!(v.command(&Action::ViewerCopy, Some(&m)), Outcome::Done);
+        assert!(v.copy_selection);
+        assert!(v.devscript("goto", "2") && v.goto == Some(2));
+    }
 }

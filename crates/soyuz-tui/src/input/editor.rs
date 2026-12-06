@@ -643,8 +643,24 @@ fn doc_event(app: &mut App, id: u64, ev: &InputEvent) {
         return;
     }
     // A format viewer is read-only: its keys come from the core (`KeyContext::Viewer`);
-    // the families that move a cursor (the grid) also take the arrows and typed text.
+    // the document viewer scrolls its lines, and the families that move a cursor (the
+    // grid) also take the arrows and typed text.
     if let DocKind::View(w) = &mut d.kind {
+        if let (InputEvent::Chord(c), soyuz_appcore::editors::view::FamilyView::Doc(dv)) = (ev, &mut w.view)
+            && c.mods.is_empty()
+        {
+            let page = v.geom.rows.saturating_sub(1).max(1) as isize;
+            match c.key {
+                KeyName::ArrowDown => dv.scroll_by(1),
+                KeyName::ArrowUp => dv.scroll_by(-1),
+                KeyName::PageDown | KeyName::Space => dv.scroll_by(page),
+                KeyName::PageUp => dv.scroll_by(-page),
+                KeyName::Home => dv.scroll = 0,
+                KeyName::End => dv.scroll = usize::MAX / 2,
+                _ => {}
+            }
+            return;
+        }
         match ev {
             InputEvent::Chord(c) => {
                 w.key(c.key, c.mods);

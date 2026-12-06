@@ -286,6 +286,16 @@ impl ViewDoc {
         }
     }
 
+    /// An editor command the family reuses (find for documents). `false` when ignored.
+    pub fn editor_command(&mut self, a: &Action) -> bool {
+        let model = self.model().cloned();
+        match (&mut self.view, model.as_deref()) {
+            (FamilyView::Doc(v), Some(ViewModel::RichDoc(m))) => v.editor_command(a, Some(m)),
+            (FamilyView::Doc(v), _) => v.editor_command(a, None),
+            _ => false,
+        }
+    }
+
     /// Esc: close the view's open bar (find, go to). `false` when none was open.
     pub fn close_bars(&mut self) -> bool {
         self.view.close_bars()

@@ -1,2 +1,24 @@
 # The document viewer (family RichDoc: DOCX, ODT, Markdown, RTF). Owned by the documents agent.
 viewer-doc-coming = The document viewer is on its way: this { $format } file will read here.
+viewer-doc-fact-title = Title
+viewer-doc-fact-author = Author
+viewer-doc-fact-pages = Pages
+viewer-doc-fact-words = Words
+viewer-doc-fact-headings = Headings
+viewer-doc-fact-tables = Tables
+viewer-doc-fact-pictures = Pictures
+viewer-doc-warn-truncated = The document is longer than the viewer's limits allow; the rest is not shown.
+viewer-doc-warn-pictures = Some pictures are not shown (too many, too large, or in a format the viewer can't read).
+viewer-doc-warn-depth = The file nests its groups very deeply; the deepest ones are read flat.
+viewer-doc-not-rtf = This is not an RTF file (it doesn't start with {"{"}\rtf).
+viewer-doc-outline = Outline
+viewer-doc-outline-empty = No headings in this document.
+viewer-doc-notes = Notes
+viewer-doc-page-break = Page break
+viewer-doc-picture = Picture: { $name }
+viewer-doc-empty = This document has no text.
+viewer-doc-find-hint = Find in document
+viewer-doc-find-of = { $current } of { $count }
+viewer-doc-find-none = No matches
+viewer-doc-link-ask = Open this link? { $url }
+viewer-doc-link-open = Open link
