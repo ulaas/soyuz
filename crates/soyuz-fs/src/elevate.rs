@@ -723,7 +723,10 @@ mod tests {
         let Some(parent) = get("--parent").and_then(|p| p.parse::<u32>().ok()) else { return };
         let nonce = get("--nonce").unwrap();
         let handle = get("--ipc-handle").and_then(|h| u64::from_str_radix(&h, 16).ok());
-        // A wrong nonce or parent is refused before the real attach.
+        // A wrong nonce or parent is refused before the real attach. (The nonce names the
+        // pipe on Windows; on Linux the channel is the inherited socket and the nonce is
+        // checked by the helper's hello instead, so a wrong one passes `attach` there.)
+        #[cfg(windows)]
         assert!(attach_to_parent(parent, handle, "ffffffffffffffffffffffffffffffff", Launch::PlainForTests).is_err());
         assert!(attach_to_parent(parent.wrapping_add(1), handle, &nonce, Launch::PlainForTests).is_err());
         let (mut s, link) = attach_to_parent(parent, handle, &nonce, Launch::PlainForTests).unwrap();
