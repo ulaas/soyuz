@@ -373,6 +373,14 @@ csv_grid = true                  # CSV / TSV as a table (off = the text editor)
 certificates = true              # X.509 certificates, PEM bundles, CSRs, SSH public keys
 torrents = true
 calendar_contacts = true         # .ics events, .vcf contacts
+slides = true                    # .pptx / .odp presentations as slides
+ebooks = true                    # .epub reader
+mail = true                      # .eml / .msg: headers, body, attachments
+notebooks = true                 # Jupyter .ipynb as rendered cells
+sqlite = true                    # SQLite databases, read-only tables
+geo = true                       # GPX / KML / KMZ / GeoJSON track view
+midi = true                      # MIDI piano roll
+executables = true               # PE / ELF / Mach-O fact card
 max_file_mib = 256               # larger files are not parsed, 1-16384
 max_entities = 2000000           # drawing entities / triangles / vertices, 10000-50000000
 max_cells = 5000000              # cells read from one sheet, 10000-100000000

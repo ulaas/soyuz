@@ -132,6 +132,10 @@ cfb = "0.16.0"
 # (`formats::richdoc`), DXF `$DWGCODEPAGE` (`formats::scene2d`); calamine pulls it too.
 encoding_rs = "0.8.42"
 x509-cert = { version = "0.3.1", default-features = false, features = ["std", "pem"] }
+# Format viewers, wave 2: mail messages (`formats::richdoc::mail`; legacy charsets through
+# encoding_rs) and executables (`formats::info::exe`: PE / ELF / Mach-O headers).
+mail-parser = { version = "1.0.4", default-features = false, features = ["full_encoding"] }
+goblin = { version = "0.10.7", default-features = false, features = ["std", "elf32", "elf64", "mach32", "mach64", "pe32", "pe64", "archive", "endian_fd"] }
 skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
 ab_glyph = "0.2.32"
 # WOFF 2 fonts (Brotli + glyph transforms, pure Rust) for the font preview.

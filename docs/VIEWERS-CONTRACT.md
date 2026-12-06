@@ -141,3 +141,22 @@ The sub-tables are named `mesh_view` / `cad_view` because TOML can't hold both t
 | `ViewerCopy` | `Ctrl+C` |
 
 Unmodified keys type into a field while `field_focus` is set.
+
+# Wave 2 (2026-12-06)
+
+The orchestrator's groundwork commit already contains the following, so agents don't re-add any of it:
+- the `Format` variants `Pptx`, `Odp`, `Epub`, `Eml`, `Msg`, `Ipynb`, `Sqlite`, `Gpx`, `Kml`, `Kmz`, `GeoJson`, `Midi` and `Executable`, each with its family, id, label (`format-*` in `formats.ftl`), icon and `is_textual`
+- the `[viewers]` switches `slides`, `ebooks`, `mail`, `notebooks`, `sqlite`, `geo`, `midi` and `executables`, with Settings rows, `Caps` fields and `Caps::allows`
+- the dependencies `rusqlite` (in appcore), `mail-parser` and `goblin`
+- stub fuzz targets `pptx_odp`, `epub`, `mail`, `ipynb`, `geo`, `midi` and `exe`
+
+`route()` doesn't return the new formats yet. Each agent adds its own routing lines in `formats/mod.rs`, plus a test for them, and its own dispatch arm in the family's `load`. Both edits are one-liners.
+
+| Agent | Formats | Owns (new files) | May also edit |
+|---|---|---|---|
+| S | Pptx, Odp, Epub | `formats/richdoc/{slides,epub}.rs`, `viewer-doc.ftl` additions | the RichDoc painter / view / TUI (`doc.rs` ×3): it is their owner in wave 2, for slide and chapter navigation |
+| E | Eml, Msg, Ipynb | `formats/richdoc/{mail,ipynb}.rs` | doc painters: minimal and additive only (new `Block` variants plus their arms) |
+| Q | Sqlite | `formats/grid/sqlite.rs`, `[viewers.sqlite]` | the grid painter / view / TUI |
+| P | Gpx, Kml, Kmz, GeoJson | `formats/scene2d/geo.rs` | the CAD painter / view / TUI (track stats panel, elevation profile) |
+| X | Executable, Midi | `formats/info/exe.rs`, `formats/scene2d/midi.rs` | info painters (`info.rs` ×3); CAD painters minimal and additive only |
+| T | (wave 3) thumbnails for STL / OBJ / 3MF / PLY / glTF and DXF | the thumbnail service | — |

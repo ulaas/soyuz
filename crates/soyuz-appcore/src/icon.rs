@@ -19,6 +19,10 @@ macro_rules! icon_ids {
 
 icon_ids! {
     AddressBook,
+    Database,
+    Envelope,
+    MapTrifold,
+    Notebook,
     AppWindow,
     Archive,
     ArrowsClockwise,

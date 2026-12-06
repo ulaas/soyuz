@@ -66,6 +66,12 @@ calamine.workspace = true
 cfb.workspace = true
 encoding_rs.workspace = true
 x509-cert.workspace = true
+# Format viewers, wave 2: mail (`formats::richdoc::mail`), executables (`formats::info::exe`),
+# SQLite databases opened read-only (`formats::grid::sqlite`; the same bundled SQLite as
+# soyuz-index).
+mail-parser.workspace = true
+goblin.workspace = true
+rusqlite.workspace = true
 skrifa.workspace = true
 ab_glyph.workspace = true
 wuff.workspace = true

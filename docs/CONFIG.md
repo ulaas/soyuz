@@ -609,6 +609,14 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `certificates` | boolean | `true` | Certificates, PEM bundles, certificate requests and SSH public keys open in the certificate viewer; off = as text / hex. |
 | `torrents` | boolean | `true` | `.torrent` files open in the torrent viewer; off = as hex. |
 | `calendar_contacts` | boolean | `true` | iCalendar (`.ics`) and vCard (`.vcf`) files open as events / contacts; off = as text. |
+| `slides` | boolean | `true` | PowerPoint (`.pptx`) and OpenDocument (`.odp`) presentations open as slides; off = the default app. |
+| `ebooks` | boolean | `true` | EPUB e-books open in the reader; off = the default app. |
+| `mail` | boolean | `true` | Mail messages (`.eml`, Outlook `.msg`) open with their headers, body and attachments; off = as text / hex. |
+| `notebooks` | boolean | `true` | Jupyter notebooks (`.ipynb`) open as rendered cells; off = as JSON text. |
+| `sqlite` | boolean | `true` | SQLite databases open read-only as tables; off = as hex. |
+| `geo` | boolean | `true` | GPX, KML / KMZ and GeoJSON open as a track view with statistics; off = as text. |
+| `midi` | boolean | `true` | MIDI files open as a piano roll; off = as hex. |
+| `executables` | boolean | `true` | Executables and libraries (PE, ELF, Mach-O) open as a fact card (headers, sections, imports); off = as hex. |
 | `max_file_mib` | integer | `256` | Files larger than this are not parsed (MiB, 1–16384). |
 | `max_entities` | integer | `2000000` | Most drawing entities, triangles or vertices a model may have (10 000–50 000 000). |
 | `max_cells` | integer | `5000000` | Most spreadsheet cells read from one sheet (10 000–100 000 000). |

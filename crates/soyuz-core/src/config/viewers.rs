@@ -33,6 +33,25 @@ pub struct Viewers {
     pub torrents: bool,
     /// iCalendar (`.ics`) and vCard (`.vcf`) files open as events / contacts; off = as text.
     pub calendar_contacts: bool,
+    /// PowerPoint (`.pptx`) and OpenDocument (`.odp`) presentations open as slides; off =
+    /// the default app.
+    pub slides: bool,
+    /// EPUB e-books open in the reader; off = the default app.
+    pub ebooks: bool,
+    /// Mail messages (`.eml`, Outlook `.msg`) open with their headers, body and
+    /// attachments; off = as text / hex.
+    pub mail: bool,
+    /// Jupyter notebooks (`.ipynb`) open as rendered cells; off = as JSON text.
+    pub notebooks: bool,
+    /// SQLite databases open read-only as tables; off = as hex.
+    pub sqlite: bool,
+    /// GPX, KML / KMZ and GeoJSON open as a track view with statistics; off = as text.
+    pub geo: bool,
+    /// MIDI files open as a piano roll; off = as hex.
+    pub midi: bool,
+    /// Executables and libraries (PE, ELF, Mach-O) open as a fact card (headers, sections,
+    /// imports); off = as hex.
+    pub executables: bool,
     /// Files larger than this are not parsed (MiB, 1–16384).
     pub max_file_mib: u64,
     /// Most drawing entities, triangles or vertices a model may have (10 000–50 000 000).
@@ -173,6 +192,14 @@ impl Default for Viewers {
             certificates: true,
             torrents: true,
             calendar_contacts: true,
+            slides: true,
+            ebooks: true,
+            mail: true,
+            notebooks: true,
+            sqlite: true,
+            geo: true,
+            midi: true,
+            executables: true,
             max_file_mib: 256,
             max_entities: 2_000_000,
             max_cells: 5_000_000,

@@ -177,6 +177,10 @@ fn table(id: IconId) -> (&'static str, &'static str, &'static str) {
         I::Cube => ("\u{f1b2}", "◈", "#"),
         I::Table => ("\u{f0ce}", "▦", "#"),
         I::AddressBook => ("\u{f2b9}", "☏", "@"),
+        I::Database => ("\u{f1c0}", "⛁", "db"),
+        I::Envelope => ("\u{f0e0}", "✉", "@"),
+        I::MapTrifold => ("\u{f279}", "⌖", "map"),
+        I::Notebook => ("\u{f0f6}", "▤", "nb"),
         I::PuzzlePiece => ("\u{f12e}", "✣", "+"),
         I::QrCode => ("\u{f029}", "▦", "qr"),
         // Marks.
@@ -261,7 +265,7 @@ mod tests {
 
     #[test]
     fn every_glyph_is_narrow_and_safe() {
-        assert_eq!(IconId::ALL.len(), 169);
+        assert_eq!(IconId::ALL.len(), 173);
         for set in SETS {
             for &id in IconId::ALL {
                 let g = glyph(id, set);

@@ -79,20 +79,50 @@ pub enum Format {
     Ics,
     /// vCard.
     Vcf,
+    // Wave 2. Rich documents: slides, e-books, mail, notebooks.
+    /// PowerPoint (`.pptx`): slides as sections.
+    Pptx,
+    /// OpenDocument presentation.
+    Odp,
+    /// EPUB e-book (reader).
+    Epub,
+    /// An RFC 5322 mail message (`.eml`): headers, body, attachments.
+    Eml,
+    /// An Outlook message (`.msg`, OLE compound file).
+    Msg,
+    /// A Jupyter notebook (`.ipynb`).
+    Ipynb,
+    // Wave 2. Grids.
+    /// A SQLite database (read-only, immutable).
+    Sqlite,
+    // Wave 2. 2D scenes.
+    /// GPS exchange format tracks / routes / waypoints.
+    Gpx,
+    /// Keyhole Markup Language (`.kml`; `.kmz` is zipped KML).
+    Kml,
+    Kmz,
+    /// GeoJSON features.
+    GeoJson,
+    /// A Standard MIDI File, drawn as a piano roll.
+    Midi,
+    // Wave 2. Info cards.
+    /// A PE / ELF / Mach-O executable or library.
+    Executable,
 }
 
 /// The five render families.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Family {
-    /// 2D vector scenes: CAD drawings.
+    /// 2D vector scenes: CAD drawings, GPS tracks and maps, MIDI piano rolls.
     Scene2D,
     /// Triangle meshes.
     Mesh,
-    /// Flowing documents: paragraphs, lists, tables, images, links.
+    /// Flowing documents: paragraphs, lists, tables, images, links (also slides, e-books,
+    /// mail, notebooks).
     RichDoc,
-    /// Tables: spreadsheets and delimited text ([`grid::GridSource`]).
+    /// Tables: spreadsheets, delimited text, SQLite ([`grid::GridSource`]).
     Grid,
-    /// Fact cards: certificates, keys, torrents, calendars, contacts.
+    /// Fact cards: certificates, keys, torrents, calendars, contacts, executables.
     Info,
 }
 
@@ -124,7 +154,7 @@ impl Family {
 }
 
 impl Format {
-    pub const ALL: [Format; 27] = [
+    pub const ALL: [Format; 40] = [
         Format::Stl,
         Format::Obj,
         Format::Gltf,
@@ -152,16 +182,33 @@ impl Format {
         Format::Torrent,
         Format::Ics,
         Format::Vcf,
+        Format::Pptx,
+        Format::Odp,
+        Format::Epub,
+        Format::Eml,
+        Format::Msg,
+        Format::Ipynb,
+        Format::Sqlite,
+        Format::Gpx,
+        Format::Kml,
+        Format::Kmz,
+        Format::GeoJson,
+        Format::Midi,
+        Format::Executable,
     ];
 
     pub fn family(self) -> Family {
         use Format as F;
         match self {
             F::Stl | F::Obj | F::Gltf | F::Glb | F::Ply | F::ThreeMf | F::Off => Family::Mesh,
-            F::Dxf | F::Dwg => Family::Scene2D,
-            F::Xlsx | F::Xlsm | F::Xlsb | F::Xls | F::Ods | F::Csv | F::Tsv => Family::Grid,
-            F::Docx | F::Odt | F::Markdown | F::Rtf => Family::RichDoc,
-            F::CertDer | F::Pem | F::Csr | F::SshPublicKey | F::Torrent | F::Ics | F::Vcf => Family::Info,
+            F::Dxf | F::Dwg | F::Gpx | F::Kml | F::Kmz | F::GeoJson | F::Midi => Family::Scene2D,
+            F::Xlsx | F::Xlsm | F::Xlsb | F::Xls | F::Ods | F::Csv | F::Tsv | F::Sqlite => Family::Grid,
+            F::Docx | F::Odt | F::Markdown | F::Rtf | F::Pptx | F::Odp | F::Epub | F::Eml | F::Msg | F::Ipynb => {
+                Family::RichDoc
+            }
+            F::CertDer | F::Pem | F::Csr | F::SshPublicKey | F::Torrent | F::Ics | F::Vcf | F::Executable => {
+                Family::Info
+            }
         }
     }
 
@@ -197,6 +244,19 @@ impl Format {
             F::Torrent => "torrent",
             F::Ics => "ics",
             F::Vcf => "vcf",
+            F::Pptx => "pptx",
+            F::Odp => "odp",
+            F::Epub => "epub",
+            F::Eml => "eml",
+            F::Msg => "msg",
+            F::Ipynb => "ipynb",
+            F::Sqlite => "sqlite",
+            F::Gpx => "gpx",
+            F::Kml => "kml",
+            F::Kmz => "kmz",
+            F::GeoJson => "geo_json",
+            F::Midi => "midi",
+            F::Executable => "executable",
         }
     }
 
@@ -227,6 +287,11 @@ impl Format {
                 | F::SshPublicKey
                 | F::Ics
                 | F::Vcf
+                | F::Eml
+                | F::Ipynb
+                | F::Gpx
+                | F::Kml
+                | F::GeoJson
         )
     }
 
@@ -247,12 +312,24 @@ impl Format {
     pub fn icon(self) -> IconId {
         use Format as F;
         match self.family() {
-            Family::Scene2D => IconId::CompassTool,
+            Family::Scene2D => match self {
+                F::Gpx | F::Kml | F::Kmz | F::GeoJson => IconId::MapTrifold,
+                F::Midi => IconId::MusicNotes,
+                _ => IconId::CompassTool,
+            },
             Family::Mesh => IconId::Cube,
-            Family::RichDoc => IconId::FileDoc,
+            Family::RichDoc => match self {
+                F::Pptx | F::Odp => IconId::FilePpt,
+                F::Epub => IconId::BookOpen,
+                F::Eml | F::Msg => IconId::Envelope,
+                F::Ipynb => IconId::Notebook,
+                _ => IconId::FileDoc,
+            },
             Family::Grid if matches!(self, F::Csv | F::Tsv) => IconId::Table,
+            Family::Grid if self == F::Sqlite => IconId::Database,
             Family::Grid => IconId::FileXls,
             Family::Info => match self {
+                F::Executable => IconId::Binary,
                 F::Torrent => IconId::DownloadSimple,
                 F::Ics => IconId::Calendar,
                 F::Vcf => IconId::AddressBook,
@@ -394,6 +471,14 @@ pub struct Caps {
     pub certificates: bool,
     pub torrents: bool,
     pub calendar_contacts: bool,
+    pub slides: bool,
+    pub ebooks: bool,
+    pub mail: bool,
+    pub notebooks: bool,
+    pub sqlite: bool,
+    pub geo: bool,
+    pub midi: bool,
+    pub executables: bool,
 }
 
 impl Caps {
@@ -412,6 +497,14 @@ impl Caps {
             certificates: v.certificates,
             torrents: v.torrents,
             calendar_contacts: v.calendar_contacts,
+            slides: v.slides,
+            ebooks: v.ebooks,
+            mail: v.mail,
+            notebooks: v.notebooks,
+            sqlite: v.sqlite,
+            geo: v.geo,
+            midi: v.midi,
+            executables: v.executables,
         }
     }
 
@@ -427,6 +520,14 @@ impl Caps {
             F::CertDer | F::Pem | F::Csr | F::SshPublicKey => self.certificates,
             F::Torrent => self.torrents,
             F::Ics | F::Vcf => self.calendar_contacts,
+            F::Pptx | F::Odp => self.slides,
+            F::Epub => self.ebooks,
+            F::Eml | F::Msg => self.mail,
+            F::Ipynb => self.notebooks,
+            F::Sqlite => self.sqlite,
+            F::Gpx | F::Kml | F::Kmz | F::GeoJson => self.geo,
+            F::Midi => self.midi,
+            F::Executable => self.executables,
         }
     }
 }

@@ -235,3 +235,52 @@ path = "fuzz_targets/ics_vcf.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "pptx_odp"
+path = "fuzz_targets/pptx_odp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epub"
+path = "fuzz_targets/epub.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mail"
+path = "fuzz_targets/mail.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ipynb"
+path = "fuzz_targets/ipynb.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "geo"
+path = "fuzz_targets/geo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "midi"
+path = "fuzz_targets/midi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "exe"
+path = "fuzz_targets/exe.rs"
+test = false
+doc = false
+bench = false

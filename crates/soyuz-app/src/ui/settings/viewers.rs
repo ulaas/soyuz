@@ -52,6 +52,34 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 tr!("settings-viewers-calendar-desc"),
                 "ics vcf vcard calendar",
             ),
+            (
+                &mut v.slides,
+                tr!("settings-viewers-slides"),
+                tr!("settings-viewers-slides-desc"),
+                "pptx odp powerpoint slides",
+            ),
+            (&mut v.ebooks, tr!("settings-viewers-ebooks"), tr!("settings-viewers-ebooks-desc"), "epub ebook book"),
+            (&mut v.mail, tr!("settings-viewers-mail"), tr!("settings-viewers-mail-desc"), "eml msg mail outlook"),
+            (
+                &mut v.notebooks,
+                tr!("settings-viewers-notebooks"),
+                tr!("settings-viewers-notebooks-desc"),
+                "ipynb jupyter notebook",
+            ),
+            (&mut v.sqlite, tr!("settings-viewers-sqlite"), tr!("settings-viewers-sqlite-desc"), "sqlite database db"),
+            (
+                &mut v.geo,
+                tr!("settings-viewers-geo"),
+                tr!("settings-viewers-geo-desc"),
+                "gpx kml kmz geojson gps map track",
+            ),
+            (&mut v.midi, tr!("settings-viewers-midi"), tr!("settings-viewers-midi-desc"), "midi mid music piano"),
+            (
+                &mut v.executables,
+                tr!("settings-viewers-executables"),
+                tr!("settings-viewers-executables-desc"),
+                "exe dll elf mach-o binary pe",
+            ),
         ] {
             r.row_kw(label, desc, kw, |ui| {
                 switch(ui, on);
