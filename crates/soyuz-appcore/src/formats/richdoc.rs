@@ -20,6 +20,8 @@
 //! mailto).
 
 pub mod docx;
+pub mod ipynb;
+pub mod mail;
 pub mod markdown;
 pub mod odt;
 pub mod rtf;
@@ -168,6 +170,9 @@ pub fn load(format: Format, input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) ->
         Format::Odt => odt::load(&data, caps, ctl)?,
         Format::Markdown => markdown::load(&data, caps, ctl)?,
         Format::Rtf => rtf::load(&data, caps, ctl)?,
+        Format::Eml => mail::load_eml(&data, caps, ctl)?,
+        Format::Msg => mail::msg::load(&data, caps, ctl)?,
+        Format::Ipynb => ipynb::load(&data, caps, ctl)?,
         other => return Err(LoadError::Unsupported(other)),
     };
     doc.format = format;
