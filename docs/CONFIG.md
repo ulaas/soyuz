@@ -422,6 +422,9 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `trash_unsupported` | `"ask"` \| `"permanent"` \| `"skip"` | `"ask"` | When a volume has no trash: `ask`, delete `permanent`ly (still asking while `general.confirm_permanent_delete` is on) or `skip`. |
 | `auto_open_activity` | boolean | `true` | Open the activity panel when a job runs for more than a second. |
 | `io_stats` | boolean | `true` | A job's details start with "Why is this slow?": its speeds, where the time went (moving, stalled, counting, queued, paused, waiting for an answer) and what holds it back. |
+| `offer_elevated_retry` | boolean | `true` | When an item fails with access denied, its error prompt offers "Retry as administrator": that item (only the failing ones) goes to a helper started with administrator rights (one UAC prompt on Windows, polkit on Linux). |
+| `elevated_retry_scope` | `"job"` \| `"item"` | `"job"` | After one "Retry as administrator", the job's later access-denied items: `job` = go to the helper without asking again, `item` = ask for every item. (`job`: One "Retry as administrator" covers the rest of the job; `item`: Every access-denied item asks again) |
+| `elevated_helper_idle_secs` | integer | `60` | The administrator helper quits after this many seconds with nothing to do; the next "Retry as administrator" then asks for approval again (10-1800). |
 
 ## `[terminal]`
 

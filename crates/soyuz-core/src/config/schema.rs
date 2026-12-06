@@ -942,6 +942,39 @@ pub struct Jobs {
     /// (moving, stalled, counting, queued, paused, waiting for an answer) and what holds
     /// it back.
     pub io_stats: bool,
+    /// When an item fails with access denied, its error prompt offers "Retry as
+    /// administrator": that item (only the failing ones) goes to a helper started with
+    /// administrator rights (one UAC prompt on Windows, polkit on Linux).
+    pub offer_elevated_retry: bool,
+    /// After one "Retry as administrator", the job's later access-denied items: `job` =
+    /// go to the helper without asking again, `item` = ask for every item.
+    pub elevated_retry_scope: ElevatedRetryScope,
+    /// The administrator helper quits after this many seconds with nothing to do; the next
+    /// "Retry as administrator" then asks for approval again (10-1800).
+    pub elevated_helper_idle_secs: u64,
+}
+
+/// `[jobs] elevated_retry_scope`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ElevatedRetryScope {
+    /// One "Retry as administrator" covers the rest of the job.
+    #[default]
+    Job,
+    /// Every access-denied item asks again.
+    Item,
+}
+
+impl Jobs {
+    pub const ELEVATED_IDLE_MIN: u64 = 10;
+    pub const ELEVATED_IDLE_MAX: u64 = 1800;
+
+    /// `elevated_helper_idle_secs` clamped to `ELEVATED_IDLE_MIN..=ELEVATED_IDLE_MAX`.
+    pub fn elevated_helper_idle(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(
+            self.elevated_helper_idle_secs.clamp(Self::ELEVATED_IDLE_MIN, Self::ELEVATED_IDLE_MAX),
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

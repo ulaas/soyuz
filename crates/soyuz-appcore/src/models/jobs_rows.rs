@@ -270,6 +270,8 @@ pub fn state_line(s: &JobSnapshot) -> String {
             None => tr!("panels-state-queued").into(),
         },
         JobState::Planning => tr!("panels-state-planning").into(),
+        // TODO(elevate-merge): once main is merged, add before this arm:
+        // `JobState::Running if s.progress.waiting_elevation => elevation_waiting_line(),`
         JobState::Running => s
             .progress
             .current
@@ -280,6 +282,21 @@ pub fn state_line(s: &JobSnapshot) -> String {
         JobState::WaitingForUser => tr!("panels-state-waiting").into(),
         JobState::Finishing => tr!("panels-state-finishing").into(),
         JobState::Done(_) | JobState::Failed(_) | JobState::Cancelled => names::outcome(&s.state),
+    }
+}
+
+/// The state line of a job whose item waits for the OS administrator prompt ("Retry as
+/// administrator": UAC / polkit), in place of [`state_line`]'s current item.
+pub fn elevation_waiting_line() -> String {
+    tr!("dialogs-prompt-elevate-waiting").to_string()
+}
+
+/// Add the "ran as administrator" badge to a history entry's sub line when some of its
+/// items ran in the elevated helper.
+pub fn push_elevated_badge(sub: &mut String, elevated: bool) {
+    if elevated {
+        sub.push_str(" \u{b7} ");
+        sub.push_str(tr!("panels-history-elevated"));
     }
 }
 
@@ -387,6 +404,7 @@ impl HistoryRow {
             sub.push_str(" \u{b7} ");
             sub.push_str(tr!("panels-history-partial"));
         }
+        // TODO(elevate-merge): once main is merged: `push_elevated_badge(&mut sub, h.elevated());`
         if !h.undoable && !h.undone {
             sub.push_str(" \u{b7} ");
             sub.push_str(tr!("panels-history-not-undoable"));
@@ -836,6 +854,16 @@ mod tests {
         h.partial = true;
         let r = HistoryRow::new(&h, SystemTime::now());
         assert!(r.sub.ends_with(tr!("panels-history-partial")) && r.enabled(RowButton::Undo), "{}", r.sub);
+    }
+
+    #[test]
+    fn elevation_texts() {
+        assert_eq!(elevation_waiting_line(), "Waiting for administrator approval…");
+        let mut sub = String::from("now");
+        push_elevated_badge(&mut sub, false);
+        assert_eq!(sub, "now");
+        push_elevated_badge(&mut sub, true);
+        assert_eq!(sub, "now \u{b7} ran as administrator");
     }
 
     #[test]

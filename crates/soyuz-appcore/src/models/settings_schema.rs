@@ -156,6 +156,13 @@ pub const HINTS: &[(&str, Hint)] = &[
     ("jobs.history_limit", Hint::Range(10.0, 5000.0)),
     ("jobs.copy_buffer_mib", Hint::Range(1.0, 128.0)),
     ("jobs.unbuffered_threshold_mib", Hint::Range(16.0, 4096.0)),
+    (
+        "jobs.elevated_helper_idle_secs",
+        Hint::Range(
+            soyuz_core::config::Jobs::ELEVATED_IDLE_MIN as f64,
+            soyuz_core::config::Jobs::ELEVATED_IDLE_MAX as f64,
+        ),
+    ),
     ("archive.bomb_ratio", Hint::Range(0.0, 1000.0)),
     ("archive.bomb_floor_mib", Hint::Range(16.0, 65_536.0)),
     ("archive.max_entries", Hint::Range(0.0, 10_000_000.0)),

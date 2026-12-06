@@ -159,6 +159,16 @@ dialogs-prompt-end-confirm = Şimdi sonlandır, kaydedilmemiş çalışma kaybol
 dialogs-prompt-end-tip = Programı hemen durdur, sonra yeniden dene. Programdaki kaydedilmemiş değişiklikler kaybolur.
 dialogs-prompt-skip-all = Tümünü atla
 dialogs-prompt-skip-all-tip = Bu hatayı ve sonraki tüm hataları atla
+# Yönetici olarak yeniden dene ([jobs] offer_elevated_retry): başarısız öğe yönetici haklarına sahip bir yardımcıya gider.
+dialogs-prompt-elevate = Yönetici olarak yeniden dene
+# $platform: windows | linux | other.
+dialogs-prompt-elevate-tip = { $platform ->
+    [windows] Bu öğeyi yönetici haklarıyla yeniden dene. Windows bir kez onay ister (UAC); yalnızca erişim reddedildiği için başarısız olan öğeler yönetici olarak çalışır.
+    [linux] Bu öğeyi root olarak yeniden dene. Masaüstünüzün kimlik doğrulama penceresi (polkit) bir kez onay ister; yalnızca erişim reddedildiği için başarısız olan öğeler yönetici olarak çalışır.
+   *[other] Bu öğeyi yönetici haklarıyla yeniden dene. Yalnızca erişim reddedildiği için başarısız olan öğeler yönetici olarak çalışır.
+}
+dialogs-prompt-elevate-declined = Yönetici hakları verilmedi
+dialogs-prompt-elevate-waiting = Yönetici onayı bekleniyor…
 dialogs-prompt-space = “{ $name }” için { $needed } gerekiyor, ancak yalnızca { $free } boş alan var.
 dialogs-prompt-space-hint = Disk dolduğunda bazı öğeler başarısız olacak.
 dialogs-prompt-continue-anyway = Yine de devam et

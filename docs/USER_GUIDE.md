@@ -259,6 +259,23 @@ offers *Close Zed*, which asks the program to close as if you had closed its win
 unsaved work, so it asks a second time. Either one then tries the item again. Settings →
 Jobs has both switches (`[jobs] show_blocking_programs`, `end_blocking_programs`).
 
+When an item fails because you lack the rights (a system folder, another user's files,
+a root-owned path on Linux), the error prompt also offers **Retry as administrator**
+(shield icon, just before *Retry*; Enter still retries normally). Choosing it starts a
+small helper, Soyuz's own program started with administrator rights: Windows shows its
+UAC prompt, Linux your desktop's polkit dialog. Only the items that failed with access
+denied go to the helper; everything else in the job still runs as you. While the OS asks,
+the job shows "Waiting for administrator approval…"; if you dismiss the prompt, the item
+fails with "Administrator rights were not granted" and the prompt comes back without the
+option. One approval covers the rest of that job (each new job asks again), or set
+*After one approval* to *Ask for each item*. The helper only copies, moves, renames,
+creates, deletes, trashes and changes attributes of the paths it is given (no commands,
+no links, no system areas such as `/proc` or device paths), and quits after a minute
+with nothing to do, or when Soyuz quits. History marks such jobs "ran as administrator";
+their undo goes through the helper too. In the terminal UI on Linux the approval needs
+a graphical polkit agent. Settings → Jobs: `[jobs] offer_elevated_retry`,
+`elevated_retry_scope` (`job` | `item`), `elevated_helper_idle_secs` (10–1800).
+
 A job that waits for your answer about an item (a conflict, an error), also one you put
 off with Esc, cancels itself when that item is deleted or moved away meanwhile: there is
 nothing left to answer. *When a waiting job's item disappears* in Settings → Jobs can

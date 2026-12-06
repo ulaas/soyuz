@@ -7084,6 +7084,7 @@ dependencies = [
  "soyuz-ai",
  "soyuz-archive",
  "soyuz-core",
+ "soyuz-elevate",
  "soyuz-fs",
  "soyuz-index",
  "soyuz-jobs",

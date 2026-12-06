@@ -9,6 +9,7 @@ use soyuz_jobs::{JobPrompt, PromptResponse};
 
 use crate::models::dialogs::{PromptAnswer as Answer, PromptModel};
 use crate::theme::Palette;
+use crate::theme::icons::ph;
 use crate::ui::widgets::{Btn, pill_button};
 
 /// Display name for the messages (they add the quotes themselves).
@@ -115,8 +116,8 @@ pub(crate) fn body(ui: &mut Ui, prompt: &JobPrompt, d: &mut PromptModel, p: &Pal
                 ui.label(RichText::new(hint).font(crate::theme::font::ui(11.5)).color(p.text_tertiary));
             } else {
                 ui.label(RichText::new(capitalize(error.kind.describe())).color(p.danger));
-                if !error.message.is_empty() && error.message != error.kind.describe() {
-                    ui.label(RichText::new(&error.message).font(crate::theme::font::ui(12.0)).color(p.text_secondary));
+                if let Some(detail) = d.error_detail() {
+                    ui.label(RichText::new(detail).font(crate::theme::font::ui(12.0)).color(p.text_secondary));
                 }
             }
             ui.add_space(8.0);
@@ -155,14 +156,24 @@ pub(crate) fn body(ui: &mut Ui, prompt: &JobPrompt, d: &mut PromptModel, p: &Pal
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     let respond = |a| Some(Answer::Respond(PromptResponse::Error { action: a, apply_to_all: false }));
-                    if *retryable {
-                        if pill_button(ui, None, tr!("common-retry"), Btn::Primary).clicked() {
-                            out = respond(ErrorAction::Retry);
-                        }
-                        if pill_button(ui, None, tr!("common-skip"), Btn::Secondary).clicked() {
-                            out = respond(ErrorAction::Skip);
-                        }
-                    } else if pill_button(ui, None, tr!("common-skip"), Btn::Primary).clicked() {
+                    // Right to left: the default (Retry, or Skip) is rightmost; "Retry as
+                    // administrator" sits just before it and is never the default.
+                    let primary = if *retryable {
+                        (tr!("common-retry"), ErrorAction::Retry)
+                    } else {
+                        (tr!("common-skip"), ErrorAction::Skip)
+                    };
+                    if pill_button(ui, None, primary.0, Btn::Primary).clicked() {
+                        out = respond(primary.1);
+                    }
+                    if d.can_elevate()
+                        && pill_button(ui, Some(ph::SHIELD), tr!("dialogs-prompt-elevate"), Btn::Secondary)
+                            .on_hover_text(d.elevate_tip())
+                            .clicked()
+                    {
+                        out = d.elevate();
+                    }
+                    if *retryable && pill_button(ui, None, tr!("common-skip"), Btn::Secondary).clicked() {
                         out = respond(ErrorAction::Skip);
                     }
                     if pill_button(ui, None, tr!("dialogs-prompt-skip-all"), Btn::Secondary)

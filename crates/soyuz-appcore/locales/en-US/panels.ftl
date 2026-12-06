@@ -76,6 +76,8 @@ panels-history-undone = Undone
 panels-history-verified-tip = Every copied file was hash-compared with its source (BLAKE3)
 panels-history-not-undoable = can't be undone
 panels-history-partial = stopped partway
+# Some items of the job ran in the administrator helper ("Retry as administrator").
+panels-history-elevated = ran as administrator
 panels-history-not-undoable-tip = This operation can't be undone (e.g. a permanent delete).
 
 ## Terminal panel
