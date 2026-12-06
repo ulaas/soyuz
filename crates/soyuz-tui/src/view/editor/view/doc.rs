@@ -7,10 +7,14 @@
 //! rules (nested tables flattened into their cell), and pictures show their name. The tab
 //! scrolls (`DocView::scroll`), shows the outline on the left with `S` and the source
 //! with `U`. All file text passes through `dialog::safe`.
+//!
+//! Sectioned documents (PPTX / ODP slides, EPUB chapters) get a header line where each
+//! slide or chapter starts and a status line ("Slide 3 of 12"); `]` / `[` step between
+//! them and the sidebar lists the slides or the book's contents.
 
 use soyuz_appcore::editors::view::doc::DocView;
 use soyuz_appcore::editors::view::{FamilyView, ViewDoc, ViewState};
-use soyuz_appcore::formats::richdoc::{self, Block, RichDoc, Span};
+use soyuz_appcore::formats::richdoc::{self, Block, RichDoc, SectionKind, Span};
 use soyuz_appcore::formats::{Format, ViewModel};
 use soyuz_appcore::services::preview_office::DocModel;
 use soyuz_appcore::tr;
@@ -267,8 +271,17 @@ pub fn styled(m: &RichDoc, w: usize, source: bool) -> (Vec<PLine>, Vec<usize>) {
             out.push(PLine::plain(l, Role::Warning));
         }
     }
-    for b in &m.blocks {
+    let mut next_section = 0;
+    for (bi, b) in m.blocks.iter().enumerate() {
         starts.push(out.len());
+        while let Some(sec) = m.sections.get(next_section)
+            && sec.block <= bi
+        {
+            if sec.block == bi {
+                section_head(m, next_section, w, &mut out);
+            }
+            next_section += 1;
+        }
         blocks(std::slice::from_ref(b), w, 0, m, &mut out);
     }
     // Lists end with a blank line only before the next non-list block.
@@ -290,20 +303,72 @@ pub fn styled(m: &RichDoc, w: usize, source: bool) -> (Vec<PLine>, Vec<usize>) {
     (tidy, starts)
 }
 
-/// The outline column: headings, the current one marked.
-fn outline(m: &RichDoc, current: usize, w: usize) -> Vec<PLine> {
+/// The line(s) where slide / chapter `k` starts.
+fn section_head(m: &RichDoc, k: usize, w: usize, out: &mut Vec<PLine>) {
+    let Some(sec) = m.sections.get(k) else { return };
+    if k > 0 && out.last().is_some_and(|l| !l.segs.is_empty()) {
+        out.push(PLine::default());
+    }
+    match sec.kind {
+        SectionKind::Slide => {
+            let mut label = format!(" {} ", tr!("viewer-doc-slide-n", n = k + 1));
+            if sec.hidden {
+                label.push_str(&format!("· {} ", tr!("viewer-doc-hidden")));
+            }
+            let rest = w.saturating_sub(text::width(&label) + 2);
+            out.push(PLine {
+                segs: vec![
+                    seg("──".into(), Role::Faint),
+                    Seg { bold: true, ..seg(label, Role::Accent) },
+                    seg("─".repeat(rest), Role::Faint),
+                ],
+            });
+        }
+        SectionKind::Chapter => {
+            if k > 0 {
+                out.push(PLine::default());
+            }
+            let label = format!(" {} ", tr!("viewer-doc-chapter-n", n = k + 1));
+            let side = w.saturating_sub(text::width(&label)) / 2;
+            let rule = "┄".repeat(side.min(12));
+            let pad = " ".repeat(side.saturating_sub(side.min(12)));
+            out.push(PLine {
+                segs: vec![seg(format!("{pad}{rule}"), Role::Faint), seg(label, Role::Muted), seg(rule, Role::Faint)],
+            });
+        }
+    }
+    out.push(PLine::default());
+}
+
+/// The outline column: headings (the book's contents, the slides), the current one
+/// marked.
+fn outline(m: &RichDoc, current: usize, section: Option<usize>, w: usize) -> Vec<PLine> {
     let items = richdoc::outline(m);
-    let mut out =
-        vec![PLine { segs: vec![Seg { bold: true, ..seg(tr!("viewer-doc-outline").to_string(), Role::Muted) }] }];
+    let title = if m.is_slides() {
+        tr!("viewer-doc-slides")
+    } else if !m.toc.is_empty() {
+        tr!("viewer-doc-contents")
+    } else {
+        tr!("viewer-doc-outline")
+    };
+    let mut out = vec![PLine { segs: vec![Seg { bold: true, ..seg(title.to_string(), Role::Muted) }] }];
     if items.is_empty() {
         out.push(PLine::plain(text::truncate_end(tr!("viewer-doc-outline-empty"), w), Role::Faint));
     }
     let min = items.iter().map(|i| i.level).min().unwrap_or(1);
-    let cur = items.iter().rposition(|i| i.block <= current);
+    let cur = if m.is_slides() { section } else { items.iter().rposition(|i| i.block <= current) };
     for (k, it) in items.iter().enumerate() {
         let pad = " ".repeat(usize::from(it.level.saturating_sub(min)).min(6));
         let t = text::truncate_end(&format!("{pad}{}", clean(&it.text)), w);
-        out.push(PLine::plain(t, if cur == Some(k) { Role::Accent } else { Role::Text }));
+        let hidden = m.is_slides() && m.sections.get(k).is_some_and(|s| s.hidden);
+        let role = if cur == Some(k) {
+            Role::Accent
+        } else if hidden {
+            Role::Faint
+        } else {
+            Role::Text
+        };
+        out.push(PLine::plain(t, role));
     }
     out
 }
@@ -322,17 +387,23 @@ pub fn body_of(m: &RichDoc, v: &mut DocView, width: usize, height: usize) -> Vec
     let side = v.sidebar && width >= OUTLINE_W + 40;
     let doc_w = if side { width - OUTLINE_W - 2 } else { width }.saturating_sub(1).max(16);
     let source = v.source && m.source.is_some();
+    v.sync(m);
     let (all, starts) = styled(m, doc_w, source);
     if let Some(b) = v.goto.take() {
         v.scroll = starts.get(b).copied().unwrap_or(v.scroll);
     }
-    let h = height.max(1);
+    // Sectioned documents keep the last row for "Slide 3 of 12".
+    let status = !source && m.sections.len() > 1 && height >= 4;
+    let h = height.saturating_sub(usize::from(status)).max(1);
     v.scroll = v.scroll.min(all.len().saturating_sub(h));
     let current = starts.iter().rposition(|s| *s <= v.scroll).unwrap_or(0);
+    if !source {
+        v.report_top(m, current);
+    }
     let mut shown: Vec<PLine> = all.into_iter().skip(v.scroll).take(h).collect();
     let pad = width.saturating_sub(doc_w + if side { OUTLINE_W + 2 } else { 0 }) / 2;
     if side {
-        let ol = outline(m, current, OUTLINE_W);
+        let ol = outline(m, current, v.section, OUTLINE_W);
         shown.resize_with(h.min(shown.len().max(ol.len().min(h))), PLine::default);
         for (k, line) in shown.iter_mut().enumerate() {
             let left = ol.get(k).cloned().unwrap_or_default();
@@ -346,6 +417,12 @@ pub fn body_of(m: &RichDoc, v: &mut DocView, width: usize, height: usize) -> Vec
         for line in &mut shown {
             line.segs.insert(0, seg(" ".repeat(pad.min(20)), Role::Text));
         }
+    }
+    if status && let Some(label) = v.section_label(m) {
+        shown.resize_with(h, PLine::default);
+        let label = format!("[ ‹ {label} › ]");
+        let left = width.saturating_sub(text::width(&label)) / 2;
+        shown.push(PLine { segs: vec![seg(" ".repeat(left), Role::Text), seg(label, Role::Muted)] });
     }
     shown
 }
@@ -435,6 +512,47 @@ mod tests {
         v.sidebar = false;
         let src = body_of(&m, &mut v, 60, 3);
         assert!(src[0].text().contains("# Title"));
+    }
+
+    #[test]
+    fn sections_get_headers_status_and_steps() {
+        use soyuz_appcore::formats::richdoc::Section;
+        use soyuz_core::config::Action;
+        let mut m = md("# One\n\nAlpha\n\n# Two\n\nBeta\n\n# Three\n\nGamma\n");
+        let heads: Vec<usize> =
+            m.blocks.iter().enumerate().filter(|(_, b)| matches!(b, Block::Heading { .. })).map(|(i, _)| i).collect();
+        m.sections = heads
+            .iter()
+            .enumerate()
+            .map(|(k, b)| Section { kind: SectionKind::Chapter, title: String::new(), block: *b, hidden: k == 9 })
+            .collect();
+        let (lines, starts) = styled(&m, 40, false);
+        let text: Vec<String> = lines.iter().map(PLine::text).collect();
+        let ch2 = tr!("viewer-doc-chapter-n", n = 2).to_string();
+        let at = text.iter().position(|l| l.contains(&ch2)).expect("chapter header");
+        assert!(starts[heads[1]] <= at, "go-to lands on the header");
+        let mut v = DocView::new(&ViewCfg::default());
+        let shown = body_of(&m, &mut v, 60, 6);
+        let last = shown.last().unwrap().text();
+        assert!(last.contains(&tr!("viewer-doc-chapter-of", current = 1, count = 3).to_string()), "{last}");
+        v.command(&Action::ViewerNextSheet, Some(&m));
+        v.command(&Action::ViewerNextSheet, Some(&m));
+        let shown = body_of(&m, &mut v, 60, 6);
+        assert!(shown.iter().any(|l| l.text().contains("Three")));
+        assert!(
+            shown.last().unwrap().text().contains(&tr!("viewer-doc-chapter-of", current = 3, count = 3).to_string())
+        );
+        // Slides: a tab per slide, hidden ones marked, the sidebar lists them.
+        for s in &mut m.sections {
+            s.kind = SectionKind::Slide;
+        }
+        m.sections[1].hidden = true;
+        let (lines, _) = styled(&m, 40, false);
+        let t: Vec<String> = lines.iter().map(PLine::text).collect();
+        assert!(t.iter().any(|l| l.starts_with("── ") && l.contains(&tr!("viewer-doc-hidden").to_string())), "{t:#?}");
+        v.sidebar = true;
+        let shown = body_of(&m, &mut v, 100, 8);
+        assert!(shown[0].text().starts_with(&tr!("viewer-doc-slides").to_string()));
     }
 
     #[test]

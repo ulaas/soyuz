@@ -80,6 +80,8 @@ mod headless {
     mod viewer_info;
     /// The mail (.eml) and notebook (.ipynb) readers in a viewer tab.
     mod viewer_mail;
+    /// Slides (PPTX) and chapters (EPUB) in the document viewer.
+    mod viewer_slides;
     /// The SQLite viewer: tables, paging, the schema.
     mod viewer_sqlite;
     // ---- Phase T5 + T6 ----

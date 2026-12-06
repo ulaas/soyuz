@@ -422,6 +422,10 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
     }
     let is_cfb = head.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
     let is_zip = head.starts_with(b"PK\x03\x04");
+    // EPUB: a zip whose first entry is the stored `mimetype` (OCF), whatever the name.
+    if is_zip && head.len() >= 58 && &head[30..38] == b"mimetype" && head[38..].starts_with(b"application/epub+zip") {
+        return Some(F::Epub);
+    }
     let texty = !known || crate::services::preview_text::looks_like_text(head);
     Some(match e {
         "stl" => F::Stl,
@@ -445,6 +449,9 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
         "tsv" | "tab" if texty => F::Tsv,
         "docx" if !known || is_zip => F::Docx,
         "odt" if !known || is_zip => F::Odt,
+        "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" if !known || is_zip => F::Pptx,
+        "odp" | "otp" if !known || is_zip => F::Odp,
+        "epub" if !known || is_zip => F::Epub,
         "md" | "markdown" | "mdown" | "mkd" if texty => F::Markdown,
         "rtf" => F::Rtf,
         "eml" if !known || (texty && looks_like_mail(head)) => F::Eml,
@@ -970,6 +977,25 @@ mod tests {
         assert_eq!(r("a.SQLITE3", b""), Some(Format::Sqlite));
         assert_eq!(r("a.db3", b""), Some(Format::Sqlite));
         assert_eq!(r("a.db", b""), None);
+    }
+
+    #[test]
+    fn routes_slides_and_books() {
+        let r = |n: &str, h: &[u8]| route(n, h);
+        assert_eq!(r("deck.pptx", b"PK\x03\x04"), Some(Format::Pptx));
+        assert_eq!(r("deck.PPSX", b"PK\x03\x04"), Some(Format::Pptx));
+        assert_eq!(r("deck.pptx", b"not a zip"), None);
+        assert_eq!(r("deck.odp", b"PK\x03\x04"), Some(Format::Odp));
+        assert_eq!(r("deck.odp", b""), Some(Format::Odp));
+        assert_eq!(r("book.epub", b"PK\x03\x04"), Some(Format::Epub));
+        assert_eq!(r("book.epub", b""), Some(Format::Epub));
+        assert_eq!(r("book.epub", b"plain"), None);
+        // An OCF zip with its stored mimetype first is a book whatever its name.
+        let mut head = b"PK\x03\x04".to_vec();
+        head.resize(30, 0);
+        head.extend_from_slice(b"mimetypeapplication/epub+zip");
+        assert_eq!(r("download.bin", &head), Some(Format::Epub));
+        assert_eq!(r("download.zip", b"PK\x03\x04"), None);
     }
 
     #[test]

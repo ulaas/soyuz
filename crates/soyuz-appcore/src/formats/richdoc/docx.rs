@@ -795,7 +795,7 @@ fn picture(parser: &mut Parser<'_>, c: &mut Container<Cursor<&[u8]>>, rid: &str)
 }
 
 /// `docProps/core.xml` title and creator, `docProps/app.xml` pages.
-fn props(c: &mut Container<Cursor<&[u8]>>) -> (Option<String>, Option<String>, Option<String>) {
+pub(super) fn props(c: &mut Container<Cursor<&[u8]>>) -> (Option<String>, Option<String>, Option<String>) {
     let mut title = None;
     let mut author = None;
     if let Some(xml) = c.text("docProps/core.xml") {

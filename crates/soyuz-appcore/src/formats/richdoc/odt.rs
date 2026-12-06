@@ -22,7 +22,7 @@ const CHECK_EVERY: usize = 4096;
 
 /// Text properties of a style (each `None` when unset).
 #[derive(Clone, Copy, Debug, Default)]
-struct Props {
+pub(super) struct Props {
     bold: Option<bool>,
     italic: Option<bool>,
     underline: Option<bool>,
@@ -33,7 +33,7 @@ struct Props {
 }
 
 impl Props {
-    fn over(self, b: Props) -> Props {
+    pub(super) fn over(self, b: Props) -> Props {
         Props {
             bold: self.bold.or(b.bold),
             italic: self.italic.or(b.italic),
@@ -45,7 +45,7 @@ impl Props {
         }
     }
 
-    fn style(self) -> Style {
+    pub(super) fn style(self) -> Style {
         Style {
             bold: self.bold.unwrap_or(false),
             italic: self.italic.unwrap_or(false),
@@ -110,14 +110,14 @@ enum ListLevel {
 }
 
 #[derive(Default)]
-struct Styles {
+pub(super) struct Styles {
     map: HashMap<String, StyleDef>,
     lists: HashMap<String, HashMap<u8, ListLevel>>,
     fonts: HashMap<String, bool>,
 }
 
 impl Styles {
-    fn read(&mut self, ev: &[X]) {
+    pub(super) fn read(&mut self, ev: &[X]) {
         let mut cur: Option<(String, StyleDef)> = None;
         let mut list: Option<(String, HashMap<u8, ListLevel>)> = None;
         for e in ev {
@@ -214,7 +214,7 @@ impl Styles {
         out
     }
 
-    fn props(&self, name: Option<&str>) -> Props {
+    pub(super) fn props(&self, name: Option<&str>) -> Props {
         let Some(n) = name else { return Props::default() };
         self.chain(n).into_iter().fold(Props::default(), |a, d| a.over(d.props))
     }
@@ -610,7 +610,7 @@ fn marker(styles: &Styles, lists: &[List], counters: &[u32; 10], depth: u8) -> S
 }
 
 /// `meta.xml`: title, author, pages.
-fn meta(c: &mut Container<Cursor<&[u8]>>, doc: &mut RichDoc) {
+pub(super) fn meta(c: &mut Container<Cursor<&[u8]>>, doc: &mut RichDoc) {
     let Some(xml) = c.text("meta.xml") else { return };
     let ev = preview_xml::events(&xml, 10_000);
     let (mut title, mut author, mut pages) = (None, None, None);

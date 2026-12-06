@@ -81,6 +81,8 @@ soyuz-archive.workspace = true
 lopdf.workspace = true
 # Databases made for the SQLite viewer test (`tests/headless/viewer_sqlite.rs`).
 rusqlite.workspace = true
+# Presentations and books made for the slide / chapter viewer test (`tests/headless/viewer_slides.rs`).
+zip.workspace = true
 
 [build-dependencies]
 # Embeds the icon + version info into soyuz-tui.exe (Windows hosts with rc.exe only; no-op elsewhere).

@@ -1,6 +1,7 @@
 //! The document viewer's per-tab state (family RichDoc; owned by the documents agent,
 //! `docs/VIEWERS-CONTRACT.md`): text zoom, scroll, the outline sidebar, the source view
-//! (Markdown / RTF text) and find.
+//! (Markdown / RTF text), find, and slide / chapter stepping for sectioned documents
+//! (PPTX, ODP, EPUB: `ViewerNextSheet` / `ViewerPrevSheet`, `]` / `[`).
 //!
 //! Find works on the model's text units (`formats::richdoc::for_each_unit`: one per
 //! paragraph-like block, in reading order). A match is `(top-level block, unit within it,
@@ -72,6 +73,16 @@ pub struct DocView {
     pub has_selection: bool,
     /// Copy the selection on the next frame (set by `ViewerCopy`, taken by the painter).
     pub copy_selection: bool,
+    /// The slide / chapter in view (`RichDoc::sections`), kept by [`DocView::report_top`]
+    /// and the section steps.
+    pub section: Option<usize>,
+    /// The top-level block at the top of the view, as last reported by a painter.
+    top_block: Option<usize>,
+    /// A section step happened: the next report keeps its section even when the view
+    /// could not scroll that far (the last slides fit on one screen).
+    pinned: bool,
+    /// A devscript `section=<n>` waiting for the model ([`DocView::sync`]).
+    pub pending_section: Option<usize>,
 }
 
 impl DocView {
@@ -87,6 +98,10 @@ impl DocView {
             find: DocFind::default(),
             has_selection: false,
             copy_selection: false,
+            section: None,
+            top_block: None,
+            pinned: false,
+            pending_section: None,
         };
         v.set_config(cfg);
         v
@@ -108,6 +123,10 @@ impl DocView {
                 }
                 self.source = !self.source;
                 self.scroll = 0;
+            }
+            Action::ViewerNextSheet | Action::ViewerPrevSheet => {
+                let Some(m) = model.filter(|m| m.sections.len() > 1) else { return Outcome::Ignored };
+                self.step_section(m, *a == Action::ViewerNextSheet);
             }
             Action::ViewerCopy => {
                 if self.has_selection {
@@ -201,7 +220,7 @@ impl DocView {
     }
 
     /// `editor:view=richdoc=<cmd>=<value>`: `find=<text>`, `next`, `prev`, `outline`,
-    /// `goto=<block>`.
+    /// `goto=<block>`, `section=<n>` (1-based slide / chapter; applied on the next frame).
     pub fn devscript(&mut self, cmd: &str, val: &str) -> bool {
         match cmd {
             "find" => {
@@ -216,9 +235,68 @@ impl DocView {
                 Ok(b) => self.goto = Some(b),
                 Err(_) => return false,
             },
+            "section" => match val.parse::<usize>() {
+                Ok(n) if n > 0 => self.pending_section = Some(n - 1),
+                _ => return false,
+            },
             _ => return false,
         }
         true
+    }
+
+    /// Apply requests that needed the model (called by the painters every frame).
+    pub fn sync(&mut self, m: &RichDoc) {
+        if let Some(k) = self.pending_section.take() {
+            self.goto_section(m, k);
+        }
+    }
+
+    /// Go to section `k` (clamped) of `m`.
+    pub fn goto_section(&mut self, m: &RichDoc, k: usize) {
+        let Some(last) = m.sections.len().checked_sub(1) else { return };
+        let k = k.min(last);
+        self.section = Some(k);
+        self.goto = Some(m.sections[k].block);
+        self.pinned = true;
+        self.source = false;
+    }
+
+    /// The next / previous slide or chapter.
+    pub fn step_section(&mut self, m: &RichDoc, forward: bool) {
+        let cur = self.section.or_else(|| self.top_block.and_then(|b| m.section_at(b)));
+        let k = match (cur, forward) {
+            (None, _) => 0,
+            (Some(c), true) => c + 1,
+            (Some(c), false) => c.saturating_sub(1),
+        };
+        self.goto_section(m, k);
+    }
+
+    /// A painter tells which top-level block is at the top of the view: the current
+    /// section follows it (but not right after a step, see `pinned`).
+    pub fn report_top(&mut self, m: &RichDoc, block: usize) {
+        if std::mem::take(&mut self.pinned) {
+            self.top_block = Some(block);
+            return;
+        }
+        if self.top_block != Some(block) || self.section.is_none() {
+            self.top_block = Some(block);
+            self.section = m.section_at(block).or((!m.sections.is_empty()).then_some(0));
+        }
+    }
+
+    /// "Slide 3 of 12" / "Chapter 2 of 9" for a sectioned document.
+    pub fn section_label(&self, m: &RichDoc) -> Option<String> {
+        let n = m.sections.len();
+        if n == 0 {
+            return None;
+        }
+        let current = self.section.unwrap_or(0).min(n - 1) + 1;
+        Some(if m.is_slides() {
+            tr!("viewer-doc-slide-of", current = current, count = n).to_string()
+        } else {
+            tr!("viewer-doc-chapter-of", current = current, count = n).to_string()
+        })
     }
 
     /// Scroll the terminal view by `delta` lines (clamped by the renderer).
@@ -343,6 +421,8 @@ mod tests {
             facts: Vec::new(),
             warnings: Vec::new(),
             source: Some("# x".into()),
+            sections: Vec::new(),
+            toc: Vec::new(),
         }
     }
 
@@ -384,5 +464,37 @@ mod tests {
         assert_eq!(v.command(&Action::ViewerCopy, Some(&m)), Outcome::Done);
         assert!(v.copy_selection);
         assert!(v.devscript("goto", "2") && v.goto == Some(2));
+    }
+
+    #[test]
+    fn section_steps_follow_the_view() {
+        use crate::formats::richdoc::{Section, SectionKind};
+        let mut m = doc();
+        assert_eq!(DocView::new(&ViewCfg::default()).command(&Action::ViewerNextSheet, Some(&m)), Outcome::Ignored);
+        m.sections = (0..3)
+            .map(|k| Section { kind: SectionKind::Slide, title: format!("s{k}"), block: k, hidden: false })
+            .collect();
+        let mut v = DocView::new(&ViewCfg::default());
+        v.report_top(&m, 0);
+        assert_eq!(v.section, Some(0));
+        assert_eq!(v.section_label(&m), Some(tr!("viewer-doc-slide-of", current = 1, count = 3).to_string()));
+        assert_eq!(v.command(&Action::ViewerNextSheet, Some(&m)), Outcome::Done);
+        assert_eq!((v.section, v.goto), (Some(1), Some(1)));
+        // The view could not scroll that far: the step still counts.
+        v.report_top(&m, 0);
+        assert_eq!(v.section, Some(1));
+        v.command(&Action::ViewerNextSheet, Some(&m));
+        v.command(&Action::ViewerNextSheet, Some(&m));
+        assert_eq!(v.section, Some(2), "clamped at the last slide");
+        v.command(&Action::ViewerPrevSheet, Some(&m));
+        assert_eq!(v.section, Some(1));
+        // Scrolling moves the current section.
+        v.report_top(&m, 1);
+        v.report_top(&m, 2);
+        assert_eq!(v.section, Some(2));
+        assert!(v.devscript("section", "1"));
+        assert!(!v.devscript("section", "0"));
+        v.sync(&m);
+        assert_eq!((v.section, v.goto), (Some(0), Some(0)));
     }
 }
