@@ -76,6 +76,8 @@ mod headless {
     mod viewer_grid;
     /// The Info viewer (certificates, torrents, calendars, contacts) in a tab.
     mod viewer_info;
+    /// The mail (.eml) and notebook (.ipynb) readers in a viewer tab.
+    mod viewer_mail;
     // ---- Phase T5 + T6 ----
     /// T5: the AI assistant panel.
     mod ai;

@@ -354,6 +354,19 @@ fn text_starts(head: &[u8], m: &[u8]) -> bool {
     h[at..].len() >= m.len() && h[at..at + m.len()].eq_ignore_ascii_case(m)
 }
 
+/// `head` starts like a mail message: a header field (`Name: value`) or an mbox
+/// `From ` line.
+fn looks_like_mail(head: &[u8]) -> bool {
+    let h = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
+    let at = h.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(h.len());
+    let h = &h[at..];
+    if h.starts_with(b"From ") {
+        return true;
+    }
+    let name = h.iter().take_while(|b| b.is_ascii_graphic() && **b != b':').count();
+    name > 0 && h.get(name) == Some(&b':')
+}
+
 /// The PEM labels routed to the certificate viewer by content alone (any extension).
 const PEM_MAGIC: &[&[u8]] = &[
     b"-----BEGIN CERTIFICATE-----",
@@ -429,6 +442,9 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
         "odt" if !known || is_zip => F::Odt,
         "md" | "markdown" | "mdown" | "mkd" if texty => F::Markdown,
         "rtf" => F::Rtf,
+        "eml" if !known || (texty && looks_like_mail(head)) => F::Eml,
+        "msg" if !known || is_cfb => F::Msg,
+        "ipynb" if !known || (texty && text_starts(head, b"{")) => F::Ipynb,
         "pem" => F::Pem,
         "cer" | "crt" | "der" if known && text_starts(head, b"-----BEGIN") => F::Pem,
         "cer" | "crt" | "der" => F::CertDer,
@@ -798,6 +814,15 @@ mod tests {
         assert_eq!(r("cal.txt", b"BEGIN:VCALENDAR\r\n"), Some(Format::Ics));
         assert_eq!(r("card", b"begin:vcard\n"), Some(Format::Vcf));
         assert_eq!(r("main.rs", b"fn main() {}"), None);
+        // Mail and notebooks (wave 2).
+        assert_eq!(r("a.eml", b"Return-Path: <a@b.c>\r\nFrom: x\r\n"), Some(Format::Eml));
+        assert_eq!(r("a.eml", b"\r\nFrom someone Mon Jan  1\n"), Some(Format::Eml));
+        assert_eq!(r("a.eml", b"just some prose"), None);
+        assert_eq!(r("a.eml", b""), Some(Format::Eml));
+        assert_eq!(r("m.msg", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), Some(Format::Msg));
+        assert_eq!(r("m.msg", b"a gettext catalog"), None);
+        assert_eq!(r("n.ipynb", b"{\n \"cells\": []"), Some(Format::Ipynb));
+        assert_eq!(r("n.ipynb", b"garbage"), None);
         // Name-only routing (Enter): the extension decides.
         assert_eq!(r("m.3mf", b""), Some(Format::ThreeMf));
         assert_eq!(r("t.ods", b""), Some(Format::Ods));
