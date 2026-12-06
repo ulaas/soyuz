@@ -7,6 +7,7 @@
 pub(crate) mod chrome;
 pub(crate) mod console;
 pub(crate) mod dragdrop;
+pub(crate) mod eject;
 pub(crate) mod fs;
 pub(crate) mod health;
 pub(crate) mod in_use;

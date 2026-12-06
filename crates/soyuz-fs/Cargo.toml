@@ -92,6 +92,10 @@ windows-sys = { workspace = true, features = [
     "Win32_System_Power",
     "Win32_System_Services",
     "Win32_System_SystemInformation",
+    # Ejecting USB / FireWire / SD disks (`sys/windows/eject.rs`): the PnP configuration
+    # manager (cfgmgr32: device interfaces, devnodes, request device eject).
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
 ] }
 
 [target.'cfg(unix)'.dependencies]

@@ -388,6 +388,120 @@ fn unsupported(why: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::Unsupported, why.into())
 }
 
+/// UDisks2 `Drive.ConnectionBus` (plus which SMART interface the drive has) → [`Bus`].
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn bus_of(connection_bus: &str, nvme: bool, ata: bool) -> crate::health::Bus {
+    use crate::health::Bus;
+    match connection_bus {
+        "usb" => Bus::Usb,
+        "sdio" => Bus::Sd,
+        "ieee1394" => Bus::Firewire,
+        _ if nvme => Bus::Nvme,
+        _ if ata => Bus::Sata,
+        "" => Bus::Unknown,
+        _ => Bus::Other,
+    }
+}
+
+/// UDisks2 `Drive.RotationRate` (-1 unknown, 0 non-rotating, else RPM):
+/// `(solid_state, rpm)`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn rotation(rate: i32) -> (Option<bool>, Option<u32>) {
+    match rate {
+        0 => (Some(true), None),
+        r if r > 0 => (Some(false), Some(r as u32)),
+        _ => (None, None),
+    }
+}
+
+/// One entry of `Drive.Ata.SmartGetAttributes` (`(ysqiiixia{sv})`: id, name, flags, value,
+/// worst, threshold, pretty, pretty unit, expansion). UDisks hands over libatasmart's
+/// decoded ("pretty") value, not the raw bytes, so `raw` is rebuilt from it: hours for
+/// power-on / head-flying time (milliseconds), °C for temperatures (millikelvin), the
+/// count otherwise. Negative normalized values mean "not given".
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn ata_attribute(
+    id: u8,
+    flags: u16,
+    value: i32,
+    worst: i32,
+    threshold: i32,
+    pretty: i64,
+    unit: i32,
+) -> crate::health::AtaAttribute {
+    let byte = |v: i32| u8::try_from(v).ok();
+    let pretty = u64::try_from(pretty).unwrap_or(0);
+    let raw = match unit {
+        // Milliseconds.
+        2 if matches!(id, 9 | 240) => pretty / 3_600_000,
+        // Millikelvin.
+        4 => pretty.saturating_sub(273_150).saturating_add(500) / 1000,
+        _ => pretty,
+    };
+    crate::health::AtaAttribute {
+        id,
+        flags,
+        value: byte(value).unwrap_or(0),
+        worst: byte(worst).unwrap_or(0),
+        threshold: byte(threshold),
+        raw,
+        prefailure: flags & 1 != 0,
+    }
+}
+
+/// The NVMe critical-warning bits from `NVMe.Controller.SmartCriticalWarning`'s names.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn critical_warning_bits<'a>(names: impl IntoIterator<Item = &'a str>) -> u8 {
+    names.into_iter().fold(0u8, |a, n| {
+        a | match n {
+            "spare" => 0x01,
+            "temperature" => 0x02,
+            "degraded" => 0x04,
+            "readonly" => 0x08,
+            "volatile_mem" => 0x10,
+            "pmr_readonly" => 0x20,
+            _ => 0,
+        }
+    })
+}
+
+/// An NVMe health log rebuilt from the controller's `SmartGetAttributes` (`at`: its
+/// integer values by key; data totals in bytes) and properties (`warning` bits,
+/// `temperature_k`, `power_on_hours`). The host command counts are not exposed (0).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn nvme_log_from(
+    at: &dyn Fn(&str) -> Option<u64>,
+    warning: u8,
+    temperature_k: Option<u64>,
+    power_on_hours: Option<u64>,
+    sensors_k: &[u16],
+) -> crate::health::NvmeLog {
+    let c = |k: &str| u128::from(at(k).unwrap_or(0));
+    let kelvin = |k: u64| (k > 0).then(|| k as i32 - 273);
+    let byte = |k: &str| at(k).map_or(0, |v| v.min(255) as u8);
+    crate::health::NvmeLog {
+        critical_warning: warning,
+        temperature_c: temperature_k.and_then(kelvin),
+        available_spare: byte("avail_spare"),
+        spare_threshold: byte("spare_thresh"),
+        percent_used: byte("percent_used"),
+        // Thousands of 512-byte units, like the raw log.
+        data_units_read: c("total_data_read") / 512_000,
+        data_units_written: c("total_data_written") / 512_000,
+        host_reads: 0,
+        host_writes: 0,
+        busy_minutes: c("ctrl_busy_time"),
+        power_cycles: c("power_cycles"),
+        power_on_hours: u128::from(power_on_hours.unwrap_or(0)),
+        unsafe_shutdowns: c("unsafe_shutdowns"),
+        media_errors: c("media_errors"),
+        error_log_entries: c("num_err_log_entries"),
+        warning_temp_minutes: at("warning_temp_time").unwrap_or(0) as u32,
+        critical_temp_minutes: at("critical_temp_time").unwrap_or(0) as u32,
+        sensors_c: sensors_k.iter().filter(|k| **k > 0).map(|k| i32::from(*k) - 273).collect(),
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod imp {
     use std::collections::HashMap;
@@ -608,37 +722,80 @@ mod imp {
         p.get(k).and_then(|v| num_of(v))
     }
 
-    /// The health of the drive holding the filesystem mounted at `mount` (through an
-    /// unlocked LUKS volume too): `Drive.Ata` SMART (cached by udisksd, read as root) or
-    /// `NVMe.Controller` plus its `SmartGetAttributes`.
-    pub fn drive_health(mount: &std::path::Path) -> Option<crate::health::DiskHealth> {
-        use crate::health::{Concern, DiskHealth};
-        let c = conn().ok()?;
-        let objs = objects(&c).ok()?;
+    /// An exact integer property (any unsigned / non-negative type).
+    fn int_of(v: &Value<'_>) -> Option<u64> {
+        match v {
+            Value::U8(n) => Some(u64::from(*n)),
+            Value::U16(n) => Some(u64::from(*n)),
+            Value::U32(n) => Some(u64::from(*n)),
+            Value::U64(n) => Some(*n),
+            Value::I16(n) => u64::try_from(*n).ok(),
+            Value::I32(n) => u64::try_from(*n).ok(),
+            Value::I64(n) => u64::try_from(*n).ok(),
+            Value::F64(n) if *n >= 0.0 => Some(*n as u64),
+            Value::Value(v) => int_of(v),
+            _ => None,
+        }
+    }
+
+    fn int(p: &Props, k: &str) -> Option<u64> {
+        p.get(k).and_then(|v| int_of(v))
+    }
+
+    fn i32_(p: &Props, k: &str) -> Option<i32> {
+        match p.get(k).map(|v| &**v) {
+            Some(Value::I32(n)) => Some(*n),
+            _ => None,
+        }
+    }
+
+    /// The drive object under the filesystem mounted at `mount` (through an unlocked
+    /// LUKS volume too).
+    fn drive_of(objs: &Objects, mount: &std::path::Path) -> Option<String> {
         let iface =
             |o: &str, i: &str| objs.iter().find(|(k, _)| k.as_str() == o).and_then(|(_, m)| m.get(&format!("{P}{i}")));
-        let (mut block, _) = objs.iter().find(|(_, i)| {
+        let (block, _) = objs.iter().find(|(_, i)| {
             i.get(&format!("{P}Filesystem")).is_some_and(|f| paths(f, "MountPoints").iter().any(|m| m == mount))
         })?;
-        // An unlocked volume: its drive is the encrypted block's.
-        let mut blk = iface(block.as_str(), "Block")?;
-        if obj(blk, "Drive").is_none()
-            && let Some(backing) = obj(blk, "CryptoBackingDevice")
-            && let Some((k, _)) = objs.iter().find(|(k, _)| k.as_str() == backing)
-        {
-            block = k;
-            blk = iface(block.as_str(), "Block")?;
+        let blk = iface(block.as_str(), "Block")?;
+        if let Some(d) = obj(blk, "Drive") {
+            return Some(d);
         }
-        let drive = obj(blk, "Drive")?;
-        let d = iface(&drive, "Drive")?;
+        // An unlocked volume: its drive is the encrypted block's.
+        let backing = obj(blk, "CryptoBackingDevice")?;
+        obj(iface(&backing, "Block")?, "Drive")
+    }
+
+    /// Everything about the drive under `mount`, read once: the drive card summary
+    /// (`health`) and the details panel's full SMART table. `Drive.Ata` SMART is cached by
+    /// udisksd (read as root); `SmartGetAttributes` needs no authorization.
+    pub fn drive_details(mount: &std::path::Path) -> Option<crate::health::DriveDetails> {
+        use crate::health::{Concern, DiskHealth, DriveDetails, SmartTable};
+        let c = conn().ok()?;
+        let objs = objects(&c).ok()?;
+        let drive = drive_of(&objs, mount)?;
+        let ifaces = objs.iter().find(|(k, _)| k.as_str() == drive).map(|(_, m)| m)?;
+        let d = ifaces.get(&format!("{P}Drive"))?;
+        let ata = ifaces.get(&format!("{P}Drive.Ata"));
+        let nvme = ifaces.get(&format!("{P}NVMe.Controller"));
         let vendor = s(d, "Vendor");
         let model = s(d, "Model");
-        let mut h = DiskHealth {
-            model: if vendor.is_empty() || model.starts_with(&vendor) { model } else { format!("{vendor} {model}") },
-            ..DiskHealth::default()
+        let model = if vendor.is_empty() || model.starts_with(&vendor) { model } else { format!("{vendor} {model}") };
+        let bus = super::bus_of(&s(d, "ConnectionBus"), nvme.is_some(), ata.is_some());
+        let (solid_state, rpm) = i32_(d, "RotationRate").map(super::rotation).unwrap_or_default();
+        let smart_call = |iface: &str| {
+            c.call_method(
+                Some(DEST),
+                drive.as_str(),
+                Some(format!("{P}{iface}").as_str()),
+                "SmartGetAttributes",
+                &(HashMap::<&str, Value<'_>>::new(),),
+            )
         };
+        let mut h = DiskHealth { model: model.clone(), ..DiskHealth::default() };
+        let mut smart = SmartTable::None;
         let kelvin = |k: f64| (k > 0.0).then(|| (k - 273.15).round() as i32);
-        if let Some(a) = iface(&drive, "Drive.Ata").filter(|a| b(a, "SmartSupported") && b(a, "SmartEnabled")) {
+        if let Some(a) = ata.filter(|a| b(a, "SmartSupported") && b(a, "SmartEnabled")) {
             h.temperature_c = num(a, "SmartTemperature").and_then(kelvin);
             h.power_on_hours = num(a, "SmartPowerOnSeconds").filter(|s| *s > 0.0).map(|s| (s / 3600.0) as u64);
             if b(a, "SmartFailing") {
@@ -647,13 +804,25 @@ mod imp {
             if let Some(bad) = num(a, "SmartNumBadSectors").filter(|n| *n > 0.0) {
                 h.concerns.push(Concern::BadSectors(bad as u64));
             }
-        } else if let Some(n) = iface(&drive, "NVMe.Controller") {
+            type Entry = (u8, String, u16, i32, i32, i32, i64, i32, HashMap<String, OwnedValue>);
+            if let Ok(list) = smart_call("Drive.Ata").and_then(|m| m.body().deserialize::<Vec<Entry>>()) {
+                smart = SmartTable::Ata(
+                    list.into_iter()
+                        .map(|(id, _, flags, value, worst, thr, pretty, unit, _)| {
+                            super::ata_attribute(id, flags, value, worst, thr, pretty, unit)
+                        })
+                        .collect(),
+                );
+            }
+        } else if let Some(n) = nvme {
             h.nvme = true;
             h.temperature_c = num(n, "SmartTemperature").and_then(kelvin);
             h.power_on_hours = num(n, "SmartPowerOnHours").map(|v| v as u64);
+            let mut names = Vec::new();
             if let Some(Value::Array(w)) = n.get("SmartCriticalWarning").map(|v| &**v) {
                 for x in w.iter() {
                     if let Value::Str(x) = x {
+                        names.push(x.to_string());
                         match x.as_str() {
                             "spare" => h.concerns.push(Concern::SpareLow),
                             "degraded" => h.concerns.push(Concern::Degraded),
@@ -664,14 +833,7 @@ mod imp {
                 }
             }
             // The full log (no authorization needed to read it).
-            let m = c.call_method(
-                Some(DEST),
-                drive.as_str(),
-                Some(format!("{P}NVMe.Controller").as_str()),
-                "SmartGetAttributes",
-                &(HashMap::<&str, Value<'_>>::new(),),
-            );
-            if let Ok(attrs) = m.and_then(|m| m.body().deserialize::<Props>()) {
+            if let Ok(attrs) = smart_call("NVMe.Controller").and_then(|m| m.body().deserialize::<Props>()) {
                 let at = |k: &str| num(&attrs, k);
                 h.percent_used = at("percent_used").map(|v| v as u8);
                 h.available_spare = at("avail_spare").map(|v| v as u8);
@@ -685,9 +847,40 @@ mod imp {
                 if let Some(e) = at("media_errors").filter(|e| *e > 0.0) {
                     h.concerns.push(Concern::MediaErrors(e as u64));
                 }
+                let sensors: Vec<u16> = match attrs.get("temp_sensors").map(|v| &**v) {
+                    Some(Value::Array(a)) => {
+                        a.iter().filter_map(|x| if let Value::U16(k) = x { Some(*k) } else { None }).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                smart = SmartTable::Nvme(super::nvme_log_from(
+                    &|k| int(&attrs, k),
+                    super::critical_warning_bits(names.iter().map(String::as_str)),
+                    int(n, "SmartTemperature"),
+                    int(n, "SmartPowerOnHours"),
+                    &sensors,
+                ));
             }
         }
-        h.known().then_some(h)
+        let size = u(d, "Size");
+        Some(DriveDetails {
+            id: drive.rsplit('/').next().unwrap_or_default().to_string(),
+            model,
+            serial: s(d, "Serial"),
+            firmware: s(d, "Revision"),
+            bus,
+            removable: b(d, "Removable") || b(d, "MediaRemovable") || b(d, "Ejectable") || bus.hotplug(),
+            size: (size > 0).then_some(size),
+            solid_state: solid_state.or((bus == crate::health::Bus::Nvme).then_some(true)),
+            rpm,
+            health: h,
+            smart,
+        })
+    }
+
+    /// The health of the drive holding the filesystem mounted at `mount`.
+    pub fn drive_health(mount: &std::path::Path) -> Option<crate::health::DiskHealth> {
+        drive_details(mount).map(|d| d.health).filter(crate::health::DiskHealth::known)
     }
 
     pub fn unmount(object: &str, force: bool, interactive: bool) -> io::Result<()> {
@@ -756,6 +949,12 @@ mod imp {
 #[cfg(target_os = "linux")]
 pub fn drive_health(mount: &std::path::Path) -> Option<crate::health::DiskHealth> {
     imp::drive_health(mount)
+}
+
+/// Every detail of the drive under a mount point (`crate::health::volume_details`).
+#[cfg(target_os = "linux")]
+pub fn drive_details(mount: &std::path::Path) -> Option<crate::health::DriveDetails> {
+    imp::drive_details(mount)
 }
 
 pub fn available() -> bool {
@@ -1082,6 +1281,74 @@ mod tests {
         } else {
             assert!(!available());
             assert_eq!(block_devices().unwrap_err().kind(), io::ErrorKind::Unsupported);
+        }
+    }
+
+    #[test]
+    fn drive_detail_helpers() {
+        use crate::health::Bus;
+        assert_eq!(bus_of("usb", false, true), Bus::Usb);
+        assert_eq!(bus_of("sdio", false, false), Bus::Sd);
+        assert_eq!(bus_of("ieee1394", false, false), Bus::Firewire);
+        assert_eq!(bus_of("", true, false), Bus::Nvme);
+        assert_eq!(bus_of("", false, true), Bus::Sata);
+        assert_eq!(bus_of("", false, false), Bus::Unknown);
+        assert_eq!(bus_of("cdrom", false, false), Bus::Other);
+        assert_eq!(rotation(-1), (None, None));
+        assert_eq!(rotation(0), (Some(true), None));
+        assert_eq!(rotation(7200), (Some(false), Some(7200)));
+
+        // Power-on hours in ms, temperature in mK, a count; threshold -1 = not given.
+        let a = ata_attribute(9, 0x32, 95, 95, 0, 3927 * 3_600_000 + 1234, 2);
+        assert_eq!((a.raw, a.value, a.threshold, a.prefailure), (3927, 95, Some(0), false));
+        let a = ata_attribute(194, 0x22, 126, 118, -1, 273_150 + 26_000, 4);
+        assert_eq!((a.raw, a.worst, a.threshold), (26, 118, None));
+        let a = ata_attribute(5, 0x33, 100, 100, 10, 8, 3);
+        assert_eq!((a.raw, a.threshold, a.prefailure), (8, Some(10), true));
+        let a = ata_attribute(3, 0x27, 199, 188, 21, 7041, 2);
+        assert_eq!(a.raw, 7041); // spin-up time stays in ms
+
+        assert_eq!(critical_warning_bits(["spare", "readonly", "bogus"]), 0x09);
+        let attrs: std::collections::HashMap<&str, u64> = [
+            ("avail_spare", 100),
+            ("spare_thresh", 10),
+            ("percent_used", 3),
+            ("total_data_read", 512_000 * 1206),
+            ("total_data_written", 512_000 * 2057 + 99),
+            ("ctrl_busy_time", 17),
+            ("power_cycles", 98),
+            ("unsafe_shutdowns", 34),
+            ("media_errors", 0),
+            ("num_err_log_entries", 5),
+            ("warning_temp_time", 2),
+            ("critical_temp_time", 1),
+        ]
+        .into_iter()
+        .collect();
+        let at = |k: &str| attrs.get(k).copied();
+        let n = nvme_log_from(&at, 0x02, Some(318), Some(3554), &[325, 0, 318]);
+        assert_eq!(n.critical_warning, 2);
+        assert_eq!(n.temperature_c, Some(45));
+        assert_eq!((n.available_spare, n.spare_threshold, n.percent_used), (100, 10, 3));
+        assert_eq!((n.data_units_read, n.data_units_written), (1206, 2057));
+        assert_eq!((n.busy_minutes, n.power_cycles, n.power_on_hours, n.unsafe_shutdowns), (17, 98, 3554, 34));
+        assert_eq!((n.error_log_entries, n.warning_temp_minutes, n.critical_temp_minutes), (5, 2, 1));
+        assert_eq!(n.sensors_c, vec![52, 45]);
+        assert_eq!(nvme_log_from(&|_| None, 0, None, None, &[]), crate::health::NvmeLog::default());
+    }
+
+    /// `SOYUZ_DBUS_TESTS=1`: the details of the drive under every mounted filesystem
+    /// (read-only).
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn real_drive_details() {
+        if std::env::var_os("SOYUZ_DBUS_TESTS").is_none() {
+            return;
+        }
+        for d in block_devices().unwrap() {
+            for m in &d.mount_points {
+                println!("{} => {:?}", m.display(), drive_details(m));
+            }
         }
     }
 
