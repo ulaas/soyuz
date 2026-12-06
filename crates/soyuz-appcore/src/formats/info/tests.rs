@@ -125,8 +125,8 @@ fn csr_and_private_keys() {
     assert_eq!(d.sections[0].kind, SectionKind::Request);
 
     // A bundle with a private key: listed, never decoded, redacted from the source view.
-    let secret = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgSECRETSECRETSECRET";
-    let bundle = format!("{}-----BEGIN PRIVATE KEY-----\n{secret}\n-----END PRIVATE KEY-----\n", fx::SELF_SIGNED);
+    let pem_body = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgSECRETSECRETSECRET";
+    let bundle = format!("{}-----BEGIN PRIVATE KEY-----\n{pem_body}\n-----END PRIVATE KEY-----\n", fx::SELF_SIGNED);
     let d = load_as(Format::Pem, bundle.as_bytes()).unwrap();
     assert_eq!(d.sections.len(), 2);
     let k = &d.sections[1];

@@ -975,6 +975,24 @@ mod tests {
             }
             false
         }
+
+        /// Wait until the screen has not changed for 300 ms (the shell's prompt after a
+        /// command's output lands a moment later, and output arriving while scrolled back
+        /// moves the display offset).
+        fn settle(&self) {
+            let start = Instant::now();
+            let mut last = self.term.screen_text();
+            let mut still = Instant::now();
+            while start.elapsed() < Duration::from_secs(5) && still.elapsed() < Duration::from_millis(300) {
+                std::thread::sleep(Duration::from_millis(50));
+                self.frame(vec![]);
+                let now = self.term.screen_text();
+                if now != last {
+                    last = now;
+                    still = Instant::now();
+                }
+            }
+        }
     }
 
     fn key(key: Key) -> Event {
@@ -1021,6 +1039,7 @@ mod tests {
         };
         h.frame(vec![Event::Text(cmd.into()), key(Key::Enter)]);
         assert!(h.wait_for("line80", 1), "{}", h.term.screen_text());
+        h.settle();
         let wheel = Event::MouseWheel {
             unit: egui::MouseWheelUnit::Line,
             delta: vec2(0.0, 2.0),

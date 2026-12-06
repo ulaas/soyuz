@@ -23,3 +23,7 @@ description = "Names (not values) of the macOS signing secrets in the release do
 condition = "AND"
 paths = ['''docs/RELEASING\.md''']
 regexes = ['''^MACOS_[A-Z0-9_]+$''']
+
+[[allowlists]]
+description = "Fake private key body in the certificate viewer test (never decoded; checks the redaction)"
+regexes = ['''MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgSECRETSECRETSECRET''']

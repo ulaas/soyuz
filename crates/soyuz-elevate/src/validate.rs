@@ -234,7 +234,7 @@ fn check_name(name: &str) -> FsResult<()> {
 }
 
 /// A recycle bin item: its id is a single `$R…` name and its bin is this user's
-/// `X:\$Recycle.Bin\<SID>` (Windows; the helper does no trash work elsewhere).
+/// `X:\$Recycle.Bin\<SID>` (Windows). Elsewhere the helper does no trash work, so every item is refused.
 pub fn check_trash_item(item: &TrashItem) -> FsResult<()> {
     let id = item.id.as_str();
     check_name(id)?;
@@ -263,7 +263,13 @@ pub fn check_trash_item(item: &TrashItem) -> FsResult<()> {
         }
     }
     #[cfg(not(windows))]
-    let _ = root;
+    {
+        // The helper does no trash work off Windows (`exec::Policy::allow_trash`), and an
+        // item here could name any folder as its bin: refuse it before it reaches the disk.
+        let _ = root;
+        Err(refused("the helper does no trash work on this system"))
+    }
+    #[cfg(windows)]
     Ok(())
 }
 
@@ -513,6 +519,8 @@ mod tests {
         let sys = if cfg!(windows) { r"C:\Windows" } else { "/etc" };
         assert!(check_trash_item(&item(sys, "$RSystem32")).is_err());
         assert!(check_trash_item(&item(sys, r"..\x")).is_err());
+        #[cfg(not(windows))]
+        assert!(check_trash_item(&item("/home/u/.local/share/Trash", "a.txt")).is_err(), "no trash work here");
         #[cfg(windows)]
         {
             let sid = soyuz_fs::elevate::user_sid().unwrap();
