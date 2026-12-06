@@ -12,6 +12,10 @@
 //! * [`rtf`]: our own tokenizer (group depth capped, `\uN` and `\'hh` through the code page,
 //!   destinations skipped, fields, footnotes, tables best effort).
 //! * [`markdown`]: `services::preview_text::parse_markdown` mapped onto the blocks.
+//! * [`slides`]: PPTX and ODP presentations, one [`Section`] per slide (title, text frames
+//!   in reading order, bullet levels, tables, pictures, speaker notes).
+//! * [`epub`]: EPUB 2 / 3 books, one [`Section`] per spine document, the nav / NCX table of
+//!   contents as the outline ([`RichDoc::toc`]).
 //!
 //! File contents are untrusted: every count, depth and size is checked against [`Caps`],
 //! text is stripped of control and bidi-override characters, pictures are decoded here on
@@ -20,9 +24,11 @@
 //! mailto).
 
 pub mod docx;
+pub mod epub;
 pub mod markdown;
 pub mod odt;
 pub mod rtf;
+pub mod slides;
 
 use std::sync::Arc;
 
@@ -130,6 +136,28 @@ pub struct Image {
     pub pixels: Option<Pixels>,
 }
 
+/// What the sections of a sectioned document are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SectionKind {
+    /// A presentation slide (PPTX, ODP).
+    Slide,
+    /// A book chapter: one spine document (EPUB).
+    Chapter,
+}
+
+/// A slide or chapter: the painters number them, mark where each starts and step
+/// between them (`ViewerNextSheet` / `ViewerPrevSheet`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Section {
+    pub kind: SectionKind,
+    /// The slide title or chapter name (may be empty: the painters say "Slide 3").
+    pub title: String,
+    /// Index into [`RichDoc::blocks`] of the section's first block (strictly increasing).
+    pub block: usize,
+    /// A slide hidden in the slide show.
+    pub hidden: bool,
+}
+
 /// A loaded document.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RichDoc {
@@ -142,6 +170,10 @@ pub struct RichDoc {
     pub warnings: Vec<String>,
     /// The file's own text (Markdown, RTF) for the source view (capped).
     pub source: Option<String>,
+    /// Slides / chapters in order (empty for flowing documents).
+    pub sections: Vec<Section>,
+    /// The document's own table of contents (EPUB nav / NCX); when set, it is the outline.
+    pub toc: Vec<OutlineItem>,
 }
 
 impl RichDoc {
@@ -154,12 +186,25 @@ impl RichDoc {
             facts: Vec::new(),
             warnings: Vec::new(),
             source: None,
+            sections: Vec::new(),
+            toc: Vec::new(),
         }
+    }
+
+    /// The section holding top-level block `block` (`None`: before the first one, or
+    /// no sections).
+    pub fn section_at(&self, block: usize) -> Option<usize> {
+        self.sections.iter().rposition(|s| s.block <= block)
+    }
+
+    /// The sections are slides.
+    pub fn is_slides(&self) -> bool {
+        self.sections.first().is_some_and(|s| s.kind == SectionKind::Slide)
     }
 }
 
 /// Parse `input` as `format` ([`Format::Docx`], [`Format::Odt`], [`Format::Markdown`],
-/// [`Format::Rtf`]).
+/// [`Format::Rtf`], [`Format::Pptx`], [`Format::Odp`], [`Format::Epub`]).
 pub fn load(format: Format, input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) -> Result<RichDoc, LoadError> {
     ctl.check()?;
     let data = input.read_capped(caps.max_file_bytes)?;
@@ -168,6 +213,9 @@ pub fn load(format: Format, input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) ->
         Format::Odt => odt::load(&data, caps, ctl)?,
         Format::Markdown => markdown::load(&data, caps, ctl)?,
         Format::Rtf => rtf::load(&data, caps, ctl)?,
+        Format::Pptx => slides::load_pptx(&data, caps, ctl)?,
+        Format::Odp => slides::load_odp(&data, caps, ctl)?,
+        Format::Epub => epub::load(&data, caps, ctl)?,
         other => return Err(LoadError::Unsupported(other)),
     };
     doc.format = format;
@@ -187,7 +235,8 @@ fn finish(doc: &mut RichDoc) {
         });
         for_each_unit(b, &mut |t| words += t.split_whitespace().count());
     }
-    let headings = outline(doc).len();
+    // Slide titles and chapter headings are counted by their own facts.
+    let headings = if doc.sections.is_empty() { outline(doc).len() } else { 0 };
     let mut add = |k: String, v: String| {
         if !doc.facts.iter().any(|(fk, _)| *fk == k) {
             doc.facts.push((k, v));
@@ -256,8 +305,28 @@ pub struct OutlineItem {
     pub block: usize,
 }
 
-/// The headings of the document (top level, in order).
+/// The outline: the document's own table of contents (EPUB), the slides (titles), or
+/// the top-level headings, in order.
 pub fn outline(doc: &RichDoc) -> Vec<OutlineItem> {
+    if !doc.toc.is_empty() {
+        return doc.toc.clone();
+    }
+    if doc.is_slides() {
+        return doc
+            .sections
+            .iter()
+            .enumerate()
+            .map(|(i, s)| OutlineItem {
+                level: 1,
+                text: if s.title.is_empty() {
+                    tr!("viewer-doc-slide-n", n = i + 1).to_string()
+                } else {
+                    format!("{}. {}", i + 1, s.title)
+                },
+                block: s.block,
+            })
+            .collect();
+    }
     doc.blocks
         .iter()
         .enumerate()
@@ -494,6 +563,21 @@ impl Flow {
         let Frame::Table { rows, real } = self.stack.remove(pos) else { return };
         if real && !rows.is_empty() {
             self.push(Block::Table { rows });
+        }
+    }
+
+    /// Top-level blocks so far (the index the next top-level block gets).
+    pub fn top_len(&self) -> usize {
+        match self.stack.first() {
+            Some(Frame::Body(b)) => b.len(),
+            _ => 0,
+        }
+    }
+
+    /// Close every open table (a chapter or slide ends).
+    pub fn close_tables(&mut self) {
+        while self.table_depth() > 0 {
+            self.close_table();
         }
     }
 

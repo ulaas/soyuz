@@ -135,7 +135,12 @@ impl RichLimits {
         match f.family() {
             Family::Scene2D => self.cad,
             Family::Mesh => self.models,
-            Family::RichDoc => self.office && f != Format::Markdown,
+            Family::RichDoc => match f {
+                Format::Markdown => false,
+                // Books keep the EPUB preview switch.
+                Format::Epub => self.epub,
+                _ => self.office,
+            },
             Family::Grid => self.data,
             Family::Info => self.info,
         }
@@ -1007,6 +1012,12 @@ mod tests {
         let on = RichLimits::default();
         assert_eq!(route("a.DOCX", b"PK", Kind::Archive, &on), Some(RichKind::Office(OfficeKind::Docx)));
         assert_eq!(route("b.epub", b"PK", Kind::Archive, &on), Some(RichKind::Epub));
+        let zip = b"PK\x03\x04";
+        assert_eq!(route("b.epub", zip, Kind::Archive, &on), Some(RichKind::View(crate::formats::Format::Epub)));
+        assert_eq!(route("s.pptx", zip, Kind::Archive, &on), Some(RichKind::View(crate::formats::Format::Pptx)));
+        assert_eq!(route("s.odp", zip, Kind::Archive, &on), Some(RichKind::View(crate::formats::Format::Odp)));
+        let no_books = RichLimits { epub: false, ..RichLimits::default() };
+        assert_eq!(route("b.epub", zip, Kind::Archive, &no_books), None);
         assert_eq!(route("c.ttf", &[0, 1, 0, 0], Kind::Binary, &on), Some(RichKind::Font));
         assert_eq!(route("noext", b"OTTO", Kind::Binary, &on), Some(RichKind::Font));
         assert_eq!(route("m.stl", b"solid", Kind::Text, &on), Some(RichKind::View(crate::formats::Format::Stl)));

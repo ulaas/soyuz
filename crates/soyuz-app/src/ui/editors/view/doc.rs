@@ -11,6 +11,10 @@
 //!   `[viewers] external_links` (ask shows a banner).
 //! * Find (the editor's Find keys) highlights every hit, the current one stronger; the
 //!   outline sidebar (`S`) lists the headings; `U` shows the Markdown / RTF source.
+//! * Sectioned documents (PPTX / ODP slides, EPUB chapters): a header marks where each
+//!   section starts, a pill at the bottom says "Slide 3 of 12" with previous / next
+//!   buttons (`[` / `]`), the sidebar lists the slides or the book's contents, and books
+//!   read in a narrower column with larger type.
 
 use std::collections::HashMap;
 use std::ops::Range;
@@ -26,7 +30,7 @@ use egui::{
 use super::{ViewEnv, ViewOutput};
 use crate::editors::view::doc::{DocView, Hit};
 use crate::formats::Format;
-use crate::formats::richdoc::{self, Block, Image, RichDoc, Span};
+use crate::formats::richdoc::{self, Block, Image, RichDoc, SectionKind, Span};
 use crate::theme::Palette;
 use crate::theme::icons::ph;
 use crate::ui::editors::widgets as ew;
@@ -34,6 +38,10 @@ use soyuz_core::config::ViewerLinks;
 
 /// Widest page column at zoom 1 (points).
 const PAGE_MAX: f32 = 780.0;
+/// Widest column of a book (reader layout).
+const BOOK_MAX: f32 = 660.0;
+/// The slide / chapter pill at the bottom of the tab.
+const PILL_H: f32 = 30.0;
 const SIDEBAR_W: f32 = 236.0;
 const FIND_H: f32 = 34.0;
 /// Source lines per item in the source view.
@@ -43,6 +51,7 @@ const SOURCE_CHUNK: usize = 40;
 pub fn show(view: &mut DocView, model: &RichDoc, ui: &mut Ui, rect: Rect, env: &mut ViewEnv<'_>, out: &mut ViewOutput) {
     let p = env.p;
     let id = env.id.with("doc.view");
+    view.sync(model);
     view.refresh_find(model);
     if std::mem::take(&mut view.copy_selection) {
         ui.ctx().input_mut(|i| i.events.push(Event::Copy));
@@ -63,6 +72,9 @@ pub fn show(view: &mut DocView, model: &RichDoc, ui: &mut Ui, rect: Rect, env: &
     let opts =
         Opts { compact: false, zoom: view.zoom, source: view.source && model.source.is_some(), keys: canvas_focus };
     let action = canvas(ui, area, model, id, p, opts, Some(view));
+    if model.sections.len() > 1 && !opts.source {
+        section_pill(view, model, ui, area, id, p);
+    }
     if let Some(url) = action {
         match view.links {
             ViewerLinks::Off => {}
@@ -128,12 +140,17 @@ enum Item {
         unit0: usize,
     },
     Source(Range<usize>),
+    /// Where slide / chapter `section` starts (before its first block, `block`).
+    Section {
+        section: usize,
+        block: usize,
+    },
 }
 
 impl Item {
     fn block(&self) -> Option<usize> {
         match self {
-            Item::Block(b) | Item::NotesTitle(b) => Some(*b),
+            Item::Block(b) | Item::NotesTitle(b) | Item::Section { block: b, .. } => Some(*b),
             Item::Row { block, .. } | Item::Note { block, .. } => Some(*block),
             _ => None,
         }
@@ -183,6 +200,8 @@ struct Engine {
     anchor: (usize, f32),
     /// Height of [`Item::Pad`].
     pad: f32,
+    /// Height of the last [`Item::Pad`] (room for the slide / chapter pill).
+    pad_end: f32,
     textures: HashMap<usize, TextureHandle>,
     ask_link: Option<String>,
     sidebar_scroll: f32,
@@ -437,6 +456,60 @@ fn block(b: &Block, x: f32, y: f32, w: f32, first: bool, lc: &mut Lc<'_>, out: &
     }
 }
 
+/// The header where slide / chapter `k` starts: a numbered tab and a rule for slides
+/// (with "Hidden" for slides left out of the show), a centered "Chapter 2" between rules
+/// for books.
+fn section_head(model: &RichDoc, k: usize, w: f32, lc: &mut Lc<'_>, out: &mut Vec<Piece>) -> f32 {
+    let em = lc.em();
+    let p = lc.p;
+    let Some(sec) = model.sections.get(k) else { return 0.0 };
+    let top = if k == 0 { 0.0 } else { em * 1.6 };
+    match sec.kind {
+        SectionKind::Slide => {
+            let label = tr!("viewer-doc-slide-n", n = k + 1).to_uppercase();
+            let g = lc.painter.layout_no_wrap(label, crate::theme::font::semibold(lc.s * 0.72), p.accent);
+            let pad = vec2(em * 0.55, em * 0.22);
+            let tab = Rect::from_min_size(pos2(0.0, top), g.size() + pad * 2.0);
+            out.push(Piece::Fill { rect: tab, color: p.accent_subtle, radius: 4.0 });
+            out.push(Piece::Text { pos: tab.min.to_vec2() + pad, galley: g, links: Vec::new() });
+            let mut x = tab.right() + em * 0.5;
+            if sec.hidden {
+                let h = lc.painter.layout_no_wrap(
+                    tr!("viewer-doc-hidden").to_string(),
+                    crate::theme::font::ui(lc.s * 0.72),
+                    p.text_tertiary,
+                );
+                let r = Rect::from_min_size(pos2(x, top), h.size() + pad * 2.0);
+                out.push(Piece::Frame { rect: r, stroke: Stroke::new(1.0, p.border_strong) });
+                out.push(Piece::Text { pos: r.min.to_vec2() + pad, galley: h, links: Vec::new() });
+                x = r.right() + em * 0.5;
+            }
+            let ly = tab.center().y;
+            if x < w {
+                out.push(Piece::Line { a: pos2(x, ly), b: pos2(w, ly), stroke: Stroke::new(1.0, p.border_subtle) });
+            }
+            tab.bottom() + em * 0.7
+        }
+        SectionKind::Chapter => {
+            let label = tr!("viewer-doc-chapter-n", n = k + 1).to_uppercase();
+            let g = lc.painter.layout_no_wrap(label, crate::theme::font::ui(lc.s * 0.7), p.text_tertiary);
+            let ly = top + g.size().y / 2.0;
+            let gx = (w - g.size().x) / 2.0;
+            let rule = (em * 4.0).min(gx - 10.0).max(0.0);
+            let stroke = Stroke::new(1.0, p.border_subtle);
+            out.push(Piece::Line { a: pos2(gx - 10.0 - rule, ly), b: pos2(gx - 10.0, ly), stroke });
+            out.push(Piece::Line {
+                a: pos2(gx + g.size().x + 10.0, ly),
+                b: pos2(gx + g.size().x + 10.0 + rule, ly),
+                stroke,
+            });
+            let h = g.size().y;
+            out.push(Piece::Text { pos: vec2(gx, top), galley: g, links: Vec::new() });
+            top + h + em * 1.1
+        }
+    }
+}
+
 fn notes_title(x: f32, y: f32, w: f32, lc: &mut Lc<'_>, out: &mut Vec<Piece>) -> f32 {
     let em = lc.em();
     let ly = y + em * 0.8;
@@ -594,7 +667,16 @@ fn items(model: &RichDoc, source: bool, lines: &mut Vec<usize>) -> Vec<Item> {
     if !model.warnings.is_empty() {
         out.push(Item::Warnings);
     }
+    let mut next_section = 0;
     for (bi, b) in model.blocks.iter().enumerate() {
+        while let Some(sec) = model.sections.get(next_section)
+            && sec.block <= bi
+        {
+            if sec.block == bi {
+                out.push(Item::Section { section: next_section, block: bi });
+            }
+            next_section += 1;
+        }
         match b {
             Block::Table { rows } if rows.len() > 1 => {
                 let mut unit0 = 0;
@@ -655,6 +737,7 @@ fn estimate(item: &Item, model: &RichDoc, w: f32, em: f32, pad: f32) -> f32 {
         Item::NotesTitle(_) => em * 3.0,
         Item::Note { .. } => em * 2.0,
         Item::Source(r) => r.len() as f32 * em * 1.35,
+        Item::Section { section, .. } => em * if *section == 0 { 1.8 } else { 3.6 },
     }
 }
 
@@ -663,6 +746,7 @@ fn lay_item(e: &Engine, i: usize, model: &RichDoc, w: f32, lc: &mut Lc<'_>) -> L
     let mut pieces = Vec::new();
     let em = lc.em();
     let h = match &e.items[i] {
+        Item::Pad if i + 1 == e.items.len() => e.pad_end,
         Item::Pad => e.pad,
         Item::Warnings => {
             let spans: Vec<Span> =
@@ -680,7 +764,9 @@ fn lay_item(e: &Engine, i: usize, model: &RichDoc, w: f32, lc: &mut Lc<'_>) -> L
         Item::Block(b) => {
             lc.block = *b;
             lc.unit = 0;
-            block(&model.blocks[*b], 0.0, 0.0, w, *b == 0, lc, &mut pieces)
+            // No top margin at the start, or right under a slide / chapter header.
+            let first = *b == 0 || (i > 0 && matches!(e.items[i - 1], Item::Section { .. }));
+            block(&model.blocks[*b], 0.0, 0.0, w, first, lc, &mut pieces)
         }
         Item::Row { block: b, row, unit0 } => {
             lc.block = *b;
@@ -697,6 +783,7 @@ fn lay_item(e: &Engine, i: usize, model: &RichDoc, w: f32, lc: &mut Lc<'_>) -> L
             let Block::Footnotes { notes } = &model.blocks[*b] else { return Laid { h: 0.0, pieces } };
             note(&notes[*n], 0.0, 0.0, w, lc, &mut pieces) + em * 0.2
         }
+        Item::Section { section, .. } => section_head(model, *section, w, lc, &mut pieces),
         Item::Source(r) => {
             let src = model.source.as_deref().unwrap_or("");
             let start = e.lines[r.start];
@@ -725,11 +812,18 @@ fn canvas(
     }
     let eng = engine(ui, id);
     let mut e = eng.lock().expect("engine");
-    let base = if o.compact { 12.0 } else { 13.5 };
+    // Books read in a narrower column with larger type.
+    let book = model.sections.first().is_some_and(|s| s.kind == SectionKind::Chapter) && !o.source;
+    let base = match (o.compact, book) {
+        (true, _) => 12.0,
+        (false, true) => 15.0,
+        (false, false) => 13.5,
+    };
     let s = base * o.zoom;
     let em = crate::theme::font::px(s);
     let margin = if o.compact { 14.0 } else { (area.width() * 0.06).clamp(18.0, 56.0) };
-    let page_w = (area.width() - 2.0 * margin - ew::SCROLLBAR).min(PAGE_MAX * o.zoom).max(60.0);
+    let max_w = if book { BOOK_MAX } else { PAGE_MAX };
+    let page_w = (area.width() - 2.0 * margin - ew::SCROLLBAR).min(max_w * o.zoom).max(60.0);
     let page_x = area.left() + ((area.width() - ew::SCROLLBAR - page_w) / 2.0).max(margin.min(area.width() * 0.05));
     let dark = ui.visuals().dark_mode;
     let find = view
@@ -758,8 +852,15 @@ fn canvas(
         }
         e.laid = vec![None; e.items.len()];
         e.pad = if o.compact { 12.0 } else { 28.0 };
-        let pad = e.pad;
-        e.est = e.items.iter().map(|it| estimate(it, model, page_w, em, pad)).collect();
+        let pill = !o.compact && !o.source && view.is_some() && model.sections.len() > 1;
+        e.pad_end = e.pad + if pill { PILL_H + 14.0 } else { 0.0 };
+        let (pad, pad_end, last) = (e.pad, e.pad_end, e.items.len().saturating_sub(1));
+        e.est = e
+            .items
+            .iter()
+            .enumerate()
+            .map(|(k, it)| if k == last { pad_end } else { estimate(it, model, page_w, em, pad) })
+            .collect();
         e.hits.clear();
         if let Some(v) = view.as_ref().filter(|v| v.find.active()) {
             for (k, h) in v.find.hits.iter().enumerate() {
@@ -1021,6 +1122,9 @@ fn canvas(
     if let Some(v) = view {
         // The first block in view (the outline marks its heading).
         v.scroll = e.items.get(e.anchor.0).and_then(Item::block).unwrap_or(0);
+        if !o.source {
+            v.report_top(model, v.scroll);
+        }
     }
     clicked
 }
@@ -1030,10 +1134,17 @@ fn canvas(
 fn sidebar(view: &mut DocView, model: &RichDoc, ui: &mut Ui, r: Rect, id: Id, p: &Palette) {
     ui.painter().rect_filled(r, CornerRadius::ZERO, p.bg_surface1);
     ui.painter().vline(r.right() - 0.5, r.y_range(), Stroke::new(1.0, p.border_subtle));
+    let title = if model.is_slides() {
+        tr!("viewer-doc-slides")
+    } else if !model.toc.is_empty() {
+        tr!("viewer-doc-contents")
+    } else {
+        tr!("viewer-doc-outline")
+    };
     ui.painter().text(
         pos2(r.left() + 14.0, r.top() + 16.0),
         Align2::LEFT_CENTER,
-        tr!("viewer-doc-outline"),
+        title,
         crate::theme::font::semibold(11.5),
         p.text_secondary,
     );
@@ -1058,7 +1169,8 @@ fn sidebar(view: &mut DocView, model: &RichDoc, ui: &mut Ui, r: Rect, id: Id, p:
     }
     let total = items.len() as f32 * row_h;
     scroll = scroll.clamp(0.0, (total - list.height()).max(0.0));
-    let current = items.iter().rposition(|it| it.block <= view.scroll);
+    let slides = model.is_slides();
+    let current = if slides { view.section } else { items.iter().rposition(|it| it.block <= view.scroll) };
     let painter = ui.painter_at(list);
     let min_level = items.iter().map(|i| i.level).min().unwrap_or(1);
     for (k, it) in items.iter().enumerate() {
@@ -1077,14 +1189,62 @@ fn sidebar(view: &mut DocView, model: &RichDoc, ui: &mut Ui, r: Rect, id: Id, p:
         let indent = (it.level.saturating_sub(min_level)) as f32 * 12.0;
         let font =
             if it.level <= min_level { crate::theme::font::semibold(12.0) } else { crate::theme::font::ui(12.0) };
-        let color = if current == Some(k) { p.accent } else { p.text_primary };
+        let hidden = slides && model.sections.get(k).is_some_and(|s| s.hidden);
+        let color = if current == Some(k) {
+            p.accent
+        } else if hidden {
+            p.text_tertiary
+        } else {
+            p.text_primary
+        };
         let g = crate::ui::widgets::trunc_galley(&painter, &it.text, font, color, rr.width() - 16.0 - indent);
         painter.galley(pos2(rr.left() + 8.0 + indent, rr.center().y - g.size().y / 2.0), g, color);
         if resp.clicked() {
-            view.goto = Some(it.block);
+            if slides {
+                view.goto_section(model, k);
+            } else {
+                view.goto = Some(it.block);
+            }
         }
     }
     eng.lock().expect("engine").sidebar_scroll = scroll;
+}
+
+/// "Slide 3 of 12" with previous / next buttons, floating at the bottom of the page.
+fn section_pill(view: &mut DocView, model: &RichDoc, ui: &mut Ui, area: Rect, id: Id, p: &Palette) {
+    let Some(label) = view.section_label(model) else { return };
+    let font = crate::theme::font::ui(11.5);
+    let g = ui.painter().layout_no_wrap(label, font, p.text_secondary);
+    let w = g.size().x + 2.0 * 28.0 + 16.0;
+    if area.width() < w + 40.0 || area.height() < PILL_H * 3.0 {
+        return;
+    }
+    let cx = area.center().x - ew::SCROLLBAR / 2.0;
+    let r = Rect::from_center_size(pos2(cx, area.bottom() - 14.0 - PILL_H / 2.0), vec2(w, PILL_H));
+    let painter = ui.painter_at(area);
+    painter.rect_filled(
+        r.translate(vec2(0.0, 1.5)),
+        CornerRadius::same(15),
+        Color32::from_black_alpha((p.shadow_alpha * 255.0) as u8),
+    );
+    painter.rect_filled(r, CornerRadius::same(15), p.bg_surface2);
+    painter.rect_stroke(r, CornerRadius::same(15), Stroke::new(1.0, p.border_subtle), StrokeKind::Inside);
+    painter.galley(pos2(r.center().x - g.size().x / 2.0, r.center().y - g.size().y / 2.0), g, p.text_secondary);
+    let slides = model.is_slides();
+    let (prev_tip, next_tip) = if slides {
+        (tr!("viewer-doc-prev-slide"), tr!("viewer-doc-next-slide"))
+    } else {
+        (tr!("viewer-doc-prev-chapter"), tr!("viewer-doc-next-chapter"))
+    };
+    let cur = view.section.unwrap_or(0);
+    let last = model.sections.len() - 1;
+    let br = |x: f32| Rect::from_center_size(pos2(x, r.center().y), vec2(24.0, 24.0));
+    if ew::icon_at(ui, br(r.left() + 17.0), id.with("sec.prev"), ph::CARET_LEFT, prev_tip, cur > 0, p) {
+        view.step_section(model, false);
+    }
+    if ew::icon_at(ui, br(r.right() - 17.0), id.with("sec.next"), ph::CARET_RIGHT, next_tip, cur < last, p) {
+        view.step_section(model, true);
+    }
 }
 
 fn find_bar(view: &mut DocView, model: &RichDoc, ui: &mut Ui, r: Rect, env: &mut ViewEnv<'_>) {

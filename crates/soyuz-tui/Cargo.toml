@@ -79,6 +79,8 @@ soyuz-script.workspace = true
 soyuz-archive.workspace = true
 # PDFs made for the PDF view tests (`tests/headless/pdf.rs`); the core's version.
 lopdf.workspace = true
+# Presentations and books made for the slide / chapter viewer test (`tests/headless/viewer_slides.rs`).
+zip.workspace = true
 
 [build-dependencies]
 # Embeds the icon + version info into soyuz-tui.exe (Windows hosts with rc.exe only; no-op elsewhere).

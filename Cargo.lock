@@ -7551,6 +7551,7 @@ dependencies = [
  "unicode-width",
  "winresource",
  "zeroize",
+ "zip",
 ]
 
 [[package]]
