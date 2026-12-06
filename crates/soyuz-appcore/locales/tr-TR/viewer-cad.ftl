@@ -45,3 +45,49 @@ viewer-cad-zoom = %{ $percent }
 viewer-cad-entity-count = { $count } nesne
 viewer-cad-canvas = { $name } çizimi
 viewer-cad-tui-layers = Katmanlar ({ $count } katmandan { $shown } tanesi gösteriliyor):
+
+## Maps and GPS tracks (GPX, KML / KMZ, GeoJSON), drawn by the same viewer
+viewer-geo-not-xml = Bu bir { $root } belgesi değil.
+viewer-geo-kmz-not-zip = Bu KMZ dosyası bir zip arşivi değil.
+viewer-geo-kmz-no-kml = Bu KMZ arşivinde KML belgesi yok.
+viewer-geo-bad-json = JSON bozuk (satır { $line }).
+viewer-geo-not-geojson = Bu JSON bir GeoJSON değil: "type" alanı yok.
+viewer-geo-layer-waypoints = Yol noktaları
+viewer-geo-layer-placemarks = Yer işaretleri
+viewer-geo-layer-lines = Çizgiler
+viewer-geo-layer-areas = Alanlar
+viewer-geo-layer-points = Noktalar
+viewer-geo-track-n = İz { $n }
+viewer-geo-route-n = Rota { $n }
+viewer-geo-line-n = Çizgi { $n }
+viewer-geo-warn-truncated = Yalnızca ilk { $count } nokta gösteriliyor ([viewers] max_entities).
+viewer-geo-warn-bad-coords = { $count ->
+    [one] Dünya dışında kalan bir koordinat atlandı.
+   *[other] Dünya dışında kalan { $count } koordinat atlandı.
+}
+viewer-geo-warn-damaged = Dosya bozuk: yalnızca bozuk kısımdan önceki bölüm gösteriliyor.
+viewer-geo-fact-name = Ad
+viewer-geo-fact-creator = Oluşturan
+viewer-geo-fact-tracks = İzler
+viewer-geo-fact-routes = Rotalar
+viewer-geo-fact-lines = Çizgiler
+viewer-geo-fact-waypoints = Yol noktaları
+viewer-geo-fact-areas = Alanlar
+viewer-geo-fact-points = İz noktaları
+viewer-geo-fact-distance = Mesafe
+viewer-geo-fact-elevation = Yükseklik
+viewer-geo-fact-gain = Toplam tırmanış
+viewer-geo-fact-loss = Toplam iniş
+viewer-geo-fact-start = Başlangıç
+viewer-geo-fact-end = Bitiş
+viewer-geo-fact-duration = Süre
+viewer-geo-fact-moving = Hareket süresi
+viewer-geo-fact-avg-speed = Ortalama hız
+viewer-geo-fact-moving-speed = Hareket hızı
+viewer-geo-fact-max-speed = En yüksek hız
+viewer-geo-fact-bounds = Sınırlar
+viewer-geo-fact-more-lines = { $count } çizgi daha
+viewer-geo-empty-body = Bu dosyada çizilecek koordinat yok.
+viewer-geo-profile = { $name } yükseklik profili
+viewer-geo-profile-pick = { $index } / { $count } · [ ve ] ile iz değiştir
+viewer-geo-tui-profile = { $name } yüksekliği: { $min } – { $max }

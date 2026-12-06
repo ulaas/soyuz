@@ -9,6 +9,11 @@
 //! scaled and the rebuild waits until the zoom settles). Level of detail: entities smaller
 //! than a pixel become dots, polyline points closer than half a pixel merge, arcs get as
 //! many segments as their screen radius needs, and text under 4 px is not drawn.
+//!
+//! Maps (GPX, KML / KMZ, GeoJSON) add pins, track ends, a scale bar, an elevation profile
+//! and a latitude / longitude readout: [`geo`].
+
+mod geo;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -49,6 +54,15 @@ pub fn show(view: &mut CadView, model: &Scene2D, ui: &mut Ui, rect: Rect, env: &
     }
     let status = Rect::from_min_max(pos2(rect.left(), rect.bottom() - STATUS_H), rect.max);
     let mut canvas = Rect::from_min_max(rect.min, pos2(rect.right(), status.top()));
+    if let Some(g) = model.geo.as_ref().filter(|_| geo::has_profile(model))
+        && canvas.height() > geo::PROFILE_H * 2.5
+    {
+        let strip = Rect::from_min_max(pos2(canvas.left(), canvas.bottom() - geo::PROFILE_H), canvas.max);
+        canvas.max.y = strip.top();
+        geo::profile(ui, strip, view, g, env.id, p);
+    } else {
+        view.profile_hover = None;
+    }
     if view.sidebar && canvas.width() > SIDEBAR_W * 2.0 {
         let side = Rect::from_min_max(pos2(canvas.right() - SIDEBAR_W, canvas.top()), canvas.max);
         canvas.max.x = side.left();
@@ -88,6 +102,10 @@ pub fn coming(ui: &Ui, rect: Rect, format: Format, p: &Palette) {
 fn facts_card(ui: &Ui, rect: Rect, model: &Scene2D, p: &Palette) {
     let (title, body) = if model.format == Format::Dwg {
         (model.format.label().to_string(), model.warnings.join("\n"))
+    } else if matches!(model.format, Format::Gpx | Format::Kml | Format::Kmz | Format::GeoJson) {
+        let mut body = vec![tr!("viewer-geo-empty-body").to_string()];
+        body.extend(model.warnings.iter().cloned());
+        (tr!("viewer-cad-empty").to_string(), body.join("\n"))
     } else {
         (tr!("viewer-cad-empty").to_string(), tr!("viewer-cad-empty-body").to_string())
     };
@@ -227,6 +245,9 @@ fn canvas_ui(
     }
     let cam = Cam::new(model, view, canvas);
     paint(ui, canvas, model, view, &cam, id, ink);
+    if let Some(g) = &model.geo {
+        geo::overlay(ui, canvas, model, g, view, &cam, p);
+    }
 }
 
 /// What a cached mesh was built for.
@@ -649,7 +670,9 @@ fn status_line(ui: &Ui, r: Rect, view: &CadView, model: &Scene2D, p: &Palette) {
     ui.painter().hline(r.x_range(), r.top(), egui::Stroke::new(1.0, p.border_subtle));
     let units = if model.units.is_empty() { String::new() } else { format!(" {}", model.units) };
     let mut parts = Vec::new();
-    if let Some([lo, hi]) = model.bounds {
+    if let Some(ext) = model.geo.as_ref().and_then(|_| geo::extent_text(model)) {
+        parts.push(ext);
+    } else if let Some([lo, hi]) = model.bounds {
         parts.push(format!(
             "{} × {}{units}",
             scene2d::dxf::short_num(hi[0] - lo[0]),
@@ -668,7 +691,10 @@ fn status_line(ui: &Ui, r: Rect, view: &CadView, model: &Scene2D, p: &Palette) {
         p.text_secondary,
     );
     if let Some([x, y]) = view.cursor {
-        let s = format!("{}, {}{units}", scene2d::dxf::short_num(x), scene2d::dxf::short_num(y));
+        let s = match &model.geo {
+            Some(g) => geo::cursor_text(g, [x, y]),
+            None => format!("{}, {}{units}", scene2d::dxf::short_num(x), scene2d::dxf::short_num(y)),
+        };
         ui.painter().text(
             pos2(r.right() - space::LG, r.center().y),
             Align2::RIGHT_CENTER,

@@ -60,6 +60,8 @@ mod headless {
     mod cad_viewer;
     /// T4: the editors (and quitting with unsaved changes).
     mod editor;
+    /// GPS tracks and maps (GPX) in the same viewer: Braille map, elevation sparkline, stats.
+    mod geo_viewer;
     /// T4: grid and gallery views.
     mod grid;
     /// T4: images (`[tui] images`).

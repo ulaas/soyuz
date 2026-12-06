@@ -1,7 +1,9 @@
 //! The CAD viewer's per-tab state (family Scene2D; owned by the CAD agent,
 //! `docs/VIEWERS-CONTRACT.md`): camera (zoom around a centre in drawing units), the layer
 //! panel, layers the user switched on or off, and the `[viewers.cad_view]` options the
-//! painters follow.
+//! painters follow. Geographic scenes (GPX / KML / GeoJSON) add the track whose elevation
+//! profile is shown (`ViewerNextSheet` / `ViewerPrevSheet` switch it) and the profile
+//! point under the pointer, which the map marks.
 
 use std::collections::HashSet;
 
@@ -37,6 +39,11 @@ pub struct CadView {
     pub background: CadBackground,
     pub hatch_fill: bool,
     pub lineweights: bool,
+    /// Geographic scenes: the profiled track shown in the elevation strip (an index into
+    /// [`crate::formats::scene2d::geo::GeoInfo::profiled`]).
+    pub track: usize,
+    /// Geographic scenes: the profile point under the pointer, scene metres (the map marks it).
+    pub profile_hover: Option<[f64; 2]>,
 }
 
 impl CadView {
@@ -52,6 +59,8 @@ impl CadView {
             background: CadBackground::Theme,
             hatch_fill: true,
             lineweights: true,
+            track: 0,
+            profile_hover: None,
         };
         v.set_config(cfg);
         v
@@ -105,6 +114,10 @@ impl CadView {
                 self.zoom = 1.0;
                 self.center = None;
                 self.toggled_layers.clear();
+                self.track = 0;
+            }
+            Action::ViewerNextSheet | Action::ViewerPrevSheet => {
+                return self.step_track(model, matches!(a, Action::ViewerNextSheet));
             }
             Action::ViewerToggleSidebar => self.sidebar = !self.sidebar,
             Action::ViewerCopy => {
@@ -116,8 +129,24 @@ impl CadView {
         Outcome::Done
     }
 
-    /// `ViewerCopy`: the pointer's coordinates when it is over the drawing, else the facts.
+    /// Geographic scenes: the next / previous profiled track (wraps).
+    fn step_track(&mut self, model: Option<&Scene2D>, next: bool) -> Outcome {
+        let n = model.and_then(|m| m.geo.as_ref()).map_or(0, |g| g.profiled().len());
+        if n < 2 {
+            return Outcome::Ignored;
+        }
+        let cur = self.track.min(n - 1);
+        self.track = if next { (cur + 1) % n } else { (cur + n - 1) % n };
+        Outcome::Done
+    }
+
+    /// `ViewerCopy`: the pointer's coordinates when it is over the drawing (latitude,
+    /// longitude on a map), else the facts.
     fn copy_text(&self, m: &Scene2D) -> String {
+        if let (Some(p), Some(g)) = (self.cursor, m.geo.as_ref()) {
+            let (lat, lon) = g.unproject(p);
+            return format!("{lat:.6}, {lon:.6}");
+        }
         if let Some([x, y]) = self.cursor {
             return format!(
                 "{}, {}",
@@ -137,10 +166,15 @@ impl CadView {
     }
 
     /// `editor:view=scene2d=<cmd>=<value>`: `layer=<name>` (flip a layer), `zoom=<factor>`
-    /// (relative to fit), `center=<x>,<y>` (drawing units).
+    /// (relative to fit), `center=<x>,<y>` (drawing units), `track=<n>` (the n-th profiled
+    /// track of a map, from 1).
     pub fn devscript(&mut self, cmd: &str, val: &str) -> bool {
         match cmd {
             "layer" if !val.is_empty() => self.pending_layers.push(val.to_string()),
+            "track" => match val.parse::<usize>() {
+                Ok(n) if n >= 1 => self.track = n - 1,
+                _ => return false,
+            },
             "zoom" => match val.parse::<f32>() {
                 Ok(z) if z.is_finite() && z > 0.0 => self.zoom = z.clamp(MIN_ZOOM, MAX_ZOOM),
                 _ => return false,
@@ -186,5 +220,23 @@ mod tests {
         assert!(v.toggled_layers.is_empty() && v.center.is_none());
         assert_eq!(v.command(&Action::ViewerCopy, None), Outcome::Ignored);
         assert_eq!(v.command(&Action::ViewerNextSheet, None), Outcome::Ignored);
+    }
+
+    #[test]
+    fn map_tracks_switch_and_copy_lat_lon() {
+        use crate::formats::scene2d::geo::{GeoInfo, GeoTrack, ProfilePoint};
+        let mut m = Scene2D::empty(crate::formats::Format::Gpx);
+        let prof = vec![ProfilePoint::default(); 2];
+        let t = |n: &str| GeoTrack { name: n.into(), profile: prof.clone(), ..Default::default() };
+        m.geo = Some(GeoInfo { lat0: 41.0, lon0: 29.0, tracks: vec![t("a"), t("b"), t("c")], ..Default::default() });
+        let mut v = CadView::new(&ViewCfg::default());
+        assert_eq!(v.command(&Action::ViewerPrevSheet, Some(&m)), Outcome::Done);
+        assert_eq!(v.track, 2);
+        assert_eq!(v.command(&Action::ViewerNextSheet, Some(&m)), Outcome::Done);
+        assert_eq!(v.track, 0);
+        assert!(v.devscript("track", "2") && v.track == 1);
+        assert!(!v.devscript("track", "0"));
+        v.cursor = Some([0.0, 0.0]);
+        assert_eq!(v.command(&Action::ViewerCopy, Some(&m)), Outcome::Copy("41.000000, 29.000000".into()));
     }
 }

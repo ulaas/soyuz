@@ -1,11 +1,12 @@
 //! The Scene2D family in the terminal: the drawing rasterized onto a Braille canvas (2 × 4
 //! dots per cell), then the layer list, the facts and the warnings. Owned by the Scene2D
-//! family agent (docs/VIEWERS-CONTRACT.md).
+//! family agent (docs/VIEWERS-CONTRACT.md). Maps (GPX, KML / KMZ, GeoJSON) add the first
+//! track's elevation profile as a block sparkline ([`profile_lines`]).
 
 use std::collections::HashSet;
 
 use soyuz_appcore::formats::Format;
-use soyuz_appcore::formats::scene2d::{self, Scene2D, Shape};
+use soyuz_appcore::formats::scene2d::{self, Scene2D, Shape, geo};
 use soyuz_appcore::tr;
 
 /// Canvas size in cells.
@@ -135,6 +136,11 @@ pub fn lines(m: &Scene2D) -> Vec<String> {
     if !out.is_empty() {
         out.push(String::new());
     }
+    let profile = profile_lines(m, COLS);
+    if !profile.is_empty() {
+        out.extend(profile);
+        out.push(String::new());
+    }
     if m.bounds.is_some() && !m.layers.is_empty() {
         let shown = m.layers.iter().filter(|l| l.visible).count();
         out.push(tr!("viewer-cad-tui-layers", shown = shown as u64, count = m.layers.len() as u64).to_string());
@@ -153,6 +159,42 @@ pub fn lines(m: &Scene2D) -> Vec<String> {
         out.extend(m.warnings.iter().map(|w| format!("! {}", safe(w))));
     }
     out
+}
+
+/// A map's first profiled track as a caption and a `cols`-wide block sparkline (empty for
+/// drawings and maps without elevations).
+pub fn profile_lines(m: &Scene2D, cols: usize) -> Vec<String> {
+    const BLOCKS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    let Some(g) = &m.geo else { return Vec::new() };
+    let Some(t) = g.profiled().into_iter().next() else { return Vec::new() };
+    let cols = cols.max(2);
+    let total = t.profile.last().map_or(0.0, |q| q.d).max(1e-9);
+    // Mean elevation per column (empty columns repeat the previous one).
+    let mut sum = vec![(0.0f64, 0u32); cols];
+    for q in &t.profile {
+        let c = (((q.d / total) * cols as f64) as usize).min(cols - 1);
+        sum[c].0 += q.ele;
+        sum[c].1 += 1;
+    }
+    let mut col = Vec::with_capacity(cols);
+    let mut last = t.profile[0].ele;
+    for (s, n) in sum {
+        if n > 0 {
+            last = s / f64::from(n);
+        }
+        col.push(last);
+    }
+    let lo = col.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = col.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let span = (hi - lo).max(1e-9);
+    let line: String = col.iter().map(|e| BLOCKS[(((e - lo) / span) * 7.0).round().clamp(0.0, 7.0) as usize]).collect();
+    let caption = tr!(
+        "viewer-geo-tui-profile",
+        name = crate::dialog::safe(&t.name),
+        min = geo::fmt_ele(t.stats.min_ele.unwrap_or(lo)),
+        max = geo::fmt_ele(t.stats.max_ele.unwrap_or(hi))
+    );
+    vec![caption.to_string(), line]
 }
 
 /// The "<format> viewer coming" placeholder.
@@ -182,5 +224,24 @@ mod tests {
         assert!(mid.len() < 3 || mid[2..mid.len().min(8)].iter().all(|&c| c == '\u{2800}'), "{rows:?}");
         let text = lines(&m).join("\n");
         assert!(text.contains("■ Walls (1)") && text.contains("□ Hidden (1)"), "{text}");
+        assert!(profile_lines(&m, 10).is_empty(), "drawings have no profile");
+    }
+
+    #[test]
+    fn a_hike_with_its_profile() {
+        let gpx = "<gpx><trk><name>Hill</name><trkseg>\
+            <trkpt lat=\"41.000\" lon=\"29\"><ele>100</ele></trkpt>\
+            <trkpt lat=\"41.001\" lon=\"29\"><ele>200</ele></trkpt>\
+            <trkpt lat=\"41.002\" lon=\"29\"><ele>100</ele></trkpt></trkseg></trk></gpx>";
+        let m =
+            scene2d::load(Format::Gpx, Input::Bytes(gpx.as_bytes()), &Caps::default(), &LoadCtl::default()).unwrap();
+        let p = profile_lines(&m, 9);
+        assert_eq!(p.len(), 2);
+        assert!(p[0].contains("Hill") && p[0].contains("100 m") && p[0].contains("200 m"), "{p:?}");
+        let blocks: Vec<char> = p[1].chars().collect();
+        assert_eq!(blocks.len(), 9);
+        assert_eq!((blocks[0], blocks[4], blocks[8]), ('▁', '█', '▁'), "{p:?}");
+        let text = lines(&m).join("\n");
+        assert!(text.contains("Distance: 222 m"), "{text}");
     }
 }

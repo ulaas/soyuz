@@ -10,6 +10,8 @@
 //!   expanded with a depth limit, a cycle guard and an entity budget).
 //! * [`geom`]: affine transforms, bulges, NURBS (de Boor), fill triangulation.
 //! * [`aci`]: the AutoCAD Color Index palette.
+//! * [`geo`]: GPS tracks and maps (GPX, KML / KMZ, GeoJSON) projected to metres, with
+//!   track statistics and elevation profiles ([`Scene2D::geo`]).
 //!
 //! Untrusted input: every count is checked against [`Caps`] (`max_entities` for the file's
 //! entities and the expanded drawing, `max_depth` for nested blocks), no allocation is
@@ -17,6 +19,7 @@
 
 pub mod aci;
 pub mod dxf;
+pub mod geo;
 pub mod geom;
 pub mod reader;
 #[cfg(test)]
@@ -110,6 +113,9 @@ pub struct Scene2D {
     pub warnings: Vec<String>,
     /// Entity boxes binned on a grid (culling).
     pub index: SpatialIndex,
+    /// A geographic scene (GPX / KML / GeoJSON): the projection behind the drawing's metres
+    /// and the tracks' profiles. `None` for drawings.
+    pub geo: Option<geo::GeoInfo>,
 }
 
 impl Scene2D {
@@ -124,6 +130,7 @@ impl Scene2D {
             facts: Vec::new(),
             warnings: Vec::new(),
             index: SpatialIndex::default(),
+            geo: None,
         }
     }
 
@@ -345,7 +352,8 @@ pub fn acad_version(code: &str) -> Option<&'static str> {
     })
 }
 
-/// Parse `input` (`format` is [`Format::Dxf`] or [`Format::Dwg`]).
+/// Parse `input` (`format` is [`Format::Dxf`], [`Format::Dwg`] or one of the geographic
+/// formats).
 pub fn load(format: Format, input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) -> Result<Scene2D, LoadError> {
     ctl.check()?;
     match format {
@@ -367,6 +375,7 @@ pub fn load(format: Format, input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) ->
             };
             dwg_facts(&head)
         }
+        Format::Gpx | Format::Kml | Format::Kmz | Format::GeoJson => geo::load(format, input, caps, ctl),
         other => Err(LoadError::Unsupported(other)),
     }
 }

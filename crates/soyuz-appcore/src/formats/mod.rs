@@ -437,7 +437,15 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
         "torrent" => F::Torrent,
         "ics" | "ical" | "ifb" if texty => F::Ics,
         "vcf" | "vcard" if texty => F::Vcf,
+        "gpx" if texty => F::Gpx,
+        "kml" if texty => F::Kml,
+        "kmz" if !known || is_zip => F::Kmz,
+        "geojson" if texty => F::GeoJson,
+        "json" if known && geojson_head(head) => F::GeoJson,
         _ => {
+            if let Some(f) = geo_xml_root(head) {
+                return Some(f);
+            }
             if head.starts_with(b"d8:announce")
                 || head.starts_with(b"d13:announce-list")
                 || head.starts_with(b"d4:info")
@@ -447,6 +455,65 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
             return None;
         }
     })
+}
+
+/// The root element of an XML `head` is `<gpx>` or `<kml>` (after the declaration,
+/// comments and processing instructions).
+fn geo_xml_root(head: &[u8]) -> Option<Format> {
+    let h = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
+    let mut i = 0;
+    loop {
+        while i < h.len() && h[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let rest = &h[i..];
+        if rest.starts_with(b"<?") {
+            i += rest.windows(2).position(|w| w == b"?>")? + 2;
+        } else if rest.starts_with(b"<!--") {
+            i += rest.windows(3).position(|w| w == b"-->")? + 3;
+        } else if rest.starts_with(b"<!") {
+            i += rest.iter().position(|&b| b == b'>')? + 1;
+        } else {
+            let tag = rest.strip_prefix(b"<")?;
+            let end = tag.iter().position(|b| b.is_ascii_whitespace() || *b == b'>' || *b == b'/').unwrap_or(tag.len());
+            let name = &tag[..end];
+            let local = name.rsplit(|&b| b == b':').next().unwrap_or(name);
+            return match local {
+                l if l.eq_ignore_ascii_case(b"gpx") => Some(Format::Gpx),
+                l if l.eq_ignore_ascii_case(b"kml") => Some(Format::Kml),
+                _ => None,
+            };
+        }
+    }
+}
+
+/// A `.json` head is GeoJSON: an object whose `"type"` (within the first 4 KiB) is
+/// `FeatureCollection` or `Feature`.
+fn geojson_head(head: &[u8]) -> bool {
+    let h = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
+    if h.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+        return false;
+    }
+    let h = &h[..h.len().min(4096)];
+    let mut at = 0;
+    while let Some(p) = h[at..].windows(6).position(|w| w == b"\"type\"") {
+        let mut i = at + p + 6;
+        while i < h.len() && h[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if h.get(i) == Some(&b':') {
+            i += 1;
+            while i < h.len() && h[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            let v = &h[i..];
+            if v.starts_with(b"\"FeatureCollection\"") || v.starts_with(b"\"Feature\"") {
+                return true;
+            }
+        }
+        at += p + 6;
+    }
+    false
 }
 
 /// Parser caps and the per-format switches, from `[viewers]`.
@@ -801,6 +868,51 @@ mod tests {
         // Name-only routing (Enter): the extension decides.
         assert_eq!(r("m.3mf", b""), Some(Format::ThreeMf));
         assert_eq!(r("t.ods", b""), Some(Format::Ods));
+    }
+
+    #[test]
+    fn routes_maps_and_tracks() {
+        let r = |n: &str, h: &[u8]| route(n, h);
+        assert_eq!(
+            r(
+                "hike.gpx",
+                b"<?xml version=\"1.0\"?>
+<gpx version=\"1.1\">"
+            ),
+            Some(Format::Gpx)
+        );
+        assert_eq!(r("hike.GPX", b""), Some(Format::Gpx));
+        assert_eq!(
+            r("export.xml", b"\xEF\xBB\xBF<?xml version=\"1.0\"?><!-- x --><gpx creator=\"a\">"),
+            Some(Format::Gpx)
+        );
+        assert_eq!(
+            r(
+                "places.xml",
+                b"<?xml version=\"1.0\"?>
+<kml xmlns=\"http://www.opengis.net/kml/2.2\">"
+            ),
+            Some(Format::Kml)
+        );
+        assert_eq!(r("noext", b"<kml:kml>"), Some(Format::Kml));
+        assert_eq!(r("pom.xml", b"<?xml version=\"1.0\"?><project>"), None);
+        assert_eq!(r("a.kml", b"<kml>"), Some(Format::Kml));
+        assert_eq!(r("a.kmz", b"PK"), Some(Format::Kmz));
+        assert_eq!(r("a.kmz", b"<kml>"), Some(Format::Kml), "plain KML under a KMZ name");
+        assert_eq!(r("a.kmz", b""), Some(Format::Kmz));
+        assert_eq!(r("a.geojson", b"{\"type\": \"Point\"}"), Some(Format::GeoJson));
+        assert_eq!(
+            r(
+                "a.json",
+                b"{
+  \"type\" : \"FeatureCollection\", \"features\": []}"
+            ),
+            Some(Format::GeoJson)
+        );
+        assert_eq!(r("a.json", b"{\"name\":\"x\",\"type\":\"Feature\"}"), Some(Format::GeoJson));
+        assert_eq!(r("package.json", b"{\"name\":\"x\",\"type\":\"module\"}"), None);
+        assert_eq!(r("a.json", b"[{\"type\":\"Feature\"}]"), None);
+        assert_eq!(r("a.json", b""), None, "needs its content");
     }
 
     #[test]

@@ -45,3 +45,49 @@ viewer-cad-zoom = { $percent }%
 viewer-cad-entity-count = { $count } entities
 viewer-cad-canvas = Drawing { $name }
 viewer-cad-tui-layers = Layers ({ $shown } of { $count } shown):
+
+## Maps and GPS tracks (GPX, KML / KMZ, GeoJSON), drawn by the same viewer
+viewer-geo-not-xml = This is not a { $root } document.
+viewer-geo-kmz-not-zip = This KMZ file is not a zip archive.
+viewer-geo-kmz-no-kml = This KMZ archive holds no KML document.
+viewer-geo-bad-json = The JSON is damaged (line { $line }).
+viewer-geo-not-geojson = This JSON is not GeoJSON: it has no "type".
+viewer-geo-layer-waypoints = Waypoints
+viewer-geo-layer-placemarks = Placemarks
+viewer-geo-layer-lines = Lines
+viewer-geo-layer-areas = Areas
+viewer-geo-layer-points = Points
+viewer-geo-track-n = Track { $n }
+viewer-geo-route-n = Route { $n }
+viewer-geo-line-n = Line { $n }
+viewer-geo-warn-truncated = Only the first { $count } points are shown ([viewers] max_entities).
+viewer-geo-warn-bad-coords = { $count ->
+    [one] A coordinate outside the globe was skipped.
+   *[other] { $count } coordinates outside the globe were skipped.
+}
+viewer-geo-warn-damaged = The file is damaged: only the part before the damage is shown.
+viewer-geo-fact-name = Name
+viewer-geo-fact-creator = Created by
+viewer-geo-fact-tracks = Tracks
+viewer-geo-fact-routes = Routes
+viewer-geo-fact-lines = Lines
+viewer-geo-fact-waypoints = Waypoints
+viewer-geo-fact-areas = Areas
+viewer-geo-fact-points = Track points
+viewer-geo-fact-distance = Distance
+viewer-geo-fact-elevation = Elevation
+viewer-geo-fact-gain = Elevation gain
+viewer-geo-fact-loss = Elevation loss
+viewer-geo-fact-start = Start
+viewer-geo-fact-end = End
+viewer-geo-fact-duration = Duration
+viewer-geo-fact-moving = Moving time
+viewer-geo-fact-avg-speed = Average speed
+viewer-geo-fact-moving-speed = Moving speed
+viewer-geo-fact-max-speed = Top speed
+viewer-geo-fact-bounds = Bounds
+viewer-geo-fact-more-lines = { $count } more lines
+viewer-geo-empty-body = This file has no coordinates to draw.
+viewer-geo-profile = Elevation profile of { $name }
+viewer-geo-profile-pick = { $index } of { $count } · [ and ] switch tracks
+viewer-geo-tui-profile = Elevation of { $name }: { $min } – { $max }
