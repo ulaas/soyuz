@@ -56,6 +56,13 @@ pub const FILES: &[(&str, &str, &str)] = &[
     ftl!("workspaces"),
     ftl!("editors"),
     ftl!("pdf"),
+    // The format viewers (wave 0 shared strings, then one file per family agent).
+    ftl!("formats"),
+    ftl!("viewer-cad"),
+    ftl!("viewer-mesh"),
+    ftl!("viewer-doc"),
+    ftl!("viewer-grid"),
+    ftl!("viewer-info"),
     ftl!("services"),
     ftl!("remote"),
     ftl!("tui"),

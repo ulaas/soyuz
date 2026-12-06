@@ -48,6 +48,8 @@ pub struct Config {
     pub editor: Editor,
     /// The built-in PDF viewer (F4 on a PDF).
     pub pdf: Pdf,
+    /// The built-in format viewers: CAD, 3D, documents, spreadsheets, certificates, …
+    pub viewers: super::viewers::Viewers,
     pub git: Git,
     /// Scheduled sync profiles, two-way sync and previous versions.
     pub sync: SyncSection,
@@ -682,6 +684,11 @@ pub struct OpenSection {
     /// Enter / double-click (Open) on a PDF opens it in Soyuz's PDF viewer instead of the
     /// default application; off = the default application (F4 opens the viewer either way).
     pub pdf_in_viewer: bool,
+    /// Enter / double-click (Open) on a file a built-in viewer shows (`[viewers]`: drawings,
+    /// 3D models, documents, spreadsheets, certificates, …) opens it in that viewer instead
+    /// of the default application; off = the default application (F4 opens the viewer
+    /// either way).
+    pub viewers_on_enter: bool,
     /// Default applications by file type: the first rule naming the file's extension wins;
     /// files without a rule open with the system's default application.
     pub default_apps: Vec<DefaultApp>,
@@ -1176,6 +1183,15 @@ pub struct Preview {
     pub fonts: bool,
     /// glTF / GLB / STL / OBJ quick render.
     pub models: bool,
+    /// CAD drawings (DXF, and the version facts of DWG files) in the preview pane and Quick
+    /// Look.
+    pub cad: bool,
+    /// Tables in the preview pane and Quick Look: CSV / TSV files and the built-in
+    /// spreadsheet viewer's sheets.
+    pub data: bool,
+    /// Certificates, SSH public keys, torrents, calendars and contacts as fact cards in the
+    /// preview pane and Quick Look.
+    pub info: bool,
     /// Slowly spin 3D models until they are dragged (off with reduced motion too).
     pub model_turntable: bool,
     /// Decode audio for a waveform image.

@@ -29,18 +29,22 @@ pub enum BindDoc {
     Editor,
     /// A PDF document: [`KeyContext::Pdf`] first, then the editor commands it reuses.
     Pdf,
+    /// A format viewer document: [`KeyContext::Viewer`] first, then the editor commands
+    /// it reuses (the same as a PDF's, [`pdf_reuses`]).
+    View,
 }
 
 impl BindDoc {
     pub fn of(kind: Option<&DocKind>) -> BindDoc {
         match kind {
             Some(DocKind::Pdf(_)) => BindDoc::Pdf,
+            Some(DocKind::View(_)) => BindDoc::View,
             _ => BindDoc::Editor,
         }
     }
 }
 
-/// The editors' commands a PDF document runs too.
+/// The editors' commands a PDF or format viewer document runs too.
 pub fn pdf_reuses(a: &Action) -> bool {
     matches!(
         a,
@@ -73,10 +77,14 @@ pub fn binding(km: &Keymap, chord: KeyChord, doc: BindDoc, field_focused: bool) 
     };
     match doc {
         BindDoc::Editor => find(KeyContext::Editor, &Action::is_editor),
-        BindDoc::Pdf => {
+        BindDoc::Pdf | BindDoc::View => {
+            let (ctx, own): (KeyContext, &dyn Fn(&Action) -> bool) = match doc {
+                BindDoc::Pdf => (KeyContext::Pdf, &Action::is_pdf),
+                _ => (KeyContext::Viewer, &Action::is_viewer),
+            };
             let typing = field_focused && !chord.mods.intersects(Mods::CTRL | Mods::CMD | Mods::ALT);
-            let pdf = if typing { None } else { find(KeyContext::Pdf, &Action::is_pdf) };
-            pdf.or_else(|| find(KeyContext::Editor, &|a| a.is_editor() && pdf_reuses(a)))
+            let mine = if typing { None } else { find(ctx, own) };
+            mine.or_else(|| find(KeyContext::Editor, &|a| a.is_editor() && pdf_reuses(a)))
         }
     }
 }
@@ -107,6 +115,14 @@ pub fn execute(app: &mut AppCore, a: Action, host: &dyn Host) {
 pub fn run(app: &mut AppCore, a: &Action) {
     let idx = app.editors.active;
     match a {
+        a if a.is_viewer() => match app.editors.docs.get_mut(idx).map(|d| &mut d.kind) {
+            Some(DocKind::View(v)) => {
+                v.command(a);
+            }
+            _ => {
+                app.ui.toasts.push(Toast::info(tr!("formats-no-viewer-document")));
+            }
+        },
         a if a.is_pdf() => match app.editors.docs.get_mut(idx).map(|d| &mut d.kind) {
             Some(DocKind::Pdf(p)) => {
                 p.command(a);
@@ -270,5 +286,25 @@ mod tests {
         assert_eq!(pdf(ch(Mods::CTRL, KeyName::Equals), false), None);
         assert!(pdf_reuses(&Action::EditorGoTo) && !pdf_reuses(&Action::EditorSave));
         assert_eq!(BindDoc::of(None), BindDoc::Editor);
+    }
+
+    #[test]
+    fn viewer_documents_look_up_the_viewer_first() {
+        let (km, _) = keymap(&Config::default());
+        let ch = |m: Mods, k: KeyName| KeyChord::new(m, k);
+        let view = |c: KeyChord, field: bool| super::binding(&km, c, BindDoc::View, field);
+        assert_eq!(view(ch(Mods::empty(), KeyName::W), false), Some(Action::ViewerToggleWireframe));
+        assert_eq!(view(ch(Mods::empty(), KeyName::CloseBracket), false), Some(Action::ViewerNextSheet));
+        assert_eq!(view(ch(Mods::CTRL, KeyName::C), false), Some(Action::ViewerCopy));
+        // Not the PDF viewer's keys (R rotates a PDF only).
+        assert_eq!(view(ch(Mods::empty(), KeyName::R), false), None);
+        // A field types; chords with Ctrl still work.
+        assert_eq!(view(ch(Mods::empty(), KeyName::W), true), None);
+        assert_eq!(view(ch(Mods::CTRL, KeyName::C), true), Some(Action::ViewerCopy));
+        // The reused editor commands.
+        assert_eq!(view(ch(Mods::CTRL, KeyName::F), false), Some(Action::EditorFind));
+        assert_eq!(view(ch(Mods::CTRL, KeyName::W), false), Some(Action::EditorCloseDocument));
+        assert_eq!(view(ch(Mods::CTRL, KeyName::S), false), None, "viewers never save");
+        assert_eq!(view(ch(Mods::CTRL, KeyName::Equals), false), None, "the UI zoom stays global");
     }
 }

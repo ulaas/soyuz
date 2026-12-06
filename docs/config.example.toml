@@ -201,6 +201,7 @@ store_apps_via_explorer = true   # Windows: a Store-app default (Photos, ...) op
 elevate_when_required = true     # Windows: a program that needs admin rights (installers, ...) opens with the UAC prompt; off = an error
 palette_apps = true              # the command palette lists installed apps (type a name, or ! for apps only)
 pdf_in_viewer = false            # Enter on a PDF opens Soyuz's PDF viewer instead of the default app (F4 always does)
+viewers_on_enter = false         # Enter on a drawing / 3D model / document / sheet / certificate ... opens Soyuz's viewer ([viewers])
 # [[open.programs]]              # written by Soyuz: programs picked in Open with… (newest first), listed for every file
 # last_used = { png = "..." }    # written by Soyuz: last Open with… choice per extension ("." = no extension)
 
@@ -302,6 +303,9 @@ office = true                    # docx / xlsx / pptx / odt / ods / odp
 epub = true                      # title, author, cover, table of contents
 fonts = true                     # ttf / otf / ttc / woff specimen
 models = true                    # glTF / GLB / STL / OBJ quick render
+cad = true                       # DXF drawings (DWG: version facts)
+data = true                      # CSV / TSV tables and the spreadsheet viewer's sheets
+info = true                      # certificates, SSH keys, torrents, calendars, contacts as fact cards
 model_turntable = true           # spin models until dragged (also off with reduced motion)
 audio_waveform = true            # decode audio for a waveform image
 audio_playback = true            # play / pause / seek in the preview
@@ -359,6 +363,39 @@ render_timeout_secs = 20         # a page render taking longer is abandoned, 2-3
 max_file_mib = 512               # largest PDF the viewer opens (read into memory), 16-16384
 external_links = "ask"           # ask | open | off (http / https / mailto only)
 remember_position = true         # page, zoom and rotation per document for this session
+
+[viewers]                        # built-in format viewers (read-only tabs in the editor panel, F4)
+cad = true                       # DXF drawings, DWG version facts
+mesh = true                      # STL / OBJ / glTF / GLB / PLY / 3MF / OFF
+documents = true                 # DOCX / ODT / RTF / Markdown
+spreadsheets = true              # XLSX / XLSM / XLSB / XLS / ODS
+csv_grid = true                  # CSV / TSV as a table (off = the text editor)
+certificates = true              # X.509 certificates, PEM bundles, CSRs, SSH public keys
+torrents = true
+calendar_contacts = true         # .ics events, .vcf contacts
+max_file_mib = 256               # larger files are not parsed, 1-16384
+max_entities = 2000000           # drawing entities / triangles / vertices, 10000-50000000
+max_cells = 5000000              # cells read from one sheet, 10000-100000000
+max_depth = 64                   # deepest nesting followed (blocks, XML, JSON), 8-256
+parse_timeout_secs = 20          # a parse taking longer is abandoned, 2-300
+external_links = "ask"           # ask | open | off (http / https / mailto only)
+
+[viewers.mesh_view]              # the 3D viewer
+renderer = "auto"                # auto | gpu | cpu
+display = "shaded"               # shaded | wireframe | both
+gpu_max_triangles = 5000000      # more are drawn decimated on the CPU
+up_axis = "z"                    # z | y, for STL / OBJ / PLY / OFF (glTF is Y-up, 3MF Z-up)
+show_axes = true                 # axis gizmo and ground grid
+msaa = 4                         # 1 | 2 | 4 | 8 samples
+
+[viewers.cad_view]               # the CAD viewer
+background = "theme"             # theme | dark | light
+hatch_fill = true                # fill solid hatches
+lineweights = true               # draw entity line weights
+
+[viewers.grid]                   # the spreadsheet / CSV viewer
+frozen_header = true             # keep the first row in view while scrolling
+max_col_width = 360.0            # widest auto-sized column (points), 60-1200
 
 [git]
 status_column = true

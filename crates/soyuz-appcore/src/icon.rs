@@ -18,6 +18,7 @@ macro_rules! icon_ids {
 }
 
 icon_ids! {
+    AddressBook,
     AppWindow,
     Archive,
     ArrowsClockwise,
@@ -68,6 +69,7 @@ icon_ids! {
     Code,
     Columns,
     Command,
+    CompassTool,
     Copy,
     CopySimple,
     Cube,
@@ -165,6 +167,7 @@ icon_ids! {
     Stack,
     Star,
     Stop,
+    Table,
     StopCircle,
     Tag,
     TagSimple,

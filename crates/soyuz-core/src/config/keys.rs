@@ -184,11 +184,14 @@ pub enum KeyContext {
     /// A PDF document in the viewer has keyboard focus: its commands
     /// ([`Action::is_pdf`]) come first, then the editors' (find, go to, close, …).
     Pdf,
+    /// A format viewer document (CAD, 3D, document, sheet, info card) has keyboard focus:
+    /// its commands ([`Action::is_viewer`]) come first, then the editors' (find, close, …).
+    Viewer,
 }
 
 impl KeyContext {
     /// Every context, in display order.
-    pub const ALL: [KeyContext; 10] = [
+    pub const ALL: [KeyContext; 11] = [
         KeyContext::Global,
         KeyContext::FileList,
         KeyContext::Sidebar,
@@ -199,6 +202,7 @@ impl KeyContext {
         KeyContext::Editor,
         KeyContext::Player,
         KeyContext::Pdf,
+        KeyContext::Viewer,
     ];
 
     /// Human label ("File list").
@@ -214,6 +218,7 @@ impl KeyContext {
             KeyContext::Editor => "Editor",
             KeyContext::Player => "Player",
             KeyContext::Pdf => "PDF viewer",
+            KeyContext::Viewer => "Viewer",
         }
     }
 }
@@ -246,7 +251,7 @@ impl KeyPreset {
 
 /// The context an action without a preset binding is bound in by `[keys.bindings]`:
 /// `Editor` for the editors' commands, `Player` for the media player's, `Pdf` for the PDF
-/// viewer's, `Global` otherwise.
+/// viewer's, `Viewer` for the format viewers', `Global` otherwise.
 pub fn home_context(a: &Action) -> KeyContext {
     if a.is_editor() {
         KeyContext::Editor
@@ -254,6 +259,8 @@ pub fn home_context(a: &Action) -> KeyContext {
         KeyContext::Player
     } else if a.is_pdf() {
         KeyContext::Pdf
+    } else if a.is_viewer() {
+        KeyContext::Viewer
     } else {
         KeyContext::Global
     }

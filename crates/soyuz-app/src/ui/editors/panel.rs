@@ -62,6 +62,7 @@ fn kind_glyph(k: &DocKind) -> &'static str {
         DocKind::Hex(_) => ph::BINARY,
         DocKind::Image(_) => ph::IMAGE,
         DocKind::Pdf(_) => ph::FILE_PDF,
+        DocKind::View(v) => crate::ui::icons::glyph(v.format.icon()),
         DocKind::Loading => ph::FILE,
         DocKind::Failed(_) => ph::WARNING,
     }
@@ -131,7 +132,7 @@ pub fn card(ui: &mut Ui, rect: Rect, app: &mut SoyuzApp) {
         let fg = if active { p.text_primary } else { p.text_secondary };
         let glyph_color = match &d.kind {
             DocKind::Image(_) => p.glyph_image,
-            DocKind::Pdf(_) => p.glyph_doc,
+            DocKind::Pdf(_) | DocKind::View(_) => p.glyph_doc,
             DocKind::Hex(_) => p.glyph_exe,
             DocKind::Text(_) => p.glyph_code,
             DocKind::Failed(_) => p.danger,
@@ -172,8 +173,13 @@ pub fn card(ui: &mut Ui, rect: Rect, app: &mut SoyuzApp) {
         let is_text = matches!(d.kind, DocKind::Text(_));
         let is_hex = matches!(d.kind, DocKind::Hex(_));
         // The PDF viewer never saves; a PDF shown as hex / text can go back to it.
-        let is_pdf = matches!(d.kind, DocKind::Pdf(_));
+        // Neither do the format viewers.
+        let is_pdf = matches!(d.kind, DocKind::Pdf(_) | DocKind::View(_));
         let pdf_file = !is_pdf && crate::models::archive::is_pdf(&d.path);
+        let view_format = match &d.kind {
+            DocKind::View(v) => Some(v.format),
+            _ => None,
+        };
         crate::ui::native::popup::context_menu(&resp, |ui| {
             ui.set_width(220.0);
             use crate::ui::widgets::{menu_item, menu_separator};
@@ -191,10 +197,19 @@ pub fn card(ui: &mut Ui, rect: Rect, app: &mut SoyuzApp) {
                 ui.close();
             }
             if !is_text
-                && !is_pdf
+                && (!is_pdf || view_format.is_some_and(|f| f.is_textual()))
                 && menu_item(ui, Some(ph::FILE_TEXT), tr!("editors-tab-reopen-text"), None, true).clicked()
             {
                 cmds.push(TabCmd::Reopen(i, Want::Text));
+                ui.close();
+            }
+            // A file one of the format viewers reads, shown as text / hex: back to the viewer.
+            if !is_pdf
+                && let Some(f) = crate::formats::route(&d.name, b"")
+                && menu_item(ui, Some(crate::ui::icons::glyph(f.icon())), tr!("formats-open-in-viewer"), None, true)
+                    .clicked()
+            {
+                cmds.push(TabCmd::Reopen(i, Want::View));
                 ui.close();
             }
             if pdf_file && menu_item(ui, Some(ph::FILE_PDF), tr!("pdf-ui-open-in-viewer"), None, true).clicked() {
@@ -257,6 +272,7 @@ pub fn card(ui: &mut Ui, rect: Rect, app: &mut SoyuzApp) {
     let cfg = app.core.config.editor.clone();
     let pdf_sidebar_w = app.core.config.pdf.sidebar_width_clamped();
     let mut pdf_out = super::pdf::PdfOutput::default();
+    let mut view_out = super::view::ViewOutput::default();
     if let Some(d) = app.core.editors.docs.get_mut(idx) {
         if let Some(ext) = d.external {
             let r = Rect::from_min_size(pos2(body.left() + 8.0, body.top() + 6.0), vec2(body.width() - 16.0, 30.0));
@@ -313,6 +329,16 @@ pub fn card(ui: &mut Ui, rect: Rect, app: &mut SoyuzApp) {
                 };
                 pdf_out = super::pdf::show(pdf, ui, body, &mut env);
             }
+            DocKind::View(v) => {
+                let mut env = super::view::ViewEnv {
+                    p: &p,
+                    focus: &mut focus,
+                    id: doc_id,
+                    name: &d.name,
+                    keymap: &app.core.keymap,
+                };
+                view_out = super::view::show(v, ui, body, &mut env);
+            }
         }
     } else {
         let c = body.center();
@@ -347,8 +373,14 @@ pub fn card(ui: &mut Ui, rect: Rect, app: &mut SoyuzApp) {
     if let Some(url) = pdf_out.open_link {
         crate::editors::open_pdf_link(&mut app.core, &url);
     }
-    if pdf_out.open_hex {
+    if pdf_out.open_hex || view_out.open_hex {
         cmds.push(TabCmd::Reopen(idx, Want::Hex));
+    }
+    if view_out.open_text {
+        cmds.push(TabCmd::Reopen(idx, Want::Text));
+    }
+    if let Some(url) = view_out.open_link {
+        crate::editors::open_viewer_link(&mut app.core, &url);
     }
     if pdf_out.reveal {
         cmds.push(TabCmd::Reveal(idx));

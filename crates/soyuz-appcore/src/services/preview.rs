@@ -86,6 +86,13 @@ pub enum Kind {
     Ebook,
     Font,
     Model,
+    // The format viewers' families (`formats`, `preview_rich::RichKind::View`).
+    /// CAD drawings.
+    Drawing,
+    /// Delimited text tables (CSV / TSV).
+    Data,
+    /// Fact cards: certificates, keys, torrents, calendars, contacts.
+    Info,
 }
 
 impl Kind {
@@ -107,6 +114,9 @@ impl Kind {
             Kind::Ebook => tr!("services-kind-ebook"),
             Kind::Font => tr!("services-kind-font"),
             Kind::Model => tr!("services-kind-model"),
+            Kind::Drawing => tr!("formats-kind-drawing"),
+            Kind::Data => tr!("formats-kind-data"),
+            Kind::Info => tr!("formats-kind-info"),
         }
     }
 }
@@ -753,7 +763,10 @@ fn load(job: &LoadJob, stale: &dyn Fn() -> bool) -> Loaded {
         | Kind::Presentation
         | Kind::Ebook
         | Kind::Font
-        | Kind::Model => hex(&job.source, &mut opened),
+        | Kind::Model
+        | Kind::Drawing
+        | Kind::Data
+        | Kind::Info => hex(&job.source, &mut opened),
     };
     if let Opened::Mem(_, _, true) = opened {
         out.facts.push(("Note".into(), tr!("services-preview-limited").into()));

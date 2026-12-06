@@ -90,6 +90,7 @@ pub fn analyze(km: &Keymap) -> Vec<Conflict> {
                         | KeyContext::Editor
                         | KeyContext::Player
                         | KeyContext::Pdf
+                        | KeyContext::Viewer
                 ) {
                     continue;
                 }

@@ -62,6 +62,7 @@ fn table(id: IconId) -> (&'static str, &'static str, &'static str) {
         I::Sidebar | I::SidebarSimple => ("\u{f0db}", "▌", "|["),
         I::Terminal | I::TerminalWindow => ("\u{f120}", "❯", ">_"),
         I::Command => ("\u{f292}", "⌘", ":"),
+        I::CompassTool => ("\u{f5ee}", "⌖", "+"),
         I::Keyboard => ("\u{f11c}", "⌨", "kb"),
         // Arrows.
         I::ArrowsClockwise => ("\u{f021}", "⟳", "<>"),
@@ -174,6 +175,8 @@ fn table(id: IconId) -> (&'static str, &'static str, &'static str) {
         I::BookOpen => ("\u{f02d}", "§", "B"),
         I::Tray => ("\u{f01c}", "⎕", "[]"),
         I::Cube => ("\u{f1b2}", "◈", "#"),
+        I::Table => ("\u{f0ce}", "▦", "#"),
+        I::AddressBook => ("\u{f2b9}", "☏", "@"),
         I::PuzzlePiece => ("\u{f12e}", "✣", "+"),
         I::QrCode => ("\u{f029}", "▦", "qr"),
         // Marks.
@@ -236,6 +239,9 @@ pub fn class_icon(class: FileClass) -> IconId {
         FileClass::Text => IconId::FileText,
         FileClass::Exe => IconId::AppWindow,
         FileClass::Font => IconId::TextAa,
+        FileClass::Model3d => IconId::Cube,
+        FileClass::Cad => IconId::CompassTool,
+        FileClass::Cert => IconId::SealCheck,
         FileClass::Link => IconId::Link,
         FileClass::Other => IconId::File,
     }
@@ -255,7 +261,7 @@ mod tests {
 
     #[test]
     fn every_glyph_is_narrow_and_safe() {
-        assert_eq!(IconId::ALL.len(), 166);
+        assert_eq!(IconId::ALL.len(), 169);
         for set in SETS {
             for &id in IconId::ALL {
                 let g = glyph(id, set);

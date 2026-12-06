@@ -1,0 +1,126 @@
+# The format viewers' shared strings (`formats`, `editors::view`, Settings → Viewers).
+# Each family has its own file: viewer-cad / viewer-mesh / viewer-doc / viewer-grid /
+# viewer-info.
+
+## Format names (`Format::label`)
+format-stl = STL
+format-obj = Wavefront OBJ
+format-gltf = glTF
+format-glb = glTF binary (GLB)
+format-ply = PLY
+format-three-mf = 3MF
+format-off = OFF
+format-dxf = DXF drawing
+format-dwg = DWG drawing
+format-xlsx = Excel workbook (XLSX)
+format-xlsm = Excel macro workbook (XLSM)
+format-xlsb = Excel binary workbook (XLSB)
+format-xls = Excel 97–2003 workbook (XLS)
+format-ods = OpenDocument spreadsheet
+format-csv = CSV table
+format-tsv = TSV table
+format-docx = Word document (DOCX)
+format-odt = OpenDocument text
+format-markdown = Markdown
+format-rtf = Rich Text (RTF)
+format-cert-der = Certificate (DER)
+format-pem = PEM certificates and keys
+format-csr = Certificate request
+format-ssh-public-key = SSH public key
+format-torrent = Torrent
+format-ics = Calendar (iCalendar)
+format-vcf = Contacts (vCard)
+
+## Load errors (`formats::LoadError`)
+formats-error-unsupported = The { $format } viewer is not finished yet.
+formats-error-too-large = The file is { $size } MiB; the viewers read at most { $limit } MiB ([viewers] max_file_mib).
+formats-error-limit = The file is over a viewer limit ([viewers] { $key }).
+formats-error-malformed = The file is damaged or not in this format: { $detail }
+formats-error-cancelled = Reading was cancelled.
+formats-error-timed-out = Reading took too long and was stopped ([viewers] parse_timeout_secs).
+formats-error-panicked = The viewer could not read this file (internal error).
+formats-cant-read = Can't show this { $format } file
+
+## Preview and viewer tab
+formats-fact-format = Format
+formats-kind-drawing = Drawing
+formats-kind-data = Table
+formats-kind-info = Info card
+formats-no-viewer-document = No viewer document is open.
+formats-key-context-viewer = Viewer
+formats-viewer-loading = Reading { $name }…
+formats-open-in-viewer = Open in viewer
+formats-viewer-failed = Can't show { $name }
+
+## Settings → Viewers
+settings-section-viewers = Viewers
+settings-section-viewers-desc = Built-in viewers for drawings, 3D models, documents, spreadsheets, certificates, torrents, calendars and contacts.
+settings-viewers-formats = Formats
+settings-viewers-open = Opening and preview
+settings-viewers-limits = Limits
+settings-viewers-mesh-group = 3D models
+settings-viewers-cad-group = CAD drawings
+settings-viewers-grid-group = Spreadsheets and CSV
+settings-viewers-cad = CAD drawings
+settings-viewers-cad-desc = DXF drawings, and the version of DWG files.
+settings-viewers-mesh = 3D models
+settings-viewers-mesh-desc = STL, OBJ, glTF / GLB, PLY, 3MF and OFF.
+settings-viewers-documents = Documents
+settings-viewers-documents-desc = DOCX, ODT, RTF and Markdown.
+settings-viewers-spreadsheets = Spreadsheets
+settings-viewers-spreadsheets-desc = XLSX, XLSM, XLSB, XLS and ODS.
+settings-viewers-csv = CSV and TSV as a table
+settings-viewers-csv-desc = Off: they open in the text editor.
+settings-viewers-certificates = Certificates and keys
+settings-viewers-certificates-desc = X.509 certificates, PEM bundles, certificate requests and SSH public keys.
+settings-viewers-torrents = Torrents
+settings-viewers-torrents-desc = The files, trackers and sizes of .torrent files.
+settings-viewers-calendar = Calendars and contacts
+settings-viewers-calendar-desc = .ics events and .vcf contacts.
+settings-viewers-formats-desc = Off: the file opens as text or bytes, as before.
+settings-viewers-on-enter = Open in the viewer on Enter
+settings-viewers-on-enter-desc = Enter and double-click open these files in Soyuz's viewer instead of the default app (F4 always does).
+settings-viewers-preview-cad = Drawings in the preview
+settings-viewers-preview-data = Tables in the preview
+settings-viewers-preview-data-desc = CSV / TSV files and spreadsheet sheets.
+settings-viewers-preview-info = Info cards in the preview
+settings-viewers-preview-info-desc = Certificates, keys, torrents, calendars and contacts.
+settings-viewers-max-file = Largest file
+settings-viewers-max-file-desc = Larger files are not read.
+settings-viewers-max-entities = Most entities
+settings-viewers-max-entities-desc = Drawing entities, triangles or vertices one file may have.
+settings-viewers-max-cells = Most cells per sheet
+settings-viewers-max-depth = Deepest nesting
+settings-viewers-max-depth-desc = Blocks in blocks, XML and JSON depth.
+settings-viewers-timeout = Reading time limit
+settings-viewers-timeout-desc = A file that takes longer to read is given up.
+settings-viewers-links = Web links
+settings-viewers-links-desc = Clicking a link in a document or card (http, https and mailto only).
+settings-viewers-renderer = Renderer
+settings-viewers-renderer-desc = Auto draws on the GPU when it can and the model is within the budget.
+settings-viewers-renderer-auto = Auto
+settings-viewers-renderer-gpu = GPU
+settings-viewers-renderer-cpu = CPU
+settings-viewers-display = Display
+settings-viewers-display-shaded = Shaded
+settings-viewers-display-wireframe = Wireframe
+settings-viewers-display-both = Both
+settings-viewers-gpu-max = GPU triangle budget
+settings-viewers-gpu-max-desc = Larger models are drawn decimated on the CPU.
+settings-viewers-up-axis = Up axis
+settings-viewers-up-axis-desc = For STL, OBJ, PLY and OFF (glTF is Y-up, 3MF Z-up).
+settings-viewers-axes = Axes and ground grid
+settings-viewers-msaa = Anti-aliasing
+settings-viewers-msaa-desc = Samples per pixel on the GPU.
+settings-viewers-background = Background
+settings-viewers-background-theme = Theme
+settings-viewers-background-dark = Dark
+settings-viewers-background-light = Light
+settings-viewers-hatch = Fill hatches
+settings-viewers-hatch-desc = Off: their outlines only.
+settings-viewers-lineweights = Line weights
+settings-viewers-lineweights-desc = Off: every line one pixel wide.
+settings-viewers-frozen-header = Frozen header row
+settings-viewers-frozen-header-desc = Keep the first row in view while scrolling.
+settings-viewers-max-col = Widest column
+settings-viewers-max-col-desc = Columns grow to fit their contents up to this width.

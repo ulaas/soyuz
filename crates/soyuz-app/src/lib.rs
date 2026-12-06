@@ -12,8 +12,8 @@
 extern crate soyuz_appcore;
 
 pub use soyuz_appcore::{
-    GIT_SHA, actions, ai, automation, cmd, color, commands, core, editors, geom, i18n, icon, keys, models, ops,
-    palette, rename, services, state,
+    GIT_SHA, actions, ai, automation, cmd, color, commands, core, editors, formats, geom, i18n, icon, keys, models,
+    ops, palette, rename, services, state,
 };
 
 pub mod app;

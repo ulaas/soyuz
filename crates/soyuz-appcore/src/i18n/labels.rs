@@ -87,6 +87,7 @@ pub fn key_context(c: KeyContext) -> &'static str {
         KeyContext::Editor => tr!("core-key-context-editor"),
         KeyContext::Player => tr!("core-key-context-player"),
         KeyContext::Pdf => tr!("core-key-context-pdf"),
+        KeyContext::Viewer => tr!("formats-key-context-viewer"),
     }
 }
 

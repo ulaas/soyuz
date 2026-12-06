@@ -123,6 +123,12 @@ lopdf = { version = "0.45.0", default-features = false }
 # The built-in PDF engine (pure Rust; `soyuz-appcore::services::pdf`): pages, regions, text.
 hayro = "0.9.0"
 quick-xml = "0.42.0"
+# Format viewers (`soyuz-appcore::formats`, wave 1): spreadsheets (xlsx / xlsm / xlsb / xls /
+# ods; shares zip and quick-xml above), OLE compound files (xls / DWG-era / legacy Office
+# sniffing; the version calamine uses) and X.509 certificates (der 0.8).
+calamine = { version = "0.39.0", default-features = false }
+cfb = "0.16.0"
+x509-cert = { version = "0.3.1", default-features = false, features = ["std", "pem"] }
 skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
 ab_glyph = "0.2.32"
 # WOFF 2 fonts (Brotli + glyph transforms, pure Rust) for the font preview.

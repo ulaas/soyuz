@@ -65,6 +65,13 @@ pub struct RichLimits {
     pub turntable: bool,
     /// Quick Look (large renders) vs the preview pane.
     pub big: bool,
+    /// `[preview] cad` / `data` / `info`: the format viewers' drawings, tables and fact
+    /// cards in the preview (3D models follow `models`, documents `office`).
+    pub cad: bool,
+    pub data: bool,
+    pub info: bool,
+    /// The format viewers' caps (`[viewers]`).
+    pub viewers: crate::formats::Caps,
     /// The frontend draws only uploaded pixels and shows facts as text (the terminal UI):
     /// SVGs and 3D models arrive rasterized as `Content::Image` (`preview_raster`) and
     /// pictures carry their EXIF rows. The GUI leaves it off.
@@ -98,6 +105,10 @@ impl RichLimits {
             max_model: c.max_model_mib.max(1).saturating_mul(1 << 20),
             max_audio: c.max_audio_mib.saturating_mul(1 << 20),
             turntable: c.model_turntable,
+            cad: c.cad,
+            data: c.data,
+            info: c.info,
+            viewers: crate::formats::Caps::default(),
             big,
             terminal: false,
         }
@@ -109,6 +120,25 @@ impl RichLimits {
         self.pdf_timeout = Duration::from_secs(p.render_timeout_secs_clamped());
         self.pdf_opts = RenderOpts { annotations: p.annotations, invert: false, system_fonts: p.system_fonts };
         self
+    }
+
+    /// The `[viewers]` caps the format viewers' previews share with the viewer tab.
+    pub fn with_viewers(mut self, v: &soyuz_core::config::Viewers) -> Self {
+        self.viewers = crate::formats::Caps::from_config(v);
+        self
+    }
+
+    /// The preview switch of a format viewer's family (`None`: the family has no preview,
+    /// e.g. Markdown keeps the text preview).
+    fn view_allows(&self, f: crate::formats::Format) -> bool {
+        use crate::formats::{Family, Format};
+        match f.family() {
+            Family::Scene2D => self.cad,
+            Family::Mesh => self.models,
+            Family::RichDoc => self.office && f != Format::Markdown,
+            Family::Grid => self.data,
+            Family::Info => self.info,
+        }
     }
 
     /// Render width in points for page-like content.
@@ -133,6 +163,9 @@ pub enum RichKind {
     Audio,
     Video,
     Pdf,
+    /// A format viewer family's model (`formats`): drawn by the same painters as the
+    /// viewer tab.
+    View(crate::formats::Format),
 }
 
 #[derive(Clone)]
@@ -188,12 +221,14 @@ pub enum Rich {
         info: Option<Arc<MediaInfo>>,
     },
     Pdf(PdfView),
+    /// A format viewer family's model (`formats::ViewModel`).
+    View(Arc<crate::formats::ViewModel>),
 }
 
 impl Rich {
     /// Text-like content that wants most of the pane height.
     pub fn is_textual(&self) -> bool {
-        matches!(self, Rich::Office(_) | Rich::Epub { .. } | Rich::Font { .. } | Rich::Pdf(_))
+        matches!(self, Rich::Office(_) | Rich::Epub { .. } | Rich::Font { .. } | Rich::Pdf(_) | Rich::View(_))
     }
 }
 
@@ -208,6 +243,14 @@ fn ext_of(name: &str) -> String {
 pub fn route(name: &str, head: &[u8], detected: Kind, lim: &RichLimits) -> Option<RichKind> {
     let ext = ext_of(name);
     let e = ext.as_str();
+    // The format viewers first, once their family is finished (until then the Office and
+    // 3D previews below keep their formats).
+    if let Some(f) = crate::formats::route(name, head)
+        && f.family().ready()
+        && lim.view_allows(f)
+    {
+        return Some(RichKind::View(f));
+    }
     if let Some(k) = preview_office::kind_for_ext(e) {
         return lim.office.then_some(RichKind::Office(k));
     }
@@ -302,6 +345,34 @@ pub fn load(
         RichKind::Audio => audio(reader, len, &ext, path, lim, up, id, stale),
         RichKind::Video => video(reader, len, &ext, path, lim, up, id, ppp, stale),
         RichKind::Pdf => pdf(reader, len, path, lim, up, id, ppp, stale),
+        RichKind::View(f) => view(f, reader, len, lim, stale),
+    }
+}
+
+/// A format viewer's model for the preview (`formats::load_guarded`, `[viewers]` caps).
+fn view(
+    f: crate::formats::Format,
+    reader: &mut dyn ReadSeek,
+    len: u64,
+    lim: &RichLimits,
+    stale: &dyn Fn() -> bool,
+) -> Loaded {
+    use crate::formats::{self, OwnedInput};
+    let kind = f.preview_kind();
+    let cap = lim.viewers.max_file_bytes;
+    if len > cap {
+        return too_large(kind, f.icon(), len, cap, "max_file_mib");
+    }
+    let data = match read_all(reader, cap) {
+        Ok(d) => d,
+        Err(e) => return card(kind, IconId::WarningCircle, tr!("formats-cant-read", format = f.label()), e),
+    };
+    match formats::load_guarded(f, OwnedInput::Bytes(data.into()), &lim.viewers, stale) {
+        Ok(m) => {
+            let facts = m.facts();
+            loaded(kind, Rich::View(Arc::new(m)), facts)
+        }
+        Err(e) => card(kind, f.icon(), tr!("formats-cant-read", format = f.label()), e.to_string()),
     }
 }
 

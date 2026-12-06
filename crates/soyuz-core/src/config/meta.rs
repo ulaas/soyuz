@@ -58,6 +58,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("config/mcp.rs", include_str!("mcp.rs")),
     ("config/monitor.rs", include_str!("monitor.rs")),
     ("config/schema.rs", include_str!("schema.rs")),
+    ("config/viewers.rs", include_str!("viewers.rs")),
     ("entry.rs", include_str!("../entry.rs")),
     ("error.rs", include_str!("../error.rs")),
     ("filter.rs", include_str!("../filter.rs")),

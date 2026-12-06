@@ -180,6 +180,16 @@ extra ones, see [Terminal UI on legacy terminals and in Windows Terminal](#termi
 | PDF: Rotate clockwise | <kbd>R</kbd> *(pdf viewer)* | — | Turn the pages a quarter to the right (view only, the file is not changed) |
 | PDF: Rotate counterclockwise | <kbd>Shift</kbd>+<kbd>R</kbd> *(pdf viewer)* | — | Turn the pages a quarter to the left (view only, the file is not changed) |
 | PDF: Toggle sidebar | <kbd>S</kbd> *(pdf viewer)* | — | Show or hide the page thumbnails and the outline |
+| Viewer: Zoom in | <kbd>+</kbd> *(viewer)* | same | Zoom into the drawing, model, document or sheet |
+| Viewer: Zoom out | <kbd>-</kbd> *(viewer)* | same | Zoom out of the drawing, model, document or sheet |
+| Viewer: Fit | <kbd>F</kbd> *(viewer)* | same | Fit the whole drawing or model in the view |
+| Viewer: Reset view | <kbd>0</kbd> *(viewer)* | same | Back to the starting camera and zoom |
+| Viewer: Toggle sidebar | <kbd>S</kbd> *(viewer)* | same | Show or hide the layers, outline, sheets or statistics |
+| Viewer: Shaded / wireframe | <kbd>W</kbd> *(viewer)* | same | Switch a 3D model between shaded, wireframe and both |
+| Viewer: Next sheet | <kbd>]</kbd> *(viewer)* | same | Show the next sheet of the workbook |
+| Viewer: Previous sheet | <kbd>[</kbd> *(viewer)* | same | Show the previous sheet of the workbook |
+| Viewer: Toggle source | <kbd>U</kbd> *(viewer)* | same | Show the file's own text instead of the rendered view |
+| Viewer: Copy | <kbd>Ctrl</kbd>+<kbd>C</kbd> *(viewer)* | same | Copy the selected cell or the document's text |
 
 ## Terminal UI on legacy terminals and in Windows Terminal
 

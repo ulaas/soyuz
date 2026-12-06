@@ -16,6 +16,7 @@ mod monitor;
 mod pages;
 mod system;
 mod themes_ui;
+mod viewers;
 pub mod widgets;
 
 use std::path::PathBuf;
@@ -66,6 +67,7 @@ pub fn section_icon(sec: Section) -> &'static str {
         Section::TerminalUi => ph::TERMINAL,
         Section::Preview => ph::EYE,
         Section::Editor => ph::NOTE_PENCIL,
+        Section::Viewers => ph::CUBE,
         Section::Monitor => ph::PULSE,
         Section::Keyboard => ph::KEYBOARD,
         Section::Commands => ph::LIGHTNING,
@@ -662,6 +664,7 @@ fn page(ui: &mut Ui, app: &mut SoyuzApp, sec: Section, q: &str) -> bool {
         Section::TerminalUi => pages::terminal_ui(ui, app, q),
         Section::Preview => pages::preview(ui, app, q),
         Section::Editor => editor::editor(ui, app, q),
+        Section::Viewers => viewers::page(ui, app, q),
         Section::Monitor => monitor::page(ui, app, q),
         Section::Keyboard => keybindings::page(ui, app, q),
         Section::Commands => lists::commands(ui, app, q),

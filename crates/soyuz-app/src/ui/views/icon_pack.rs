@@ -44,7 +44,7 @@ const MAX_FILE: u64 = 4 * 1024 * 1024;
 /// At most this many pictures per pack.
 const MAX_ICONS: usize = 512;
 
-const CLASS_KEYS: [(&str, FileClass); 15] = [
+const CLASS_KEYS: [(&str, FileClass); 18] = [
     ("folder", FileClass::Folder),
     ("image", FileClass::Image),
     ("video", FileClass::Video),
@@ -58,6 +58,9 @@ const CLASS_KEYS: [(&str, FileClass); 15] = [
     ("text", FileClass::Text),
     ("exe", FileClass::Exe),
     ("font", FileClass::Font),
+    ("model", FileClass::Model3d),
+    ("cad", FileClass::Cad),
+    ("cert", FileClass::Cert),
     ("link", FileClass::Link),
     ("file", FileClass::Other),
 ];
@@ -408,6 +411,18 @@ fn emblem(class: FileClass, u: f32, v: f32) -> bool {
         FileClass::Slides => u.abs() < 0.6 && v > -0.4 && v < 0.3 && !(u.abs() < 0.48 && v > -0.28 && v < 0.18),
         FileClass::Exe => u.abs() < 0.6 && v.abs() < 0.45 && !(u.abs() < 0.48 && v > -0.2 && v < 0.33),
         FileClass::Font => ((u.abs() - (v + 0.5) * 0.5).abs() < 0.09 && v.abs() < 0.5) || bar(0.15, 0.25),
+        // A cube's outline, a compass's legs, a seal.
+        FileClass::Model3d => {
+            let (a, b) = (u.abs(), v.abs());
+            (a < 0.5 && b < 0.5) && (a > 0.4 || b > 0.4 || (u - v).abs() < 0.08)
+        }
+        FileClass::Cad => {
+            ((u.abs() - (v + 0.5) * 0.45).abs() < 0.08 && v.abs() < 0.5) || (u.powi(2) + (v + 0.5).powi(2)) < 0.02
+        }
+        FileClass::Cert => {
+            let r = (u.powi(2) + (v + 0.1).powi(2)).sqrt();
+            (r - 0.32).abs() < 0.08 || (v > 0.2 && v < 0.6 && (u.abs() - 0.15).abs() < 0.06)
+        }
         FileClass::Link => {
             let r = (u.powi(2) + v.powi(2)).sqrt();
             (r - 0.4).abs() < 0.08 && !(u > 0.0 && v < 0.0)

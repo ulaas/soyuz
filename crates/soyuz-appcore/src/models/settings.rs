@@ -25,6 +25,8 @@ pub enum Section {
     TerminalUi,
     Preview,
     Editor,
+    /// `[viewers]`: the format viewers (CAD, 3D, documents, sheets, certificates, …).
+    Viewers,
     /// `[monitor]`: the system monitor.
     Monitor,
     Keyboard,
@@ -38,7 +40,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Section; 19] = [
+    pub const ALL: [Section; 20] = [
         Section::General,
         Section::Appearance,
         Section::Fonts,
@@ -49,6 +51,7 @@ impl Section {
         Section::TerminalUi,
         Section::Preview,
         Section::Editor,
+        Section::Viewers,
         Section::Monitor,
         Section::Keyboard,
         Section::Commands,
@@ -74,6 +77,7 @@ impl Section {
             Section::TerminalUi => "terminal-ui",
             Section::Preview => "preview",
             Section::Editor => "editor",
+            Section::Viewers => "viewers",
             Section::Monitor => "monitor",
             Section::Keyboard => "keyboard",
             Section::Commands => "commands",
@@ -137,6 +141,7 @@ impl Section {
             Section::TerminalUi => &["tui"],
             Section::Preview => &["preview", "pdf", "media", "git", "search"],
             Section::Editor => &["editor"],
+            Section::Viewers => &["viewers", "preview.cad", "preview.data", "preview.info", "open.viewers_on_enter"],
             Section::Monitor => &["monitor"],
             Section::Keyboard => &["keys"],
             Section::Commands => &["custom_commands"],
@@ -213,6 +218,13 @@ impl Section {
                 c.search.saved = saved;
             }
             Section::Editor => c.editor = d.editor,
+            Section::Viewers => {
+                c.viewers = d.viewers;
+                c.preview.cad = d.preview.cad;
+                c.preview.data = d.preview.data;
+                c.preview.info = d.preview.info;
+                c.open.viewers_on_enter = d.open.viewers_on_enter;
+            }
             Section::Monitor => {
                 // Saved filters are the user's data: keep them.
                 let saved = std::mem::take(&mut c.monitor.saved_filters);

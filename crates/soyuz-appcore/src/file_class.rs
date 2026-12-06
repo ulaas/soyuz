@@ -48,6 +48,12 @@ pub enum FileClass {
     Text,
     Exe,
     Font,
+    /// 3D models (meshes, CAD solids).
+    Model3d,
+    /// 2D CAD drawings.
+    Cad,
+    /// Certificates, keys and certificate requests.
+    Cert,
     Link,
     Other,
 }
@@ -85,6 +91,10 @@ pub fn classify_ext(ext: &str) -> FileClass {
         | "wat" | "asm" | "s" | "ipynb" | "lock" | "env" | "editorconfig" | "gitignore" | "dockerfile" => {
             FileClass::Code
         }
+        "stl" | "obj" | "gltf" | "glb" | "ply" | "3mf" | "fbx" | "dae" | "3ds" | "blend" | "step" | "stp" | "iges"
+        | "igs" | "usdz" | "usd" => FileClass::Model3d,
+        "dxf" | "dwg" | "dwf" | "dgn" => FileClass::Cad,
+        "cer" | "crt" | "der" | "pem" | "csr" | "p7b" | "p7c" | "p12" | "pfx" | "jks" | "keystore" => FileClass::Cert,
         "pdf" => FileClass::Pdf,
         "doc" | "docx" | "odt" | "rtf" | "pages" | "tex" | "epub" | "mobi" | "azw3" | "djvu" | "xps" => FileClass::Doc,
         "xls" | "xlsx" | "xlsm" | "ods" | "csv" | "tsv" | "numbers" | "parquet" => FileClass::Sheet,

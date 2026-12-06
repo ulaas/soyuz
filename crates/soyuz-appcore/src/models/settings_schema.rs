@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use soyuz_core::config::meta::{self, Kind, Schema};
-use soyuz_core::config::{Config, Pdf, TuiSection};
+use soyuz_core::config::{Config, Pdf, TuiSection, Viewers, ViewersGrid, ViewersMesh};
 
 use crate::models::settings::Section;
 
@@ -205,6 +205,20 @@ pub const HINTS: &[(&str, Hint)] = &[
     ("pdf.cache_mib", Hint::Range(Pdf::CACHE_MIB_MIN as f64, Pdf::CACHE_MIB_MAX as f64)),
     ("pdf.render_timeout_secs", Hint::Range(Pdf::RENDER_TIMEOUT_MIN as f64, Pdf::RENDER_TIMEOUT_MAX as f64)),
     ("pdf.max_file_mib", Hint::Range(Pdf::MAX_FILE_MIB_MIN as f64, Pdf::MAX_FILE_MIB_MAX as f64)),
+    ("viewers.max_file_mib", Hint::Range(Viewers::MAX_FILE_MIB_MIN as f64, Viewers::MAX_FILE_MIB_MAX as f64)),
+    ("viewers.max_entities", Hint::Range(Viewers::MAX_ENTITIES_MIN as f64, Viewers::MAX_ENTITIES_MAX as f64)),
+    ("viewers.max_cells", Hint::Range(Viewers::MAX_CELLS_MIN as f64, Viewers::MAX_CELLS_MAX as f64)),
+    ("viewers.max_depth", Hint::Range(Viewers::MAX_DEPTH_MIN as f64, Viewers::MAX_DEPTH_MAX as f64)),
+    ("viewers.parse_timeout_secs", Hint::Range(Viewers::PARSE_TIMEOUT_MIN as f64, Viewers::PARSE_TIMEOUT_MAX as f64)),
+    (
+        "viewers.mesh_view.gpu_max_triangles",
+        Hint::Range(ViewersMesh::GPU_MAX_TRIANGLES_MIN as f64, ViewersMesh::GPU_MAX_TRIANGLES_MAX as f64),
+    ),
+    ("viewers.mesh_view.msaa", Hint::Range(ViewersMesh::MSAA_MIN as f64, ViewersMesh::MSAA_MAX as f64)),
+    (
+        "viewers.grid.max_col_width",
+        Hint::Range(ViewersGrid::MAX_COL_WIDTH_MIN as f64, ViewersGrid::MAX_COL_WIDTH_MAX as f64),
+    ),
     ("ai.scope.max_read_kib", Hint::Range(16.0, 4096.0)),
     ("ai.request_timeout_secs", Hint::Range(5.0, 600.0)),
     ("ai.idle_timeout_secs", Hint::Range(10.0, 900.0)),
@@ -785,6 +799,32 @@ mod tests {
         let mut rows: Vec<&str> = table("pdf").unwrap().rows.iter().map(|r| r.name.as_str()).collect();
         rows.sort_unstable();
         assert_eq!(rows, keys.keys().map(String::as_str).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn viewer_ranges_and_enums_match_the_schema() {
+        let int = |p: &str| match row(p).unwrap_or_else(|| panic!("{p}")).kind {
+            FieldKind::Int { min, max } => (min.unwrap(), max.unwrap()),
+            ref k => panic!("{p}: {k:?}"),
+        };
+        assert_eq!(int("viewers.max_file_mib"), (Viewers::MAX_FILE_MIB_MIN as i64, Viewers::MAX_FILE_MIB_MAX as i64));
+        assert_eq!(int("viewers.max_depth"), (Viewers::MAX_DEPTH_MIN as i64, Viewers::MAX_DEPTH_MAX as i64));
+        assert_eq!(int("viewers.mesh_view.msaa"), (1, 8));
+        let names = |p: &str| match &row(p).unwrap().kind {
+            FieldKind::Enum { values } => values.iter().map(|(v, _)| v.clone()).collect::<Vec<_>>(),
+            k => panic!("{p}: {k:?}"),
+        };
+        assert_eq!(names("viewers.external_links"), ["ask", "open", "off"]);
+        assert_eq!(names("viewers.mesh_view.renderer"), ["auto", "gpu", "cpu"]);
+        assert_eq!(names("viewers.mesh_view.display"), ["shaded", "wireframe", "both"]);
+        assert_eq!(names("viewers.mesh_view.up_axis"), ["z", "y"]);
+        assert_eq!(names("viewers.cad_view.background"), ["theme", "dark", "light"]);
+        // The page owns the whole table plus the borrowed preview / open switches.
+        let rows: Vec<String> =
+            tables_of(Section::Viewers).iter().flat_map(|t| t.rows.iter().map(|r| r.path.clone())).collect();
+        for p in ["viewers.cad", "viewers.grid.frozen_header", "preview.data", "open.viewers_on_enter"] {
+            assert!(rows.iter().any(|r| r == p), "{p}: {rows:?}");
+        }
     }
 
     #[test]

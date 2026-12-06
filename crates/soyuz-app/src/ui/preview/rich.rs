@@ -51,6 +51,8 @@ pub fn show(ui: &mut Ui, rect: Rect, rich: &Rich, entry: &EntryInfo, interactive
             video(ui, rect, entry, poster.as_ref(), note.as_deref(), info.as_deref(), &p)
         }
         Rich::Pdf(v) => return pdf(ui, rect, v, id, &p, interactive),
+        // The format viewers' families: the viewer tab's painters.
+        Rich::View(m) => crate::ui::editors::view::preview(ui, rect, m, id, interactive),
     }
     None
 }

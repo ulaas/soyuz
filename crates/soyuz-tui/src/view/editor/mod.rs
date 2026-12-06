@@ -32,6 +32,7 @@ pub mod image;
 pub mod layout;
 pub mod pdf;
 pub mod text;
+pub mod view;
 
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -124,6 +125,8 @@ pub enum TabKind {
     Hex,
     Image,
     Pdf,
+    /// A format viewer (`DocKind::View`).
+    View,
 }
 
 /// One document tab.
@@ -295,6 +298,7 @@ fn prepare_editor(core: &mut AppCore, st: &mut crate::input::editor::State, regi
                 DocKind::Hex(_) => TabKind::Hex,
                 DocKind::Image(_) => TabKind::Image,
                 DocKind::Pdf(_) => TabKind::Pdf,
+                DocKind::View(_) => TabKind::View,
             },
             active: i == active,
             dirty: d.is_dirty(),
@@ -379,6 +383,12 @@ fn prepare_editor(core: &mut AppCore, st: &mut crate::input::editor::State, regi
                         v.field_error = None;
                     }
                 }
+                DocKind::View(w) => {
+                    if std::mem::take(&mut w.focus_request) {
+                        st.focused = true;
+                        v.bar = Bar::Text;
+                    }
+                }
                 _ => {}
             }
             let save_as = st.save_as.as_mut().filter(|s| s.doc == d.id);
@@ -401,6 +411,10 @@ fn prepare_editor(core: &mut AppCore, st: &mut crate::input::editor::State, regi
                     BodyVm::Text(text::prepare(t, v, save_as, body, &env))
                 }
                 DocKind::Hex(h) => BodyVm::Hex(hex::prepare(h, v, save_as, body, focused, &keys.notice)),
+                DocKind::View(w) => match view::lines(w, &d.name) {
+                    None => BodyVm::Loading,
+                    Some(lines) => BodyVm::Message(lines),
+                },
                 DocKind::Pdf(p) => {
                     use soyuz_appcore::editors::pdf::Status;
                     p.field_focus = focused && matches!(v.bar, Bar::Find | Bar::Goto);
@@ -593,6 +607,7 @@ fn draw_tabs(buf: &mut Buffer, r: Rect, m: &EditorVm, theme: &TuiTheme, hits: &m
             (TabKind::Hex, _) => "H",
             (TabKind::Image, _) => "I",
             (TabKind::Pdf, _) => "P",
+            (TabKind::View, _) => "V",
             (TabKind::Failed, _) => "!",
             (TabKind::Loading, true) => ".",
             (TabKind::Loading, false) => "…",

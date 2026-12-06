@@ -27,8 +27,9 @@
 //! * `mark:<label>` — log a marker line (`SOYUZ_SCRIPT: mark <label>`), e.g. where the
 //!   frame-budget test starts counting;
 //! * `smart:<name>` — open a smart folder (`smart:` alone: the new smart folder dialog);
-//! * `edit:<path>` — open a file in the built-in editor; `editor:<command>` — drive it
-//!   (see `editors::devscript`);
+//! * `edit:<path>` — open a file in the built-in editor; `view:<path>` — in its format
+//!   viewer (even before the family is finished); `editor:<command>` — drive it (see
+//!   `editors::devscript`, `editor:view=…` for the format viewers);
 //! * `ai:<prompt>` — the assistant (see `ai::state::script`);
 //! * `ws:<verb> [arg]` — workspaces (see `models::workspaces::devscript`);
 //! * `quit`;
@@ -435,7 +436,7 @@ impl Runner {
                     core.cmds.push(Cmd::Smart(SmartCmd::Open { index, new_tab: false }));
                 }
             }
-            "edit" | "editor" => crate::editors::devscript(core, host, verb, arg),
+            "edit" | "editor" | "view" => crate::editors::devscript(core, host, verb, arg),
             "ai" => crate::ai::state::script(core, host, arg),
             _ => match step.parse::<Action>() {
                 Ok(a) => core.cmds.push(Cmd::Action(a)),

@@ -35,6 +35,7 @@ impl Default for Config {
             media: Media::default(),
             editor: Editor::default(),
             pdf: Pdf::default(),
+            viewers: super::viewers::Viewers::default(),
             git: Git::default(),
             sync: SyncSection::default(),
             updates: Updates::default(),
@@ -259,6 +260,7 @@ impl Default for OpenSection {
             elevate_when_required: true,
             palette_apps: true,
             pdf_in_viewer: false,
+            viewers_on_enter: false,
             default_apps: Vec::new(),
             programs: Vec::new(),
             last_used: BTreeMap::new(),
@@ -437,6 +439,9 @@ impl Default for Preview {
             epub: true,
             fonts: true,
             models: true,
+            cad: true,
+            data: true,
+            info: true,
             model_turntable: true,
             audio_waveform: true,
             audio_playback: true,
@@ -585,7 +590,7 @@ const DIGITS: [KeyName; 9] = [
 /// Bindings shared by both presets.
 fn common(km: &mut Keymap) {
     use Action as A;
-    use KeyContext::{Editor as E, FileList as L, Global as G, Pdf as D, Player as P};
+    use KeyContext::{Editor as E, FileList as L, Global as G, Pdf as D, Player as P, Viewer as V};
     let mut b = |ctx, action, mods, key| km.bind(ctx, action, KeyChord::new(mods, key));
 
     // Global
@@ -724,6 +729,20 @@ fn common(km: &mut Keymap) {
     b(D, A::PdfRotateCw, NONE, KeyName::R);
     b(D, A::PdfRotateCcw, SHIFT, KeyName::R);
     b(D, A::PdfToggleSidebar, NONE, KeyName::S);
+
+    // The format viewers while a viewer document has the keyboard (like the PDF viewer's;
+    // find / close / next document come from the editor's chords). Not Ctrl+= / Ctrl+- /
+    // Ctrl+0: those zoom the UI.
+    b(V, A::ViewerZoomIn, NONE, KeyName::Plus);
+    b(V, A::ViewerZoomOut, NONE, KeyName::Minus);
+    b(V, A::ViewerFit, NONE, KeyName::F);
+    b(V, A::ViewerResetView, NONE, KeyName::Num0);
+    b(V, A::ViewerToggleSidebar, NONE, KeyName::S);
+    b(V, A::ViewerToggleWireframe, NONE, KeyName::W);
+    b(V, A::ViewerNextSheet, NONE, KeyName::CloseBracket);
+    b(V, A::ViewerPrevSheet, NONE, KeyName::OpenBracket);
+    b(V, A::ViewerToggleSource, NONE, KeyName::U);
+    b(V, A::ViewerCopy, CTRL, KeyName::C);
 }
 
 /// Build the key map for a preset (before `[keys.bindings]` overrides).
@@ -946,6 +965,36 @@ mod tests {
             assert!(km.bindings.keys().all(|(c, a)| !a.is_pdf() || *c == KeyContext::Pdf), "{p:?}");
             // The UI zoom keeps its chords.
             assert_eq!(km.lookup(KeyContext::Pdf, ch("Ctrl+=")), Some(&Action::UiZoomIn), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn viewer_keys_in_every_preset() {
+        let ch = |s: &str| s.parse::<KeyChord>().unwrap();
+        for p in KeyPreset::ALL {
+            let km = preset(p);
+            let at = |s: &str| km.lookup(KeyContext::Viewer, ch(s)).cloned();
+            assert_eq!(at("+"), Some(Action::ViewerZoomIn), "{p:?}");
+            assert_eq!(at("-"), Some(Action::ViewerZoomOut), "{p:?}");
+            assert_eq!(at("F"), Some(Action::ViewerFit), "{p:?}");
+            assert_eq!(at("0"), Some(Action::ViewerResetView), "{p:?}");
+            assert_eq!(at("S"), Some(Action::ViewerToggleSidebar), "{p:?}");
+            assert_eq!(at("W"), Some(Action::ViewerToggleWireframe), "{p:?}");
+            assert_eq!(at("]"), Some(Action::ViewerNextSheet), "{p:?}");
+            assert_eq!(at("["), Some(Action::ViewerPrevSheet), "{p:?}");
+            assert_eq!(at("U"), Some(Action::ViewerToggleSource), "{p:?}");
+            assert_eq!(at("Ctrl+C"), Some(Action::ViewerCopy), "{p:?}");
+            // Every viewer command is bound in the viewer's context only, and each chord
+            // there means one command.
+            assert!(km.bindings.keys().all(|(c, a)| !a.is_viewer() || *c == KeyContext::Viewer), "{p:?}");
+            let mut seen = std::collections::HashSet::new();
+            for ((c, _), chords) in &km.bindings {
+                if *c == KeyContext::Viewer {
+                    assert!(chords.iter().all(|k| seen.insert(*k)), "{p:?}: a viewer chord is bound twice");
+                }
+            }
+            // The UI zoom keeps its chords.
+            assert_eq!(km.lookup(KeyContext::Viewer, ch("Ctrl+=")), Some(&Action::UiZoomIn), "{p:?}");
         }
     }
 

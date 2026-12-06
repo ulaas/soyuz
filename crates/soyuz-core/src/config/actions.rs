@@ -138,6 +138,9 @@ define_actions! {
         PdfZoomIn, PdfZoomOut, PdfZoomActual, PdfFitWidth, PdfFitPage, PdfNextPage, PdfPrevPage,
         PdfFirstPage, PdfLastPage, PdfRotateCw, PdfRotateCcw, PdfToggleSidebar,
         PdfToggleDarkPages,
+        // The format viewers (`KeyContext::Viewer`, see [`Action::is_viewer`]).
+        ViewerZoomIn, ViewerZoomOut, ViewerFit, ViewerResetView, ViewerToggleSidebar,
+        ViewerToggleWireframe, ViewerNextSheet, ViewerPrevSheet, ViewerToggleSource, ViewerCopy,
     ],
     Jobs: [
         JobsPauseAll, JobsResumeAll, JobsCancelAll, JobsClearFinished, JobsShowHistory,
@@ -280,6 +283,27 @@ impl Action {
                 | A::PdfRotateCcw
                 | A::PdfToggleSidebar
                 | A::PdfToggleDarkPages
+        )
+    }
+
+    /// A command of the format viewers (CAD, 3D, documents, sheets, info cards): bound in
+    /// `KeyContext::Viewer` and run while a viewer document has the keyboard (or from the
+    /// palette, on the active viewer document). Each family takes the ones that mean
+    /// something to it (wireframe in 3D, sheets in a workbook, …).
+    pub fn is_viewer(&self) -> bool {
+        use Action as A;
+        matches!(
+            self,
+            A::ViewerZoomIn
+                | A::ViewerZoomOut
+                | A::ViewerFit
+                | A::ViewerResetView
+                | A::ViewerToggleSidebar
+                | A::ViewerToggleWireframe
+                | A::ViewerNextSheet
+                | A::ViewerPrevSheet
+                | A::ViewerToggleSource
+                | A::ViewerCopy
         )
     }
 

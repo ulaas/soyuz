@@ -58,6 +58,10 @@ written as a list of quoted values is an enumeration: use one of them.
 - [`[media]`](#media)
 - [`[editor]`](#editor)
 - [`[pdf]`](#pdf)
+- [`[viewers]`](#viewers)
+- [`[viewers.mesh_view]`](#viewersmesh_view)
+- [`[viewers.cad_view]`](#viewerscad_view)
+- [`[viewers.grid]`](#viewersgrid)
 - [`[git]`](#git)
 - [`[sync]`](#sync)
 - [`[updates]`](#updates)
@@ -374,6 +378,7 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `elevate_when_required` | boolean | `true` | Windows: Enter / double-click on a program that needs administrator rights (its manifest asks for them, e.g. most installers) starts it through the UAC prompt; off = it fails with an error and only "Run as administrator" starts it. |
 | `palette_apps` | boolean | `true` | The command palette also lists the applications installed on the system (the Start menu and Store apps on Windows, desktop entries on Linux, the Applications folders on macOS): type a name to start one, or `!` to list only apps; off = neither. |
 | `pdf_in_viewer` | boolean | `false` | Enter / double-click (Open) on a PDF opens it in Soyuz's PDF viewer instead of the default application; off = the default application (F4 opens the viewer either way). |
+| `viewers_on_enter` | boolean | `false` | Enter / double-click (Open) on a file a built-in viewer shows (`[viewers]`: drawings, 3D models, documents, spreadsheets, certificates, …) opens it in that viewer instead of the default application; off = the default application (F4 opens the viewer either way). |
 | `last_used` | table: name → string | `{}` | The application last chosen in Open with…, by extension (its `id`, else its program path; `"."` for files without an extension). Written by Soyuz. |
 
 ## `[[open.default_apps]]`
@@ -516,6 +521,9 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `epub` | boolean | `true` | EPUB title, author, cover and table of contents. |
 | `fonts` | boolean | `true` | Font specimens (ttf / otf / ttc / woff). |
 | `models` | boolean | `true` | glTF / GLB / STL / OBJ quick render. |
+| `cad` | boolean | `true` | CAD drawings (DXF, and the version facts of DWG files) in the preview pane and Quick Look. |
+| `data` | boolean | `true` | Tables in the preview pane and Quick Look: CSV / TSV files and the built-in spreadsheet viewer's sheets. |
+| `info` | boolean | `true` | Certificates, SSH public keys, torrents, calendars and contacts as fact cards in the preview pane and Quick Look. |
 | `model_turntable` | boolean | `true` | Slowly spin 3D models until they are dragged (off with reduced motion too). |
 | `audio_waveform` | boolean | `true` | Decode audio for a waveform image. |
 | `audio_playback` | boolean | `true` | Play / pause / seek audio in the preview. |
@@ -588,6 +596,57 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `max_file_mib` | integer | `512` | Largest PDF the viewer opens (MiB, 16–16384). The whole file is read into memory. Previews, thumbnails and search keep `[preview] max_document_mib`. |
 | `external_links` | `"ask"` \| `"open"` \| `"off"` | `"ask"` | Clicking a web link in a document (http, https and mailto only; other links never open): `ask` first, `open` at once, or `off` (ignored). (`ask`: Ask before opening the link; `open`: Open the link at once (default browser or mail program); `off`: Web links do nothing) |
 | `remember_position` | boolean | `true` | Remember the page, zoom and rotation of each document for this session. |
+
+## `[viewers]`
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `cad` | boolean | `true` | DXF drawings (and the version facts of DWG files) open in the CAD viewer; off = as text / hex. |
+| `mesh` | boolean | `true` | STL, OBJ, glTF / GLB, PLY, 3MF and OFF models open in the 3D viewer; off = as text / hex. |
+| `documents` | boolean | `true` | DOCX, ODT, RTF and Markdown open in the document viewer; off = as text / hex. |
+| `spreadsheets` | boolean | `true` | XLSX, XLSM, XLSB, XLS and ODS open in the spreadsheet viewer; off = as hex. |
+| `csv_grid` | boolean | `true` | CSV and TSV files open as a table; off = in the text editor. |
+| `certificates` | boolean | `true` | Certificates, PEM bundles, certificate requests and SSH public keys open in the certificate viewer; off = as text / hex. |
+| `torrents` | boolean | `true` | `.torrent` files open in the torrent viewer; off = as hex. |
+| `calendar_contacts` | boolean | `true` | iCalendar (`.ics`) and vCard (`.vcf`) files open as events / contacts; off = as text. |
+| `max_file_mib` | integer | `256` | Files larger than this are not parsed (MiB, 1–16384). |
+| `max_entities` | integer | `2000000` | Most drawing entities, triangles or vertices a model may have (10 000–50 000 000). |
+| `max_cells` | integer | `5000000` | Most spreadsheet cells read from one sheet (10 000–100 000 000). |
+| `max_depth` | integer | `64` | Deepest nesting a parser follows (blocks in blocks, XML / JSON depth; 8–256). |
+| `parse_timeout_secs` | integer | `20` | A parse taking longer than this is abandoned (seconds, 2–300). |
+| `external_links` | `"ask"` \| `"open"` \| `"off"` | `"ask"` | Clicking a web link in a document (http, https and mailto only): `ask` first, `open` at once, or `off` (ignored). (`ask`: Ask before opening the link; `open`: Open the link at once (default browser or mail program); `off`: Links do nothing) |
+
+## `[viewers.mesh_view]`
+
+`[viewers.mesh_view]`: the 3D viewer.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `renderer` | `"auto"` \| `"gpu"` \| `"cpu"` | `"auto"` | `auto` draws on the GPU when the wgpu renderer runs and the model has at most `gpu_max_triangles`, else on the CPU; `gpu` / `cpu` force one (`gpu` still falls back to the CPU without wgpu). (`auto`: The GPU when available and the model fits, else the CPU; `gpu`: The GPU (the CPU without the wgpu renderer); `cpu`: Always the CPU rasterizer) |
+| `display` | `"shaded"` \| `"wireframe"` \| `"both"` | `"shaded"` | How a model is drawn when it opens: `shaded`, `wireframe` or `both`. (`shaded`: Lit, filled surfaces; `wireframe`: Edges only; `both`: Shaded with the edges drawn over it) |
+| `gpu_max_triangles` | integer | `5000000` | Models with more triangles than this are drawn decimated on the CPU (10 000– 50 000 000). |
+| `up_axis` | `"z"` \| `"y"` | `"z"` | Which axis points up for formats that do not say (STL, OBJ, PLY, OFF): `z` (CAD and 3D printing) or `y`. glTF is always Y-up and 3MF always Z-up. (`z`: +Z points up; `y`: +Y points up) |
+| `show_axes` | boolean | `true` | Draw the axis gizmo and the ground grid. |
+| `msaa` | integer | `4` | Multisample anti-aliasing of the GPU view (1, 2, 4 or 8 samples). |
+
+## `[viewers.cad_view]`
+
+`[viewers.cad_view]`: the CAD viewer.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `background` | `"theme"` \| `"dark"` \| `"light"` | `"theme"` | Drawing background: `theme` (the app's surface colour), `dark` (black, as in most CAD programs) or `light` (white paper). (`theme`: The app theme's surface colour; `dark`: Black; `light`: White) |
+| `hatch_fill` | boolean | `true` | Fill solid hatches (off = their outlines only). |
+| `lineweights` | boolean | `true` | Draw entity line weights (off = every line one pixel wide). |
+
+## `[viewers.grid]`
+
+`[viewers.grid]`: the spreadsheet / CSV viewer.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `frozen_header` | boolean | `true` | Keep the first row in view while scrolling (when it looks like a header). |
+| `max_col_width` | float | `360.0` | Widest a column grows to fit its contents (points, 60–1200). |
 
 ## `[git]`
 

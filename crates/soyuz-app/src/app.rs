@@ -60,6 +60,7 @@ impl SoyuzApp {
         crate::ui::native_chrome::init(cc, &config, transparent);
         crate::ui::dnd::linux_dnd::init(cc);
         crate::ui::preview::video_gpu::init(cc);
+        crate::ui::editors::view::mesh_gpu::init(cc);
         crate::ui::text_clipboard::install(&cc.egui_ctx);
         // Debug hook: scripted runs that copy and paste leave the user's clipboard alone.
         if std::env::var_os("SOYUZ_NO_SYSTEM_CLIPBOARD").is_some() {

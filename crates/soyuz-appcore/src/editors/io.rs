@@ -27,6 +27,9 @@ pub enum Want {
     Auto,
     Text,
     Hex,
+    /// The format viewer (`crate::formats`) even when the family is not finished or its
+    /// `[viewers]` switch is off; files no viewer reads open as with `Auto`.
+    View,
 }
 
 pub enum LoadResult {
@@ -39,6 +42,12 @@ pub enum LoadResult {
     Image(super::image::Loaded),
     /// A PDF (`%PDF-` near the start): the viewer opens it on its own workers.
     Pdf {
+        len: u64,
+    },
+    /// A format a viewer family reads (`crate::formats::route`): the viewer parses it on
+    /// its own worker ([`super::view::ViewDoc`]).
+    View {
+        format: crate::formats::Format,
         len: u64,
     },
     Error(String),
@@ -101,6 +110,8 @@ pub fn is_pdf_head(path: &Path, head: &[u8]) -> bool {
 pub struct Limits {
     pub max_text_bytes: u64,
     pub max_image_mp: u32,
+    /// `[viewers]`: which formats open in a viewer, and the largest file it parses.
+    pub viewers: crate::formats::Caps,
 }
 
 pub fn spawn_load(doc: u64, path: PathBuf, want: Want, limits: Limits, reload: bool, tx: Sender<Msg>, wake: Wake) {
@@ -138,6 +149,14 @@ fn load(path: &Path, want: Want, limits: &Limits) -> LoadResult {
     if want == Want::Auto && is_pdf_head(path, &head) {
         return LoadResult::Pdf { len };
     }
+    // The format viewers, before the text sniff (CSV, ICS and PEM look like text).
+    if let Some(format) = view_format(path, &head, want, &limits.viewers) {
+        if len > limits.viewers.max_file_bytes {
+            let cap = limits.viewers.max_file_bytes;
+            return LoadResult::Error(crate::formats::LoadError::TooLarge { len, cap }.to_string());
+        }
+        return LoadResult::View { format, len };
+    }
     let text = want == Want::Text || crate::services::preview_text::looks_like_text(&head);
     if !text {
         return LoadResult::Hex { len, too_large: false };
@@ -151,6 +170,17 @@ fn load(path: &Path, want: Want, limits: &Limits) -> LoadResult {
             LoadResult::Text(Box::new(super::text::TextDoc::new(&name, encoding::decode(&bytes))))
         }
         Err(e) => LoadResult::Error(e.to_string()),
+    }
+}
+
+/// The viewer format of `path` for `want`: with [`Want::Auto`] only a finished family
+/// with its `[viewers]` switch on; [`Want::View`] takes any routed format.
+fn view_format(path: &Path, head: &[u8], want: Want, caps: &crate::formats::Caps) -> Option<crate::formats::Format> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    match want {
+        Want::View => crate::formats::route(&name, head),
+        Want::Auto => crate::formats::route_enabled(&name, head, caps, crate::formats::Family::ready),
+        Want::Text | Want::Hex => None,
     }
 }
 
@@ -329,7 +359,7 @@ mod tests {
     use super::*;
 
     fn limits() -> Limits {
-        Limits { max_text_bytes: 1024, max_image_mp: 10 }
+        Limits { max_text_bytes: 1024, max_image_mp: 10, viewers: crate::formats::Caps::default() }
     }
 
     #[test]
@@ -381,6 +411,36 @@ trailer << >>
         std::fs::write(&txt, &junky).unwrap();
         assert!(matches!(load(&txt, Want::Auto, &limits()), LoadResult::Text(_)), "a note mentioning %PDF-");
         assert!(!is_pdf_head(&named, &[b' '; 2000]));
+    }
+
+    #[test]
+    fn viewer_formats_route_before_the_text_sniff() {
+        use crate::formats::{Caps, Family, Format};
+        let dir = tempfile::tempdir().unwrap();
+        let csv = dir.path().join("t.csv");
+        std::fs::write(&csv, "a,b\n1,2\n").unwrap();
+        // `Want::View` always routes; `Auto` only once the family is finished.
+        assert!(matches!(load(&csv, Want::View, &limits()), LoadResult::View { format: Format::Csv, len: 8 }));
+        let auto = load(&csv, Want::Auto, &limits());
+        if Family::Grid.ready() {
+            assert!(matches!(auto, LoadResult::View { format: Format::Csv, .. }));
+        } else {
+            assert!(matches!(auto, LoadResult::Text(_)), "the text editor keeps CSV until the grid is ready");
+        }
+        // Text / Hex still override; the routing helper follows the switches.
+        assert!(matches!(load(&csv, Want::Text, &limits()), LoadResult::Text(_)));
+        assert!(matches!(load(&csv, Want::Hex, &limits()), LoadResult::Hex { .. }));
+        let head = std::fs::read(&csv).unwrap();
+        let off = Caps { csv_grid: false, ..Caps::default() };
+        assert_eq!(view_format(&csv, &head, Want::View, &off), Some(Format::Csv), "View ignores the switch");
+        assert_eq!(crate::formats::route_enabled("t.csv", &head, &off, |_| true), None);
+        // Over `[viewers] max_file_mib`: an error, not a hang.
+        let small = Limits { viewers: Caps { max_file_bytes: 4, ..Caps::default() }, ..limits() };
+        assert!(matches!(load(&csv, Want::View, &small), LoadResult::Error(_)));
+        // PEM text with a .txt name still reaches the viewer (magic wins).
+        let pem = dir.path().join("cert.txt");
+        std::fs::write(&pem, "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n").unwrap();
+        assert!(matches!(load(&pem, Want::View, &limits()), LoadResult::View { format: Format::Pem, .. }));
     }
 
     #[test]

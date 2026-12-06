@@ -15,6 +15,7 @@ pub mod migrate;
 pub mod monitor;
 pub mod preserve;
 pub mod schema;
+pub mod viewers;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -38,6 +39,9 @@ pub use monitor::{
 };
 pub use preserve::{rebase, to_string_preserving};
 pub use schema::*;
+pub use viewers::{
+    CadBackground, MeshDisplay, MeshRenderer, UpAxis, ViewerLinks, Viewers, ViewersCad, ViewersGrid, ViewersMesh,
+};
 
 use crate::error::{FsError, FsErrorKind};
 

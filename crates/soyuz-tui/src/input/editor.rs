@@ -642,6 +642,10 @@ fn doc_event(app: &mut App, id: u64, ev: &InputEvent) {
         }
         return;
     }
+    // A format viewer is read-only: its keys come from the core (`KeyContext::Viewer`).
+    if matches!(d.kind, DocKind::View(_)) {
+        return;
+    }
     if let DocKind::Image(i) = &mut d.kind {
         // The core's image keys (rotate, flip, crop, undo / redo); the terminal fits the
         // image, so its zoom keys change nothing here.

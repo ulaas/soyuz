@@ -9,6 +9,7 @@ pub mod crash;
 pub mod filemanager1;
 pub mod folder_colors;
 pub mod git;
+pub mod guard;
 pub mod index;
 pub mod instance;
 pub mod jobs;

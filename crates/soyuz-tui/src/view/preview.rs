@@ -655,6 +655,10 @@ fn rich_body(r: &Rich, loaded: &Loaded, entry: &EntryInfo, scroll: &mut usize, w
             let lines = summary(loaded, &["Family", "Style", "Format"]).into_iter().collect();
             picture(pics, lines)
         }
+        Rich::View(m) => {
+            let (title, body) = crate::view::editor::view::preview(m);
+            Body::Message { title, body }
+        }
         Rich::Office(_) | Rich::Epub { .. } | Rich::Font { .. } | Rich::Model { .. } => rich_msg(),
     }
 }

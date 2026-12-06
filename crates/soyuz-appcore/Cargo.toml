@@ -61,6 +61,10 @@ lopdf.workspace = true
 # The built-in PDF engine (`services::pdf`); pdfium above is the optional alternative.
 hayro.workspace = true
 quick-xml.workspace = true
+# Format viewers (`formats::grid`, `formats::info`): spreadsheets, OLE compound files, X.509.
+calamine.workspace = true
+cfb.workspace = true
+x509-cert.workspace = true
 skrifa.workspace = true
 ab_glyph.workspace = true
 wuff.workspace = true

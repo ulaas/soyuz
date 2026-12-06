@@ -74,7 +74,12 @@ impl Bucket {
             FileClass::Code => Bucket::Code,
             FileClass::Pdf | FileClass::Doc | FileClass::Sheet | FileClass::Slides | FileClass::Text => Bucket::Docs,
             FileClass::Exe => Bucket::Exe,
-            FileClass::Font | FileClass::Link | FileClass::Other => Bucket::Other,
+            FileClass::Font
+            | FileClass::Model3d
+            | FileClass::Cad
+            | FileClass::Cert
+            | FileClass::Link
+            | FileClass::Other => Bucket::Other,
         }
     }
 

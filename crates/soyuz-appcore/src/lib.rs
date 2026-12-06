@@ -26,6 +26,7 @@ pub mod core;
 pub mod devscript;
 pub mod editors;
 pub mod file_class;
+pub mod formats;
 pub mod geom;
 pub mod host;
 pub mod icon;

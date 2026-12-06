@@ -130,3 +130,108 @@ path = "fuzz_targets/mcp_strings.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "dxf"
+path = "fuzz_targets/dxf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mesh_stl"
+path = "fuzz_targets/mesh_stl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mesh_obj"
+path = "fuzz_targets/mesh_obj.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mesh_ply"
+path = "fuzz_targets/mesh_ply.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mesh_3mf"
+path = "fuzz_targets/mesh_3mf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "gltf"
+path = "fuzz_targets/gltf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xlsx"
+path = "fuzz_targets/xlsx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "xls_biff"
+path = "fuzz_targets/xls_biff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "csv"
+path = "fuzz_targets/csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rtf"
+path = "fuzz_targets/rtf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "docx"
+path = "fuzz_targets/docx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "odt"
+path = "fuzz_targets/odt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "x509"
+path = "fuzz_targets/x509.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bencode"
+path = "fuzz_targets/bencode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ics_vcf"
+path = "fuzz_targets/ics_vcf.rs"
+test = false
+doc = false
+bench = false

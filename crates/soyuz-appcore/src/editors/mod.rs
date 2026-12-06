@@ -4,8 +4,9 @@
 //! * Open with `Action::OpenInEditor` (F4 in the file list, "Edit in Soyuz" in the
 //!   context menu, the palette). Text files open in the text editor, images in the image
 //!   editor, PDFs in the PDF viewer ([`pdf`]; "Open as hex" reopens one with
-//!   [`Want::Hex`]), everything else (and text over `[editor] max_text_mib`) in the hex
-//!   editor.
+//!   [`Want::Hex`]), the formats of a finished viewer family in the format viewers
+//!   ([`view`], `crate::formats`), everything else (and text over `[editor] max_text_mib`)
+//!   in the hex editor.
 //! * All file I/O runs on worker threads ([`io`]); saving optionally puts the previous
 //!   version in the trash first (`[editor] backup_to_trash`) and then writes atomically.
 //! * Open files are watched: a clean document reloads by itself, a modified one shows a
@@ -23,6 +24,7 @@ pub mod image;
 pub mod io;
 pub mod pdf;
 pub mod text;
+pub mod view;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -75,6 +77,8 @@ pub enum DocKind {
     Image(Box<image::ImageDoc>),
     /// The PDF viewer (read-only).
     Pdf(Box<pdf::PdfDoc>),
+    /// A format viewer (read-only): CAD, 3D, document, sheet or info card.
+    View(Box<view::ViewDoc>),
 }
 
 /// The file changed on disk while the document had unsaved changes.
@@ -115,6 +119,7 @@ impl Doc {
             DocKind::Hex(h) => h.focus_request = true,
             DocKind::Image(i) => i.focus_request = true,
             DocKind::Pdf(p) => p.focus_request = true,
+            DocKind::View(v) => v.focus_request = true,
             _ => {}
         }
     }
@@ -299,6 +304,27 @@ pub fn open_pdf_in_viewer(app: &mut AppCore, path: &Path) -> bool {
     true
 }
 
+/// Enter / Open on a file with a built-in viewer: a PDF with `[open] pdf_in_viewer`
+/// ([`open_pdf_in_viewer`]), or a format a finished viewer family reads (by its name, the
+/// `[viewers]` switch on) with `[open] viewers_on_enter`. `false`: open it with the default
+/// application.
+pub fn open_in_viewer(app: &mut AppCore, path: &Path) -> bool {
+    if open_pdf_in_viewer(app, path) {
+        return true;
+    }
+    if !app.config.open.viewers_on_enter {
+        return false;
+    }
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let caps = crate::formats::Caps::from_config(&app.config.viewers);
+    if crate::formats::route_enabled(&name, b"", &caps, crate::formats::Family::ready).is_none() {
+        return false;
+    }
+    crate::services::recent::opened_file(path);
+    open_path(app, path, Want::Auto);
+    true
+}
+
 /// The locked PDF document `idx` asks for its password (the archive password prompt;
 /// typing one reopens the document).
 pub fn ask_pdf_password(app: &mut AppCore, idx: usize) {
@@ -321,10 +347,19 @@ pub fn open_pdf_link(app: &mut AppCore, url: &str) {
     }
 }
 
+/// Open a web link from a format viewer (after the frontend asked when `[viewers]
+/// external_links = "ask"`; nothing with `off`): http, https and mailto only.
+pub fn open_viewer_link(app: &mut AppCore, url: &str) {
+    if app.config.viewers.external_links != soyuz_core::config::ViewerLinks::Off {
+        open_pdf_link(app, url);
+    }
+}
+
 fn limits(app: &AppCore) -> io::Limits {
     io::Limits {
         max_text_bytes: app.config.editor.max_text_mib.max(1) * 1024 * 1024,
         max_image_mp: app.config.editor.max_image_mp.max(1),
+        viewers: crate::formats::Caps::from_config(&app.config.viewers),
     }
 }
 
@@ -417,6 +452,18 @@ pub fn close(app: &mut AppCore, idx: usize, force: bool) {
 
 /// Apply worker results. Called every frame before drawing.
 pub fn pump(app: &mut AppCore, host: &dyn Host) {
+    if app.editors.docs.iter().any(|d| matches!(d.kind, DocKind::View(_))) {
+        let cfg = view::ViewCfg::from_config(&app.config);
+        for d in &mut app.editors.docs {
+            if let DocKind::View(v) = &mut d.kind {
+                v.set_config(&cfg);
+                v.poll();
+                if let Some(text) = v.take_copy() {
+                    host.copy_text(text);
+                }
+            }
+        }
+    }
     if app.editors.docs.iter().any(|d| matches!(d.kind, DocKind::Pdf(_))) {
         let cfg = pdf_cfg(app);
         for d in &mut app.editors.docs {
@@ -477,6 +524,7 @@ fn on_loaded(app: &mut AppCore, doc: u64, reload: bool, stamp: Option<Stamp>, r:
     let viewer = pdf_cfg(app);
     let remember = app.config.pdf.remember_position;
     let positions = &app.editors.pdf_positions;
+    let view_cfg = view::ViewCfg::from_config(&app.config);
     let Some(d) = app.editors.docs.iter_mut().find(|d| d.id == doc) else { return };
     d.stamp = stamp;
     d.external = None;
@@ -485,6 +533,7 @@ fn on_loaded(app: &mut AppCore, doc: u64, reload: bool, stamp: Option<Stamp>, r:
         (LoadResult::Hex { len, .. }, DocKind::Hex(h)) if reload => h.reload(len),
         (LoadResult::Image(l), DocKind::Image(i)) if reload => i.reload(l),
         (LoadResult::Pdf { .. }, DocKind::Pdf(p)) if reload => p.reload(),
+        (LoadResult::View { format, .. }, DocKind::View(v)) if reload && v.format == format => v.reload(),
         (LoadResult::Text(fresh), _) => d.kind = DocKind::Text(fresh),
         (LoadResult::Hex { len, too_large }, _) => {
             let mut h = hex::HexDoc::new(d.path.clone(), len, wake);
@@ -498,6 +547,9 @@ fn on_loaded(app: &mut AppCore, doc: u64, reload: bool, stamp: Option<Stamp>, r:
         (LoadResult::Pdf { .. }, _) => {
             let restore = if remember { positions.get(&d.path).copied() } else { None };
             d.kind = DocKind::Pdf(Box::new(pdf::PdfDoc::new(d.path.clone(), viewer, wake, upload, restore)));
+        }
+        (LoadResult::View { format, len }, _) => {
+            d.kind = DocKind::View(Box::new(view::ViewDoc::new(d.path.clone(), format, len, view_cfg, wake)));
         }
         (LoadResult::Error(e), _) => {
             if reload {
@@ -669,6 +721,7 @@ pub fn handle_keys(app: &mut AppCore, frame: &mut InputFrame) -> EditorKeys {
     let km = &app.keymap;
     let (doc, field) = match app.editors.active_doc().map(|d| &d.kind) {
         Some(DocKind::Pdf(p)) => (commands::BindDoc::Pdf, p.field_focus),
+        Some(DocKind::View(v)) => (commands::BindDoc::View, v.view.field_focus()),
         _ => (commands::BindDoc::Editor, false),
     };
     for i in 0..frame.events.len() {
@@ -706,6 +759,7 @@ pub fn handle_keys(app: &mut AppCore, frame: &mut InputFrame) -> EditorKeys {
                     Some(DocKind::Hex(h)) => h.close_bars(),
                     Some(DocKind::Image(i)) => i.close_bars(),
                     Some(DocKind::Pdf(p)) => p.close_bars(),
+                    Some(DocKind::View(v)) => v.close_bars(),
                     _ => false,
                 };
                 if !handled {
@@ -813,12 +867,14 @@ impl UnsavedPrompt {
 /// `edit:<path>` opens a file; `editor:<command>` drives the active document:
 /// `save`, `close`, `type=<text>`, `goto=<line>`, `find=<text>`, `hex=<offset>=<byte>`,
 /// `image=<rr|rl|fh|fv>`, `pdf=<page=N|zoom=150|fit=width|fit=page|rotate=cw|find=text|
-/// next|sidebar=outline|select=all|copy>` ([`pdf::PdfDoc::devscript`]), `maximize`,
-/// `dock=<right|bottom>`.
+/// next|sidebar=outline|select=all|copy>` ([`pdf::PdfDoc::devscript`]),
+/// `view=<zoom=in|fit|reset|sidebar|wireframe|sheet=next|source|copy|<family>=…>`
+/// ([`view::ViewDoc::devscript`]), `maximize`, `dock=<right|bottom>`. `view:<path>` opens a
+/// file in its format viewer even before the family is finished ([`Want::View`]).
 pub fn devscript(app: &mut AppCore, host: &dyn Host, verb: &str, arg: &str) {
     let arg = arg.trim();
-    if verb == "edit" {
-        open_path(app, Path::new(arg), Want::Auto);
+    if verb == "edit" || verb == "view" {
+        open_path(app, Path::new(arg), if verb == "view" { Want::View } else { Want::Auto });
         return;
     }
     let (cmd, val) = arg.split_once('=').unwrap_or((arg, ""));
@@ -856,6 +912,12 @@ pub fn devscript(app: &mut AppCore, host: &dyn Host, verb: &str, arg: &str) {
                         _ => image::ops::ImgOp::RotateCw,
                     };
                     i.push(op);
+                }
+                (DocKind::View(v), "view") => {
+                    v.devscript(val);
+                    if let Some(text) = v.take_copy() {
+                        host.copy_text(text);
+                    }
                 }
                 (DocKind::Pdf(p), "pdf") => {
                     p.devscript(val);

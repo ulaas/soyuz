@@ -125,6 +125,9 @@ pub fn class_glyph(class: FileClass) -> &'static str {
         FileClass::Text => ph::FILE_TEXT,
         FileClass::Exe => ph::APP_WINDOW,
         FileClass::Font => ph::TEXT_AA,
+        FileClass::Model3d => ph::CUBE,
+        FileClass::Cad => ph::COMPASS_TOOL,
+        FileClass::Cert => ph::CERTIFICATE,
         FileClass::Link => ph::LINK,
         FileClass::Folder | FileClass::Other => ph::FILE,
     }
@@ -184,6 +187,8 @@ pub fn class_color(class: FileClass, p: &Palette) -> Color32 {
         FileClass::Sheet => p.success,
         FileClass::Slides => p.warning,
         FileClass::Exe => p.glyph_exe,
+        FileClass::Model3d | FileClass::Cad => p.glyph_image,
+        FileClass::Cert => p.success,
         FileClass::Link => p.info,
         FileClass::Text | FileClass::Font | FileClass::Other => p.glyph_doc,
     }
@@ -242,6 +247,9 @@ mod tests {
             FileClass::Text,
             FileClass::Exe,
             FileClass::Font,
+            FileClass::Model3d,
+            FileClass::Cad,
+            FileClass::Cert,
             FileClass::Link,
         ];
         let mut seen = std::collections::HashSet::new();

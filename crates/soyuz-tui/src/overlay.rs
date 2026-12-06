@@ -373,8 +373,9 @@ fn chord(s: &str) -> KeyChord {
 /// `chord` is not bound in any context (but the editor's and the PDF viewer's, which shadow
 /// the others only while a document has the keyboard) and starts no sequence.
 fn is_free(km: &Keymap, chord: KeyChord) -> bool {
-    !km.bindings.iter().any(|((ctx, _), v)| !matches!(ctx, KeyContext::Editor | KeyContext::Pdf) && v.contains(&chord))
-        && !km.sequences.values().any(|seqs| seqs.iter().any(|s| s.first() == Some(&chord)))
+    !km.bindings.iter().any(|((ctx, _), v)| {
+        !matches!(ctx, KeyContext::Editor | KeyContext::Pdf | KeyContext::Viewer) && v.contains(&chord)
+    }) && !km.sequences.values().any(|seqs| seqs.iter().any(|s| s.first() == Some(&chord)))
 }
 
 /// The editor commands of [`EDITOR_DEFAULTS`]: Ctrl+H ([`EDITOR_UNSENDABLE`]) leaves the

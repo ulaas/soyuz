@@ -1,0 +1,126 @@
+# The format viewers' shared strings (`formats`, `editors::view`, Settings → Viewers).
+# Each family has its own file: viewer-cad / viewer-mesh / viewer-doc / viewer-grid /
+# viewer-info.
+
+## Format names (`Format::label`)
+format-stl = STL
+format-obj = Wavefront OBJ
+format-gltf = glTF
+format-glb = glTF ikili (GLB)
+format-ply = PLY
+format-three-mf = 3MF
+format-off = OFF
+format-dxf = DXF çizimi
+format-dwg = DWG çizimi
+format-xlsx = Excel çalışma kitabı (XLSX)
+format-xlsm = Excel makrolu çalışma kitabı (XLSM)
+format-xlsb = Excel ikili çalışma kitabı (XLSB)
+format-xls = Excel 97–2003 çalışma kitabı (XLS)
+format-ods = OpenDocument hesap tablosu
+format-csv = CSV tablosu
+format-tsv = TSV tablosu
+format-docx = Word belgesi (DOCX)
+format-odt = OpenDocument metni
+format-markdown = Markdown
+format-rtf = Zengin Metin (RTF)
+format-cert-der = Sertifika (DER)
+format-pem = PEM sertifikaları ve anahtarları
+format-csr = Sertifika isteği
+format-ssh-public-key = SSH ortak anahtarı
+format-torrent = Torrent
+format-ics = Takvim (iCalendar)
+format-vcf = Kişiler (vCard)
+
+## Load errors (`formats::LoadError`)
+formats-error-unsupported = { $format } görüntüleyicisi henüz hazır değil.
+formats-error-too-large = Dosya { $size } MiB; görüntüleyiciler en fazla { $limit } MiB okur ([viewers] max_file_mib).
+formats-error-limit = Dosya bir görüntüleyici sınırını aşıyor ([viewers] { $key }).
+formats-error-malformed = Dosya bozuk ya da bu biçimde değil: { $detail }
+formats-error-cancelled = Okuma iptal edildi.
+formats-error-timed-out = Okuma çok uzun sürdü ve durduruldu ([viewers] parse_timeout_secs).
+formats-error-panicked = Görüntüleyici bu dosyayı okuyamadı (iç hata).
+formats-cant-read = Bu { $format } dosyası gösterilemiyor
+
+## Preview and viewer tab
+formats-fact-format = Biçim
+formats-kind-drawing = Çizim
+formats-kind-data = Tablo
+formats-kind-info = Bilgi kartı
+formats-no-viewer-document = Açık bir görüntüleyici belgesi yok.
+formats-key-context-viewer = Görüntüleyici
+formats-viewer-loading = { $name } okunuyor…
+formats-open-in-viewer = Görüntüleyicide aç
+formats-viewer-failed = { $name } gösterilemiyor
+
+## Settings → Viewers
+settings-section-viewers = Görüntüleyiciler
+settings-section-viewers-desc = Çizimler, 3B modeller, belgeler, hesap tabloları, sertifikalar, torrentler, takvimler ve kişiler için yerleşik görüntüleyiciler.
+settings-viewers-formats = Biçimler
+settings-viewers-open = Açma ve önizleme
+settings-viewers-limits = Sınırlar
+settings-viewers-mesh-group = 3B modeller
+settings-viewers-cad-group = CAD çizimleri
+settings-viewers-grid-group = Hesap tabloları ve CSV
+settings-viewers-cad = CAD çizimleri
+settings-viewers-cad-desc = DXF çizimleri ve DWG dosyalarının sürümü.
+settings-viewers-mesh = 3B modeller
+settings-viewers-mesh-desc = STL, OBJ, glTF / GLB, PLY, 3MF ve OFF.
+settings-viewers-documents = Belgeler
+settings-viewers-documents-desc = DOCX, ODT, RTF ve Markdown.
+settings-viewers-spreadsheets = Hesap tabloları
+settings-viewers-spreadsheets-desc = XLSX, XLSM, XLSB, XLS ve ODS.
+settings-viewers-csv = CSV ve TSV tablo olarak
+settings-viewers-csv-desc = Kapalıyken metin düzenleyicide açılırlar.
+settings-viewers-certificates = Sertifikalar ve anahtarlar
+settings-viewers-certificates-desc = X.509 sertifikaları, PEM paketleri, sertifika istekleri ve SSH ortak anahtarları.
+settings-viewers-torrents = Torrentler
+settings-viewers-torrents-desc = .torrent dosyalarındaki dosyalar, izleyiciler ve boyutlar.
+settings-viewers-calendar = Takvimler ve kişiler
+settings-viewers-calendar-desc = .ics etkinlikleri ve .vcf kişileri.
+settings-viewers-formats-desc = Kapalıyken dosya eskisi gibi metin ya da bayt olarak açılır.
+settings-viewers-on-enter = Enter ile görüntüleyicide aç
+settings-viewers-on-enter-desc = Enter ve çift tıklama bu dosyaları varsayılan uygulama yerine Soyuz'un görüntüleyicisinde açar (F4 her zaman açar).
+settings-viewers-preview-cad = Önizlemede çizimler
+settings-viewers-preview-data = Önizlemede tablolar
+settings-viewers-preview-data-desc = CSV / TSV dosyaları ve hesap tablosu sayfaları.
+settings-viewers-preview-info = Önizlemede bilgi kartları
+settings-viewers-preview-info-desc = Sertifikalar, anahtarlar, torrentler, takvimler ve kişiler.
+settings-viewers-max-file = En büyük dosya
+settings-viewers-max-file-desc = Daha büyük dosyalar okunmaz.
+settings-viewers-max-entities = En çok öğe
+settings-viewers-max-entities-desc = Bir dosyanın sahip olabileceği çizim öğesi, üçgen ya da köşe sayısı.
+settings-viewers-max-cells = Sayfa başına en çok hücre
+settings-viewers-max-depth = En derin iç içe geçme
+settings-viewers-max-depth-desc = İç içe bloklar, XML ve JSON derinliği.
+settings-viewers-timeout = Okuma süresi sınırı
+settings-viewers-timeout-desc = Okunması daha uzun süren dosyadan vazgeçilir.
+settings-viewers-links = Web bağlantıları
+settings-viewers-links-desc = Bir belgedeki ya da karttaki bağlantıya tıklama (yalnızca http, https ve mailto).
+settings-viewers-renderer = Çizici
+settings-viewers-renderer-desc = Otomatik, mümkün olduğunda ve model bütçeye sığdığında GPU ile çizer.
+settings-viewers-renderer-auto = Otomatik
+settings-viewers-renderer-gpu = GPU
+settings-viewers-renderer-cpu = CPU
+settings-viewers-display = Görünüm
+settings-viewers-display-shaded = Gölgeli
+settings-viewers-display-wireframe = Tel kafes
+settings-viewers-display-both = İkisi birden
+settings-viewers-gpu-max = GPU üçgen bütçesi
+settings-viewers-gpu-max-desc = Daha büyük modeller sadeleştirilerek CPU ile çizilir.
+settings-viewers-up-axis = Yukarı ekseni
+settings-viewers-up-axis-desc = STL, OBJ, PLY ve OFF için (glTF'de Y, 3MF'de Z yukarıdır).
+settings-viewers-axes = Eksenler ve zemin ızgarası
+settings-viewers-msaa = Kenar yumuşatma
+settings-viewers-msaa-desc = GPU'da piksel başına örnek sayısı.
+settings-viewers-background = Arka plan
+settings-viewers-background-theme = Tema
+settings-viewers-background-dark = Koyu
+settings-viewers-background-light = Açık
+settings-viewers-hatch = Taramaları doldur
+settings-viewers-hatch-desc = Kapalıyken yalnızca dış çizgileri çizilir.
+settings-viewers-lineweights = Çizgi kalınlıkları
+settings-viewers-lineweights-desc = Kapalıyken her çizgi bir piksel kalınlığında çizilir.
+settings-viewers-frozen-header = Sabit başlık satırı
+settings-viewers-frozen-header-desc = Kaydırırken ilk satırı görünür tut.
+settings-viewers-max-col = En geniş sütun
+settings-viewers-max-col-desc = Sütunlar içeriklerine sığmak için bu genişliğe kadar büyür.

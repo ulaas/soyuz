@@ -215,6 +215,9 @@ pub fn kind_label(k: Kind) -> &'static str {
         Kind::Ebook => tr!("views-preview-kind-ebook"),
         Kind::Font => tr!("views-preview-kind-font"),
         Kind::Model => tr!("views-preview-kind-model"),
+        Kind::Drawing => tr!("formats-kind-drawing"),
+        Kind::Data => tr!("formats-kind-data"),
+        Kind::Info => tr!("formats-kind-info"),
     }
 }
 

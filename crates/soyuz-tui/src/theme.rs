@@ -166,7 +166,12 @@ impl Role {
             FileClass::Slides => Role::Slides,
             FileClass::Exe => Role::Exe,
             FileClass::Link => Role::Link,
-            FileClass::Text | FileClass::Font | FileClass::Other => Role::File,
+            FileClass::Text
+            | FileClass::Font
+            | FileClass::Model3d
+            | FileClass::Cad
+            | FileClass::Cert
+            | FileClass::Other => Role::File,
         }
     }
 
