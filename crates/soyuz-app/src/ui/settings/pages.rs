@@ -1328,6 +1328,33 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 },
             );
         }
+        // "Retry as administrator" on access denied (the elevated helper, soyuz-elevate).
+        let elevate_kw = "admin administrator elevated uac root pkexec sudo permission access denied";
+        r.row_kw(tr!("settings-jobs-elevate"), tr!("settings-jobs-elevate-desc"), elevate_kw, |ui| {
+            switch(ui, &mut d.jobs.offer_elevated_retry);
+        });
+        if d.jobs.offer_elevated_retry {
+            r.row_kw(tr!("settings-jobs-elevate-scope"), tr!("settings-jobs-elevate-scope-desc"), elevate_kw, |ui| {
+                use soyuz_core::config::ElevatedRetryScope;
+                segmented(
+                    ui,
+                    &mut d.jobs.elevated_retry_scope,
+                    &[
+                        (ElevatedRetryScope::Job, tr!("settings-jobs-elevate-scope-job")),
+                        (ElevatedRetryScope::Item, tr!("settings-jobs-elevate-scope-item")),
+                    ],
+                );
+            });
+            r.row_kw(tr!("settings-jobs-elevate-idle"), tr!("settings-jobs-elevate-idle-desc"), elevate_kw, |ui| {
+                use soyuz_core::config::Jobs;
+                number(
+                    ui,
+                    &mut d.jobs.elevated_helper_idle_secs,
+                    Jobs::ELEVATED_IDLE_MIN..=Jobs::ELEVATED_IDLE_MAX,
+                    " s",
+                );
+            });
+        }
         r.row_kw(
             tr!("settings-jobs-item-gone"),
             tr!("settings-jobs-item-gone-desc"),

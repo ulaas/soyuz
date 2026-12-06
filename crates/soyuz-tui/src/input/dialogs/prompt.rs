@@ -1,7 +1,7 @@
 //! Job prompts (`DialogModel::Prompt`): file conflicts (Replace / Keep both / Skip /
-//! More… / Rename… with apply-to-all), errors (Retry / Skip / Skip all / Abort), the
-//! archive size guard, not enough space, trash unsupported, read-only items and archive
-//! passwords, like the GUI's `ui/dialogs/conflict.rs` and `error.rs`.
+//! More… / Rename… with apply-to-all), errors (Retry / Retry as administrator / Skip /
+//! Skip all / Abort), the archive size guard, not enough space, trash unsupported,
+//! read-only items and archive passwords, like the GUI's `ui/dialogs/conflict.rs` and `error.rs`.
 //!
 //! The answers are the core's `PromptModel` methods; this file keeps the terminal UI's
 //! part: the [`Form`] (built from the model by [`form`]) and the page of a conflict:
@@ -45,6 +45,8 @@ pub enum Choice {
     ClosePrograms,
     /// Item in use: end its programs (the second press confirms) and try again.
     EndPrograms,
+    /// Access denied: retry the item in the elevated helper ("Retry as administrator").
+    Elevate,
     Space(bool),
     Trash(bool),
     ReadOnly(bool),
@@ -154,8 +156,15 @@ fn layout(p: &PromptModel, page: usize) -> Layout {
             b.extend(end.map(|l| (l, Choice::EndPrograms)));
             b.extend(close.map(|l| (l, Choice::ClosePrograms)));
             b.push((s(tr!("dialogs-prompt-skip-all")), Choice::Error(ErrorAction::SkipAll)));
+            if p.can_elevate() && !*retryable {
+                b.push((s(tr!("dialogs-prompt-elevate")), Choice::Elevate));
+            }
             b.push((s(tr!("common-skip")), Choice::Error(ErrorAction::Skip)));
             if *retryable {
+                // Just before Retry, which stays the default: elevating asks the OS first.
+                if p.can_elevate() {
+                    b.push((s(tr!("dialogs-prompt-elevate")), Choice::Elevate));
+                }
                 b.push((s(tr!("common-retry")), Choice::Error(ErrorAction::Retry)));
             }
             let d = b.len() - 1;
@@ -309,6 +318,10 @@ fn act(p: &mut PromptModel, ui: &mut ModelUi, c: Choice) -> Option<Outcome> {
             let a = p.close_programs();
             answer(p, a)
         }
+        Choice::Elevate => match p.elevate() {
+            Some(a) => answer(p, a),
+            None => None,
+        },
         Choice::EndPrograms => match p.end_programs() {
             Some(a) => answer(p, a),
             None => {
@@ -656,6 +669,53 @@ mod tests {
         assert_eq!(u.page, 0);
         let got = response(on_input(&mut m, &mut u, &chord("Alt+M")));
         assert_eq!(got, resolved(ConflictResolution::MergeDir, false));
+    }
+
+    #[test]
+    fn retry_as_administrator_choice() {
+        let denied = FsError::new(FsErrorKind::PermissionDenied, "remove", None);
+        let prompt = |retryable, elevate| JobPrompt::Error {
+            path: PathBuf::from("x"),
+            error: denied.clone(),
+            retryable,
+            in_use: None,
+            elevate,
+        };
+        let label = tr!("dialogs-prompt-elevate");
+        // Not offered: no button.
+        let m = model(prompt(true, false));
+        assert!(!ui(&m).form.buttons.iter().any(|b| b.label == label));
+        // Offered: just before Retry, which keeps the default (Enter retries unelevated).
+        let mut m = model(prompt(true, true));
+        let mut u = ui(&m);
+        let labels: Vec<&str> = u.form.buttons.iter().map(|b| b.label.as_str()).collect();
+        let at = labels.iter().position(|l| *l == label).unwrap();
+        assert_eq!(labels[at + 1], tr!("common-retry"));
+        assert_eq!(u.form.default_button, Some(labels.len() - 1));
+        assert_ne!(u.form.default_button, Some(at), "never the default");
+        assert_eq!(u.form.buttons[at].accel, Some('e'), "Retry took R");
+        let shown = match &m {
+            DialogModel::Prompt(p) => crate::view::dialogs::prompt::body(p),
+            _ => unreachable!(),
+        };
+        assert!(shown.iter().any(|l| l.contains("administrator")), "the tip is shown: {shown:?}");
+        assert_eq!(
+            response(on_input(&mut m, &mut u, &chord("Enter"))),
+            r(PromptResponse::Error { action: ErrorAction::Retry, apply_to_all: false })
+        );
+        let mut m = model(prompt(true, true));
+        let mut u = ui(&m);
+        assert_eq!(response(on_input(&mut m, &mut u, &chord("E"))), r(PromptResponse::Elevate));
+        let mut m = model(prompt(true, true));
+        let mut u = ui(&m);
+        assert_eq!(response(on_mouse(&mut m, &mut u, &left(HitTarget::DialogButton(at)))), r(PromptResponse::Elevate));
+        // Not retryable: offered before Skip, the default.
+        let m = model(prompt(false, true));
+        let u = ui(&m);
+        let labels: Vec<&str> = u.form.buttons.iter().map(|b| b.label.as_str()).collect();
+        let at = labels.iter().position(|l| *l == label).unwrap();
+        assert_eq!(labels[at + 1], tr!("common-skip"));
+        assert_eq!(u.form.default_button, Some(at + 1));
     }
 
     #[test]

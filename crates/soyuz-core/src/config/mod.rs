@@ -283,6 +283,27 @@ mod tests {
     }
 
     #[test]
+    fn elevated_retry_keys() {
+        let j = Config::default().jobs;
+        assert!(j.offer_elevated_retry);
+        assert_eq!(j.elevated_retry_scope, ElevatedRetryScope::Job);
+        assert_eq!(j.elevated_helper_idle(), std::time::Duration::from_secs(60));
+        let text =
+            "[jobs]\noffer_elevated_retry = false\nelevated_retry_scope = \"item\"\nelevated_helper_idle_secs = 3\n";
+        let l = parse_str(text).unwrap();
+        assert!(l.warnings.is_empty(), "{:?}", l.warnings);
+        let j = &l.config.jobs;
+        assert!(!j.offer_elevated_retry);
+        assert_eq!(j.elevated_retry_scope, ElevatedRetryScope::Item);
+        assert_eq!(j.elevated_helper_idle().as_secs(), Jobs::ELEVATED_IDLE_MIN, "clamped up");
+        let back = parse_str(&to_pretty_string(&l.config).unwrap()).unwrap();
+        assert_eq!(back.config.jobs, l.config.jobs);
+        let mut big = Config::default();
+        big.jobs.elevated_helper_idle_secs = 1_000_000;
+        assert_eq!(big.jobs.elevated_helper_idle().as_secs(), Jobs::ELEVATED_IDLE_MAX, "clamped down");
+    }
+
+    #[test]
     fn unknown_keys_warn() {
         let l = parse_str("bogus = 1\n[general]\nshow_hiddn = true\n[nope]\nx = 2\n").unwrap();
         assert_eq!(l.warnings.len(), 3, "{:?}", l.warnings);

@@ -226,6 +226,9 @@ history_limit = 500
 trash_unsupported = "ask"        # ask | permanent (asks while confirm_permanent_delete is on) | skip
 auto_open_activity = true        # open the activity panel when a job runs longer than 1 s
 io_stats = true                  # job details start with "Why is this slow?" (speeds, where the time went, what holds it back)
+offer_elevated_retry = true      # access denied: the error prompt offers "Retry as administrator" (UAC / polkit; only the failing items)
+elevated_retry_scope = "job"     # job (one approval covers the job's later access-denied items) | item (ask for every item)
+elevated_helper_idle_secs = 60   # the administrator helper quits after this long idle (10-1800 s)
 
 [terminal]
 shell = ""                       # "" = auto

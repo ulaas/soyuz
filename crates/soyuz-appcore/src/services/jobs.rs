@@ -219,6 +219,10 @@ pub struct JobsService {
     moves: Vec<(PathBuf, PathBuf)>,
     /// Paths changed by finished jobs, for relisting the panes that show them.
     affected: AffectedPaths,
+    /// The one elevated-helper client of this process ("Retry as administrator"), shared
+    /// by every job through `EngineConfig::elevator`; `None` when the executable's path is
+    /// unknown. Its idle time follows `[jobs] elevated_helper_idle_secs`.
+    elevator: Option<Arc<soyuz_elevate::Client>>,
     /// The window being handled right now (`models::windows` keeps it up to date): new
     /// jobs are stamped with it.
     pub window: WindowId,
@@ -268,7 +272,10 @@ impl AffectedPaths {
 
 impl JobsService {
     pub fn new(wake: crate::host::Wake, config: &Config) -> Self {
-        let engine = JobEngine::new(engine_config(config), Arc::new(RealProbe), wake);
+        let elevator = elevator_client(config);
+        let mut cfg = engine_config(config);
+        cfg.elevator = elevator.clone().map(|c| c as Arc<dyn soyuz_elevate::Elevator>);
+        let engine = JobEngine::new(cfg, Arc::new(RealProbe), wake);
         let throttle_bps = std::env::var("SOYUZ_THROTTLE_MBPS")
             .ok()
             .and_then(|v| v.trim().parse::<u64>().ok())
@@ -292,6 +299,7 @@ impl JobsService {
             affected: AffectedPaths::default(),
             window: WindowId::MAIN,
             started: Vec::new(),
+            elevator,
         };
         s.refresh_history();
         s
@@ -305,6 +313,9 @@ impl JobsService {
         self.extract_limits = extract_limits(config);
         self.preserve_special_bits = config.archive.preserve_special_bits;
         self.engine.set_queue(queue_settings(config));
+        if let Some(e) = &self.elevator {
+            e.set_idle(config.jobs.elevated_helper_idle());
+        }
     }
 
     pub fn engine(&self) -> &JobEngine {
@@ -463,6 +474,10 @@ impl JobsService {
 
     pub fn shutdown(&self) {
         self.engine.shutdown(Duration::from_secs(2));
+        // After the jobs: a cancelled elevated item has had its chance to stop cleanly.
+        if let Some(e) = &self.elevator {
+            e.shutdown();
+        }
     }
 }
 
@@ -496,8 +511,8 @@ pub fn queue_settings(config: &Config) -> soyuz_jobs::QueueSettings {
             soyuz_core::config::ItemGonePolicy::Wait => soyuz_jobs::GonePolicy::Wait,
         },
         history_limit: j.history_limit.max(1),
-        offer_elevated: true,
-        elevate_per_job: true,
+        offer_elevated: j.offer_elevated_retry,
+        elevate_per_job: j.elevated_retry_scope == soyuz_core::config::ElevatedRetryScope::Job,
     }
 }
 
@@ -512,11 +527,19 @@ pub fn engine_config(config: &Config) -> EngineConfig {
         end_blockers: q.end_blockers,
         item_gone: q.item_gone,
         history_limit: q.history_limit,
+        offer_elevated: q.offer_elevated,
+        elevate_per_job: q.elevate_per_job,
         history_path: Some(soyuz_core::config::config_dir().join("history.jsonl")),
         journal_path: crate::services::crash::journal_path(),
         media_dirs: media_dirs(config),
         ..EngineConfig::default()
     }
+}
+
+/// The process's elevated-helper client: this executable, `[jobs] elevated_helper_idle_secs`.
+fn elevator_client(config: &Config) -> Option<Arc<soyuz_elevate::Client>> {
+    let exe = std::env::current_exe().ok()?;
+    Some(soyuz_elevate::Client::new(soyuz_elevate::ClientConfig { exe, idle: config.jobs.elevated_helper_idle() }))
 }
 
 /// `[media]` → how media jobs run the transcoder.
@@ -606,6 +629,13 @@ mod tests {
         assert_eq!(e.max_parallel, 1, "never zero");
         assert_eq!(e.default_queue, QueueMode::Parallel);
         assert_eq!(e.history_limit, 42);
+        assert!(e.offer_elevated && e.elevate_per_job, "defaults: offer, one approval per job");
+        c.jobs.offer_elevated_retry = false;
+        c.jobs.elevated_retry_scope = soyuz_core::config::ElevatedRetryScope::Item;
+        let q = queue_settings(&c);
+        assert!(!q.offer_elevated && !q.elevate_per_job);
+        let e = engine_config(&c);
+        assert!(!e.offer_elevated && !e.elevate_per_job);
         assert!(e.history_path.unwrap().ends_with("history.jsonl"));
         assert!(!e.media_dirs.is_empty(), "the libraries' search folders reach resumed media jobs");
         c.media.ffmpeg = false;

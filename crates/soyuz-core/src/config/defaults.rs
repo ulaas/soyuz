@@ -306,6 +306,9 @@ impl Default for Jobs {
             trash_unsupported: TrashUnsupportedPolicy::Ask,
             auto_open_activity: true,
             io_stats: true,
+            offer_elevated_retry: true,
+            elevated_retry_scope: ElevatedRetryScope::Job,
+            elevated_helper_idle_secs: 60,
         }
     }
 }

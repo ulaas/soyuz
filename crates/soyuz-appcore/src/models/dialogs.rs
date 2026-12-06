@@ -358,6 +358,47 @@ impl PromptModel {
         PromptAnswer::Respond(PromptResponse::Error { action, apply_to_all: false })
     }
 
+    /// Error prompt: "Retry as administrator" is offered (access denied, and the item can
+    /// go to the elevated helper: `JobPrompt::Error::elevate`).
+    pub fn can_elevate(&self) -> bool {
+        matches!(&self.prompt, JobPrompt::Error { elevate: true, .. })
+    }
+
+    /// "Retry as administrator": this item (and, with `[jobs] elevated_retry_scope = "job"`,
+    /// the job's later access-denied items) goes to the elevated helper. `None` when not
+    /// offered. Never the default answer: it asks the OS for administrator rights.
+    pub fn elevate(&self) -> Option<PromptAnswer> {
+        self.can_elevate().then_some(PromptAnswer::Respond(PromptResponse::Elevate))
+    }
+
+    /// The tooltip of "Retry as administrator": what approving it does on this platform.
+    pub fn elevate_tip(&self) -> String {
+        let platform = if cfg!(windows) {
+            "windows"
+        } else if cfg!(target_os = "linux") {
+            "linux"
+        } else {
+            "other"
+        };
+        tr!("dialogs-prompt-elevate-tip", platform = platform).to_string()
+    }
+
+    /// Error prompt: the error is the elevation itself not being granted (the OS prompt
+    /// was dismissed); its message is then shown localized, not the engine's English one.
+    pub fn elevation_declined(&self) -> bool {
+        matches!(&self.prompt, JobPrompt::Error { error, .. }
+            if error.op == soyuz_elevate::OP_ELEVATE && error.kind == soyuz_core::FsErrorKind::PermissionDenied)
+    }
+
+    /// The error prompt's detail line under the error kind (`None` = nothing beyond it).
+    pub fn error_detail(&self) -> Option<String> {
+        let JobPrompt::Error { error, .. } = &self.prompt else { return None };
+        if self.elevation_declined() {
+            return Some(tr!("dialogs-prompt-elevate-declined").to_string());
+        }
+        (!error.message.is_empty() && error.message != error.kind.describe()).then(|| error.message.clone())
+    }
+
     /// Error prompt: the programs that keep the item in use, when that is why it failed.
     pub fn in_use(&self) -> Option<&InUse> {
         match &self.prompt {
@@ -1123,6 +1164,44 @@ mod tests {
             m.submit_password(),
             Some(PromptAnswer::Respond(PromptResponse::Password(Some(ref p)))) if p == "pw"
         ));
+    }
+
+    #[test]
+    fn retry_as_administrator() {
+        let denied = soyuz_core::FsError::new(soyuz_core::FsErrorKind::PermissionDenied, "remove", None);
+        let prompt = |error: soyuz_core::FsError, elevate| JobPrompt::Error {
+            path: PathBuf::from("x"),
+            error,
+            retryable: true,
+            in_use: None,
+            elevate,
+        };
+        // Not offered: no button, no answer.
+        let m = PromptModel::new(job(), prompt(denied.clone(), false), "Delete".into(), shared());
+        assert!(!m.can_elevate() && m.elevate().is_none());
+        // Offered: the answer is Elevate, but Enter still retries without elevation.
+        let m = PromptModel::new(job(), prompt(denied.clone(), true), "Delete".into(), shared());
+        assert!(m.can_elevate());
+        assert!(matches!(m.elevate(), Some(PromptAnswer::Respond(PromptResponse::Elevate))));
+        assert!(matches!(
+            m.default_answer(),
+            Some(PromptAnswer::Respond(PromptResponse::Error { action: ErrorAction::Retry, apply_to_all: false }))
+        ));
+        assert!(!m.elevate_tip().is_empty() && !m.elevation_declined());
+        // Other prompt kinds never elevate.
+        let m = PromptModel::new(job(), JobPrompt::ReadOnlyItem { path: PathBuf::from("r") }, "x".into(), shared());
+        assert!(!m.can_elevate() && m.elevate().is_none() && m.error_detail().is_none());
+        // The OS prompt was dismissed: the localized message, not the engine's English one.
+        let mut declined = soyuz_core::FsError::new(soyuz_core::FsErrorKind::PermissionDenied, "elevate", None);
+        declined.message = "Administrator rights were not granted".into();
+        let m = PromptModel::new(job(), prompt(declined, false), "Delete".into(), shared());
+        assert!(m.elevation_declined());
+        assert_eq!(m.error_detail().as_deref(), Some(tr!("dialogs-prompt-elevate-declined")));
+        // A plain error keeps its own message (when it says more than the kind).
+        let mut other = denied;
+        other.message = "the volume is read-only".into();
+        let m = PromptModel::new(job(), prompt(other, false), "Delete".into(), shared());
+        assert_eq!(m.error_detail().as_deref(), Some("the volume is read-only"));
     }
 
     #[test]

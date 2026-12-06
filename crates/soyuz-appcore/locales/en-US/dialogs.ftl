@@ -184,6 +184,16 @@ dialogs-prompt-end-confirm = End now, losing unsaved work
 dialogs-prompt-end-tip = Stop the program at once, then try again. Unsaved changes in it are lost.
 dialogs-prompt-skip-all = Skip all
 dialogs-prompt-skip-all-tip = Skip this and every later error
+# Retry as administrator ([jobs] offer_elevated_retry): the failing item goes to a helper with administrator rights.
+dialogs-prompt-elevate = Retry as administrator
+# $platform: windows | linux | other.
+dialogs-prompt-elevate-tip = { $platform ->
+    [windows] Try this item again with administrator rights. Windows asks for approval (UAC) once; only the items that fail with access denied run elevated.
+    [linux] Try this item again as root. Your desktop's authentication dialog (polkit) asks for approval once; only the items that fail with access denied run elevated.
+   *[other] Try this item again with administrator rights. Only the items that fail with access denied run elevated.
+}
+dialogs-prompt-elevate-declined = Administrator rights were not granted
+dialogs-prompt-elevate-waiting = Waiting for administrator approval…
 # $needed / $free: formatted sizes.
 dialogs-prompt-space = “{ $name }” needs { $needed } but only { $free } is free.
 dialogs-prompt-space-hint = Some items will fail when the disk fills up.

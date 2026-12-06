@@ -67,6 +67,8 @@ panels-history-undone = Geri alındı
 panels-history-verified-tip = Kopyalanan her dosyanın sağlama toplamı kaynağıyla karşılaştırıldı (BLAKE3)
 panels-history-not-undoable = geri alınamaz
 panels-history-partial = yarıda kaldı
+# İşin bazı öğeleri yönetici yardımcısında çalıştı ("Yönetici olarak yeniden dene").
+panels-history-elevated = yönetici olarak çalıştı
 panels-history-not-undoable-tip = Bu işlem geri alınamaz (ör. kalıcı silme).
 
 ## Terminal paneli

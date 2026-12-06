@@ -28,6 +28,7 @@ zstd = ["soyuz-archive/zstd"]
 soyuz-core.workspace = true
 soyuz-fs.workspace = true
 soyuz-jobs.workspace = true
+soyuz-elevate.workspace = true
 soyuz-archive.workspace = true
 soyuz-search.workspace = true
 soyuz-sysmon.workspace = true

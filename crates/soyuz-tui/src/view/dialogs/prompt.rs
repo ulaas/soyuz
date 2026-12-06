@@ -105,11 +105,15 @@ pub fn body(p: &PromptModel) -> Vec<String> {
                 b.push(hint.to_string());
             } else {
                 b.push(capitalize(error.kind.describe()));
-                if !error.message.is_empty() && error.message != error.kind.describe() {
-                    b.push(safe(&error.message));
+                if let Some(detail) = p.error_detail() {
+                    b.push(safe(&detail));
                 }
             }
             b.push(format!("  {}", path(at)));
+            if p.can_elevate() {
+                // The GUI's tooltip of "Retry as administrator": what approving it does.
+                b.push(p.elevate_tip());
+            }
         }
         JobPrompt::NotEnoughSpace { needed, free, dest } => {
             b.push(tr!(
