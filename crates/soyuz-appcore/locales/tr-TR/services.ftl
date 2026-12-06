@@ -169,10 +169,6 @@ services-font-pangram = Pijamalı hasta yağız şoföre çabucak güvendi.
 services-font-characters = Karakterler
 services-model-gltf-binary = glTF ikili
 services-model-unknown = Bilinmeyen model biçimi
-services-model-no-triangles = Modelde üçgen yok
-services-model-bad-ascii-stl = Hasarlı ASCII STL
-services-model-bad-stl = Hasarlı STL dosyası
-services-model-bad-gltf = Okunabilir bir glTF dosyası değil ({ $error })
 
 ## Archives and tags
 
