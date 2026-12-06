@@ -9,6 +9,7 @@
 //! small.
 
 pub mod cad;
+pub mod cad_gpu;
 pub mod doc;
 pub mod grid;
 pub mod info;

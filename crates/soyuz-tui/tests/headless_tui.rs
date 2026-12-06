@@ -56,6 +56,8 @@ mod headless {
     /// T3: confirm, select by pattern, columns, open with.
     mod requests;
     // ---- Phase T4 ----
+    /// The CAD viewer (DXF on a Braille canvas).
+    mod cad_viewer;
     /// T4: the editors (and quitting with unsaved changes).
     mod editor;
     /// T4: grid and gallery views.
