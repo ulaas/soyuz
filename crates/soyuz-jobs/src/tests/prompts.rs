@@ -216,18 +216,25 @@ fn conflict_cancel_resolution_cancels_job() {
     assert_eq!(h.done(id), JobState::Cancelled);
 }
 
-/// A command prompt that waits on its input, working inside `dir`.
+/// A command prompt that waits on its input, working inside `dir`. Returns once the
+/// prompt is seen holding `dir` (a job submitted earlier could finish before it starts).
 #[cfg(windows)]
 fn prompt_inside(dir: &std::path::Path) -> std::process::Child {
     use std::process::{Command, Stdio};
-    Command::new("cmd.exe")
+    let child = Command::new("cmd.exe")
         .arg("/k")
         .current_dir(dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .unwrap()
+        .unwrap();
+    let pid = child.id();
+    wait_for(Duration::from_secs(10), || {
+        let found = soyuz_fs::in_use::blockers(dir, soyuz_fs::in_use::Limits::default());
+        found.list.iter().any(|b| b.pid == pid).then_some(())
+    });
+    child
 }
 
 /// Wait for an error prompt of `id` that `pred` accepts and return who keeps the item in use.
