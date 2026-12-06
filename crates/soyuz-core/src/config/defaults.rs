@@ -216,6 +216,8 @@ impl Default for Sidebar {
             unmounted_devices: UnmountedDevices::All,
             hidden_devices: Vec::new(),
             disk_health: true,
+            drive_details: true,
+            drive_single_click_opens: false,
         }
     }
 }

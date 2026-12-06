@@ -12,6 +12,12 @@
 //!   with ASCII icons, `█` / `░` otherwise, warning / danger colours like the GUI's),
 //!   "free of total" and the filesystem. The volumes come from the core's places thread.
 //!
+//! - **Drive details** (`[sidebar] drive_details`): under the Computer list, the cursor
+//!   drive's panel from the core's `models::drive_details::view` (the GUI's panel as
+//!   lines: Volume / Drive / Health sections, the S.M.A.R.T. table or the NVMe log). The
+//!   list takes a third of a tall pane at most; the panel scrolls on its own
+//!   ([`Nav::detail_top`]). Panes under [`DETAILS_MIN_ROWS`] rows show the list only.
+//!
 //! Narrow panes drop columns (the rightmost detail first) and header buttons (Refresh
 //! first); one or two rows still show the list. The cursor and scroll offset of each pane
 //! live here ([`Nav`], per pane, kept while the pane exists), since neither page has
@@ -27,6 +33,7 @@ use ratatui::style::{Modifier, Style};
 use soyuz_appcore::core::AppCore;
 use soyuz_appcore::file_class::classify;
 use soyuz_appcore::icon::IconId;
+use soyuz_appcore::models::drive_details::{DetailsView, Tone};
 use soyuz_appcore::models::trash::{self, TrashState};
 use soyuz_appcore::services::places::{UsageLevel, drive_volumes, usage_level, used_share, volume_label};
 use soyuz_appcore::state::pane::{Pane, PaneId};
@@ -52,7 +59,12 @@ pub mod button {
     pub const EMPTY: u8 = 2;
     /// List the bins / volumes again.
     pub const REFRESH: u8 = 3;
+    /// Eject the cursor's drive (Computer).
+    pub const EJECT: u8 = 4;
 }
+
+/// The fewest list rows (below the header and labels) that still show the details panel.
+pub const DETAILS_MIN_ROWS: u16 = 10;
 
 /// Which page a pane shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -99,6 +111,10 @@ pub struct Nav {
     pub rows: usize,
     /// Bring the cursor into view at the next [`prepare`].
     pub follow: bool,
+    /// First line of the drive details in view (Computer).
+    pub detail_top: usize,
+    /// Where the details panel was last laid out: (first row, rows); rows 0: none.
+    pub detail_area: (u16, u16),
 }
 
 thread_local! {
@@ -140,6 +156,28 @@ pub struct Geom {
     pub list: Rect,
 }
 
+/// [`geometry`] with the Computer page's details panel: the list keeps at most a third of
+/// the rows (`len` drives, at least 3), the panel takes the rest below it. The panel's
+/// rect is empty when off or when the pane is too short.
+pub fn split(area: Rect, details: bool, len: usize) -> (Geom, Rect) {
+    let mut g = geometry(area);
+    let none = Rect::new(area.x, area.bottom(), area.width, 0);
+    if !details || g.list.height < DETAILS_MIN_ROWS {
+        return (g, none);
+    }
+    let cap = (g.list.height / 3).max(3);
+    let list_h = u16::try_from(len.max(1)).unwrap_or(u16::MAX).min(cap);
+    let d = Rect { y: g.list.y + list_h, height: g.list.height - list_h, ..g.list };
+    g.list.height = list_h;
+    (g, d)
+}
+
+/// Whether the Computer page shows the details panel (`[sidebar] drive_details`, drives
+/// listed).
+pub fn details_on(core: &AppCore) -> bool {
+    core.config.sidebar.drive_details && !drives(core).is_empty()
+}
+
 pub fn geometry(area: Rect) -> Geom {
     let none = Rect::new(area.x, area.y, 0, 0);
     let header = if area.height >= 2 { Rect { height: 1, ..area } } else { none };
@@ -161,8 +199,20 @@ pub fn prepare(core: &mut AppCore, regions: &Regions) {
         let Some(pane) = tab.panes.get(p.index) else { continue };
         let Some(page) = page(pane) else { continue };
         let n = len(core, page);
-        let rows = usize::from(geometry(p.rect).list.height);
-        update(pane.id, page, |nav| clamp(nav, n, rows));
+        let (g, d) = split(p.rect, page == Page::Computer && details_on(core), n);
+        let rows = usize::from(g.list.height);
+        update(pane.id, page, |nav| {
+            clamp(nav, n, rows);
+            nav.detail_area = (d.y, d.height);
+        });
+        // The core reads the details of the drive under the cursor.
+        if page == Page::Computer {
+            let cursor = nav(pane.id, page).cursor;
+            let mount = drives(core).get(cursor).map(|v| v.mount.clone());
+            if mount != soyuz_appcore::models::drive_details::selected(pane.id) {
+                soyuz_appcore::models::drive_details::select(pane.id, mount);
+            }
+        }
     }
     NAV.with_borrow_mut(|m| m.retain(|id, _| core.ws.find_pane(*id).is_some()));
 }
@@ -228,6 +278,61 @@ pub struct PlacesVm {
     /// The pane has the keyboard.
     pub focused: bool,
     pub icons: IconSet,
+    /// The Computer page's details panel of the cursor's drive.
+    pub details: Option<DetailsVm>,
+}
+
+/// One line of the details panel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DetailLine {
+    /// A section's caption.
+    Caption(String),
+    /// `label   value`.
+    Row {
+        label: String,
+        value: String,
+        tone: Tone,
+    },
+    /// The S.M.A.R.T. table's column labels (and which are figures).
+    Head(Vec<(String, bool)>),
+    /// A table row; the tone colours the status (last) cell.
+    Cells(Vec<String>, Tone),
+    /// "Reading drive details…".
+    Note(String),
+    Blank,
+}
+
+/// The details panel as drawn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DetailsVm {
+    pub title: String,
+    pub lines: Vec<DetailLine>,
+    pub top: usize,
+}
+
+/// The panel lines of the core's `view`.
+pub fn details_vm(v: &DetailsView, top: usize) -> DetailsVm {
+    let mut lines = Vec::new();
+    for s in &v.sections {
+        if !lines.is_empty() {
+            lines.push(DetailLine::Blank);
+        }
+        lines.push(DetailLine::Caption(safe(&s.title)));
+        for r in &s.rows {
+            lines.push(DetailLine::Row { label: safe(&r.label), value: safe(&r.value), tone: r.tone });
+        }
+        if let Some(t) = &s.table {
+            lines.push(DetailLine::Head(t.columns.iter().map(|c| (safe(&c.label), c.right)).collect()));
+            for r in &t.rows {
+                lines.push(DetailLine::Cells(r.cells.iter().map(|c| safe(c)).collect(), r.tone));
+            }
+        }
+    }
+    if let Some(st) = &v.status {
+        lines.push(DetailLine::Blank);
+        lines.push(DetailLine::Note(safe(st)));
+    }
+    DetailsVm { title: safe(&v.title), lines, top }
 }
 
 /// The model of `pane`'s page (`None`: it shows a listing).
@@ -237,7 +342,21 @@ pub fn vm(core: &AppCore, pane: &Pane, focused: bool) -> Option<PlacesVm> {
     let n = nav(pane.id, page);
     Some(match page {
         Page::Trash => trash_vm(&core.fileops.trash, &core.config, n, focused, icons),
-        Page::Computer => computer_vm(&drives(core), n, focused, icons),
+        Page::Computer => {
+            let ds = drives(core);
+            let mut m = computer_vm(&ds, n, focused, icons);
+            if let Some(v) = ds.get(n.cursor) {
+                let dv = soyuz_appcore::models::drive_details::view(v);
+                if dv.ejectable {
+                    let label = if dv.ejecting { tr!("drives-ejecting") } else { tr!("app-device-eject") };
+                    m.buttons.insert(0, ButtonVm { id: button::EJECT, label: label.into(), danger: false });
+                }
+                if core.config.sidebar.drive_details {
+                    m.details = Some(details_vm(&dv, n.detail_top));
+                }
+            }
+            m
+        }
     })
 }
 
@@ -310,6 +429,7 @@ pub fn trash_vm(ts: &TrashState, config: &Config, n: Nav, focused: bool, icons: 
         empty,
         focused,
         icons,
+        details: None,
     }
 }
 
@@ -372,6 +492,7 @@ pub fn computer_vm(drives: &[VolumeInfo], n: Nav, focused: bool, icons: IconSet)
         empty: drives.is_empty().then(|| (tr!("views-computer-looking").to_string(), String::new(), false)),
         focused,
         icons,
+        details: None,
     }
 }
 
@@ -408,7 +529,12 @@ pub fn draw(buf: &mut Buffer, rect: Rect, pane: PaneId, m: &PlacesVm, theme: &Tu
         hits.set_caret(Position { x: rect.x, y: rect.y });
     }
     buf.set_style(rect, theme.style(Role::Text));
-    let g = geometry(rect);
+    let (g, drect) = split(rect, m.details.is_some() && m.empty.is_none(), m.total);
+    if let Some(d) = &m.details
+        && !drect.is_empty()
+    {
+        draw_details(buf, drect, d, m.icons == IconSet::Ascii || theme.ascii_only(), theme);
+    }
     draw_header(buf, g.header, pane, m, theme, hits);
     if let Some((title, body, failed)) = &m.empty {
         let area = Rect { y: g.labels.y, height: g.labels.height + g.list.height, ..g.list };
@@ -475,6 +601,123 @@ pub fn draw(buf: &mut Buffer, rect: Rect, pane: PaneId, m: &PlacesVm, theme: &Tu
             hits.set_caret(Position { x: r.x, y: r.y });
         }
     }
+}
+
+/// ASCII stand-ins for the panel's few symbols (`°`, `—`) in the ASCII icon set.
+fn fold(s: &str, ascii: bool) -> String {
+    if ascii { s.replace('\u{b0}', "").replace('\u{2014}', "-") } else { s.to_string() }
+}
+
+fn tone_role(t: Tone) -> Role {
+    match t {
+        Tone::Plain => Role::Text,
+        Tone::Good => Role::Success,
+        Tone::Warning => Role::Warning,
+        Tone::Bad => Role::Danger,
+        Tone::Muted => Role::Muted,
+    }
+}
+
+/// Widths of the S.M.A.R.T. table's columns in `w` cells (ID, attribute, current, worst,
+/// threshold, raw, status); narrow panes drop worst and threshold (width 0).
+fn table_widths(w: u16) -> [u16; 7] {
+    let narrow = w < 64;
+    let fixed: [u16; 7] = if narrow { [3, 0, 4, 0, 0, 14, 12] } else { [3, 0, 4, 4, 4, 22, 14] };
+    let gaps = fixed.iter().filter(|x| **x > 0).count() as u16 + 1;
+    let flex = w.saturating_sub(fixed.iter().sum::<u16>() + gaps).max(4);
+    let mut out = fixed;
+    out[1] = flex;
+    out
+}
+
+/// The details panel in `r`: a rule with the drive's name, then the lines from `top`.
+fn draw_details(buf: &mut Buffer, r: Rect, d: &DetailsVm, ascii: bool, theme: &TuiTheme) {
+    if r.is_empty() {
+        return;
+    }
+    let rule = if ascii { "-" } else { "\u{2500}" };
+    let head = format!("{rule}{rule} {} ", fold(&d.title, ascii));
+    let head = text::truncate_end(&head, usize::from(r.width));
+    let hw = text::width(&head) as u16;
+    put(buf, r.x, r.y, &head, r.width, theme.style(Role::Title).add_modifier(Modifier::BOLD));
+    let rest = r.width.saturating_sub(hw);
+    put(buf, r.x + hw, r.y, &rule.repeat(usize::from(rest)), rest, theme.style(Role::Border));
+    let label_w = (r.width / 3).clamp(8, 32);
+    let widths = table_widths(r.width.saturating_sub(1));
+    for (i, line) in d.lines.iter().skip(d.top).enumerate() {
+        let Ok(dy) = u16::try_from(i + 1) else { break };
+        if dy >= r.height {
+            break;
+        }
+        let y = r.y + dy;
+        match line {
+            DetailLine::Blank => {}
+            DetailLine::Caption(c) => {
+                put(
+                    buf,
+                    r.x + 1,
+                    y,
+                    &text::truncate_end(&fold(c, ascii), usize::from(r.width.saturating_sub(1))),
+                    r.width.saturating_sub(1),
+                    theme.style(Role::Accent).add_modifier(Modifier::BOLD),
+                );
+            }
+            DetailLine::Row { label, value, tone } => {
+                let lw = label_w.min(r.width.saturating_sub(3));
+                cell(buf, r.x + 3, y, lw.saturating_sub(1), &fold(label, ascii), false, theme.style(Role::Muted));
+                let vx = r.x + 3 + lw;
+                let vw = r.right().saturating_sub(vx);
+                cell(buf, vx, y, vw, &fold(value, ascii), false, theme.style(tone_role(*tone)));
+            }
+            DetailLine::Head(cols) => {
+                let mut x = r.x + 1;
+                for ((label, right), w) in cols.iter().zip(widths) {
+                    if w == 0 {
+                        continue;
+                    }
+                    let w = w.min(r.right().saturating_sub(x));
+                    cell(
+                        buf,
+                        x,
+                        y,
+                        w,
+                        &fold(label, ascii),
+                        *right,
+                        theme.style(Role::Muted).add_modifier(Modifier::BOLD),
+                    );
+                    x = x.saturating_add(w + 1);
+                }
+            }
+            DetailLine::Cells(cells, tone) => {
+                let mut x = r.x + 1;
+                let last = cells.len().saturating_sub(1);
+                for (i, (c, w)) in cells.iter().zip(widths).enumerate() {
+                    if w == 0 {
+                        continue;
+                    }
+                    let w = w.min(r.right().saturating_sub(x));
+                    let right = i != 1 && i != last;
+                    let role = if i == last {
+                        tone_role(*tone)
+                    } else if i == 0 {
+                        Role::Muted
+                    } else {
+                        Role::Text
+                    };
+                    cell(buf, x, y, w, &fold(c, ascii), right, theme.style(role));
+                    x = x.saturating_add(w + 1);
+                }
+            }
+            DetailLine::Note(n) => {
+                cell(buf, r.x + 1, y, r.width.saturating_sub(1), &fold(n, ascii), false, theme.style(Role::Muted));
+            }
+        }
+    }
+}
+
+/// Lines of the details panel `d` that fit in `rows` rows (its rule takes one).
+pub fn details_max_top(lines: usize, rows: u16) -> usize {
+    lines.saturating_sub(usize::from(rows.saturating_sub(1)).max(1))
 }
 
 /// Cells taken by the mark and the icon in front of a name.
@@ -749,6 +992,49 @@ mod tests {
         assert_eq!(nav(PaneId(99), Page::Computer).cursor, 0, "another page starts over");
     }
 
+    fn with_details(vols: &[VolumeInfo], d: soyuz_fs::health::DriveDetails, icons: IconSet) -> PlacesVm {
+        use soyuz_appcore::models::drive_details as dd;
+        let mut m = computer_vm(vols, nav_rows(10), true, icons);
+        m.details = Some(details_vm(&dd::build(&vols[0], Some(std::slice::from_ref(&d)), false), 0));
+        m
+    }
+
+    #[test]
+    fn details_panel_under_the_list() {
+        use soyuz_appcore::models::drive_details as dd;
+        let vols = [vol("/", 500, 1000), vol("/mnt/b", 10, 1000)];
+        let m = with_details(&vols, dd::demo_ata(), IconSet::Ascii);
+        let (lines, hits) = draw_vm(&m, 100, 40, &TuiTheme::plain());
+        // Header, labels, the two drives, then the panel's rule with the drive's name.
+        assert!(lines[2].contains("Disk /") && lines[3].contains("Disk /mnt/b"), "{lines:?}");
+        assert!(lines[4].starts_with("-- Disk / ") && lines[4].ends_with("---"), "{lines:?}");
+        assert_eq!(hits.at(5, 3), Some(HitTarget::PlacesRow { pane: PaneId(1), index: 1 }));
+        assert!(lines.iter().any(|l| l.contains("Volume")), "{lines:?}");
+        assert!(lines.iter().any(|l| l.contains("Model") && l.contains("WDC WD40EFRX")), "{lines:?}");
+        let attr = lines.iter().find(|l| l.contains("Reallocated sectors")).expect("the table");
+        assert!(attr.contains("199") && attr.contains("140") && attr.contains("Watch"), "{attr}");
+        assert!(lines.iter().all(|l| l.is_ascii() || l.contains('\u{2026}')), "{lines:?}");
+        // Scrolled: the first lines leave.
+        let mut s = m.clone();
+        s.details.as_mut().unwrap().top = 5;
+        let (scrolled, _) = draw_vm(&s, 100, 40, &TuiTheme::plain());
+        assert_ne!(scrolled[5], lines[5]);
+        // Short panes show the list only.
+        let (short, _) = draw_vm(&m, 100, 11, &TuiTheme::plain());
+        assert!(!short.iter().any(|l| l.starts_with("-- ")), "{short:?}");
+        // The NVMe log as rows; narrow panes drop the worst / threshold columns.
+        let n = with_details(&vols, dd::demo_nvme(), IconSet::Unicode);
+        let (lines, _) = draw_vm(&n, 70, 60, &TuiTheme::plain().with_icons(IconSet::Unicode));
+        assert!(lines[4].starts_with("\u{2500}\u{2500} Disk /"), "{lines:?}");
+        assert!(lines.iter().any(|l| l.contains("Critical warning") && l.contains("None")), "{lines:?}");
+        assert!(lines.iter().any(|l| l.contains("Data written") && l.contains("TB")), "{lines:?}");
+        assert!(lines.iter().any(|l| l.contains("41 \u{b0}C")), "{lines:?}");
+        assert_eq!(table_widths(50)[3], 0);
+        assert!(table_widths(100)[3] > 0);
+        assert_eq!(split(Rect::new(0, 0, 80, 30), false, 2).1.height, 0);
+        assert_eq!(details_max_top(30, 11), 20);
+    }
+
     /// Every size from nothing up, ASCII and mono, both pages, with and without rows.
     #[test]
     fn tiny_sizes_ascii_and_mono() {
@@ -767,10 +1053,12 @@ mod tests {
                 trash_vm(&trash(0), &Config::default(), nav_rows(3), false, icons),
                 computer_vm(&vols, nav_rows(3), true, icons),
                 computer_vm(&[], nav_rows(3), true, icons),
+                with_details(&vols, soyuz_appcore::models::drive_details::demo_ata(), icons),
+                with_details(&vols, soyuz_appcore::models::drive_details::demo_nvme(), icons),
             ];
             for m in &vms {
                 for w in 0..=60u16 {
-                    for h in 0..=8u16 {
+                    for h in [0u16, 1, 2, 3, 4, 5, 6, 8, 12, 13, 20] {
                         let (lines, _) = draw_vm(m, w, h, theme);
                         if icons == IconSet::Ascii {
                             assert!(lines.iter().all(|l| l.is_ascii() || l.contains('…')), "{w}x{h}: {lines:?}");

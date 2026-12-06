@@ -681,6 +681,22 @@ All from the palette or the context menu:
   failing drive raises a warning once per session. Network drives, and USB enclosures
   that don't pass SMART through, show nothing. Turn it off with Settings → Views → Drives
   (`[sidebar] disk_health`).
+- **Drive details and Eject** — on This PC a click selects a drive card and a double click
+  (or Enter) opens it; the arrow keys, Home and End move the selection. Under the cards a
+  panel shows the selected drive: the volume (file system, capacity, used and free space),
+  the drive (model, serial number, firmware, connection, SSD or HDD with its speed, size)
+  and its health, then the full S.M.A.R.T. attribute table (current, worst, threshold, raw
+  value and a status per attribute) or, for NVMe drives, the health log (critical
+  warnings, temperature sensors, spare, wear, data read and written, power-on hours,
+  unsafe shutdowns, media errors, time over the warning and critical temperatures). The
+  thresholds need administrator rights on Windows and show "—" without them. Removable
+  drives get an eject icon on their card, an *Eject* button in the panel and *Eject* in the
+  card's and the sidebar's right-click menus; when files on the drive are still open,
+  Soyuz says so and leaves it mounted. In the terminal UI the panel sits under the drive
+  list (Shift+Page Up / Down scrolls it), and **E** or the *[Eject]* header button ejects
+  the drive under the cursor. Settings → Views → Drives turns the panel off
+  (`[sidebar] drive_details`) or brings back opening drives with one click
+  (`[sidebar] drive_single_click_opens`).
 - **Quick share** — *Quick share…* (palette, or a selection's menu) shares the selected
   files and folders (nothing selected: the folder shown) with a phone or another computer on
   the same network: the window shows an address and its QR code. Open it in any browser to

@@ -4,6 +4,7 @@
 
 pub mod columns;
 pub mod computer;
+pub mod computer_details;
 pub mod flow;
 pub mod icon_pack;
 pub mod icons;

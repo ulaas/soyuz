@@ -148,6 +148,7 @@ impl SoyuzApp {
         // A focused monitor pane takes its own keys first; the rest reach the key map.
         if !text_focused {
             crate::ui::views::monitor::keys::handle(self, ctx);
+            crate::ui::views::computer::handle_keys(self, ctx);
         } else {
             crate::ui::views::monitor::keys::filter_box_keys(self, ctx);
         }

@@ -9,6 +9,7 @@ pub mod context_menu;
 pub mod devices;
 pub mod dialogs;
 pub mod disk_health;
+pub mod drive_details;
 pub mod file_browser;
 pub mod focus_mode;
 pub mod folder_stats;
