@@ -565,6 +565,38 @@ pub(crate) fn run_elevated_raw(exe: &Path, raw_args: &str, cwd: Option<&Path>) -
     spawn_elevate_script(&script, exe)
 }
 
+/// [`run_elevated`] as a waitable child: the returned process is the launcher, which exits
+/// 0 once the elevated program started and 1 when the prompt was declined (or the start
+/// failed). Windows only (the elevated helper of [`crate::elevate`]); `Unsupported` elsewhere.
+pub fn spawn_elevated_child(exe: &Path, args: &[String]) -> FsResult<std::process::Child> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let script = elevated_child_script(&crate::path::strip_verbatim(exe).to_string_lossy(), args);
+        let mut c = Command::new("powershell.exe");
+        c.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand"])
+            .arg(powershell_encoded_command(&script))
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW);
+        c.spawn().map_err(err::map("run_elevated", exe))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = args;
+        Err(err::unsupported("run_elevated", exe, "a waitable elevated launcher exists only on Windows"))
+    }
+}
+
+/// The script of [`spawn_elevated_child`]: `Start-Process -Verb RunAs …`, exit code 1 when
+/// it failed (a declined prompt is an error of `Start-Process`).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn elevated_child_script(exe: &str, args: &[String]) -> String {
+    format!("{}; if (-not $?) {{ exit 1 }}", elevate_script(exe, args))
+}
+
 #[cfg(windows)]
 fn spawn_elevate_script(script: &str, exe: &Path) -> FsResult<()> {
     let mut c = Command::new("powershell.exe");
@@ -615,6 +647,14 @@ pub fn shortcut_target(path: &Path) -> FsResult<Option<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn elevated_child_script_fails_when_start_process_fails() {
+        let s = elevated_child_script(r"C:\Soyuz\soyuz.exe", &["--elevated-helper".into(), "--parent".into()]);
+        assert!(s.starts_with("Start-Process -Verb RunAs -FilePath 'C:\\Soyuz\\soyuz.exe'"), "{s}");
+        assert!(s.contains("-ArgumentList '--elevated-helper --parent'"), "{s}");
+        assert!(s.ends_with("; if (-not $?) { exit 1 }"), "{s}");
+    }
 
     #[test]
     fn trailing_backslashes_survive_a_closing_quote() {

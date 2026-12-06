@@ -8,11 +8,22 @@
 //! runs only the typed operations of [`ElevatedOp`]: no commands, no links. It quits when
 //! the app quits or after it sits idle.
 //!
-//! API skeleton (orchestrator stub): bodies are filled by the implementation package.
+//! Modules: [`proto`] (messages), [`wire`] (framing), [`validate`] (request checks),
+//! [`exec`] (the in-process executor), [`server`] (the helper process) and the app-side
+//! [`Client`]. The channel and launch primitives live in `soyuz_fs::elevate`.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::Duration;
+
+mod client;
+pub mod exec;
+pub mod proto;
+pub mod server;
+pub mod validate;
+pub mod wire;
+
+pub use client::{Client, not_granted, transport};
+pub use server::{helper_main, helper_main_test};
 
 use serde::{Deserialize, Serialize};
 use soyuz_core::{Attributes, ByteProgress, FsError, FsResult, OpControl};
@@ -37,13 +48,45 @@ pub enum WirePath {
 }
 
 impl WirePath {
+    /// Exact: valid Unicode as `Utf8`, other names as `Wide` (Windows) / `Bytes` (unix).
     pub fn from_path(p: &std::path::Path) -> Self {
-        WirePath::Utf8(p.to_string_lossy().into_owned())
+        if let Some(s) = p.to_str() {
+            return WirePath::Utf8(s.to_string());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStrExt;
+            WirePath::Wide(p.as_os_str().encode_wide().collect())
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            WirePath::Bytes(p.as_os_str().as_bytes().to_vec())
+        }
+        #[cfg(not(any(windows, unix)))]
+        {
+            WirePath::Utf8(p.to_string_lossy().into_owned())
+        }
     }
+
+    /// The native path: exact for this platform's own form, lossy for the other's (the
+    /// helper refuses the other platform's form instead: [`validate::native`]).
     pub fn to_path(&self) -> PathBuf {
         match self {
             WirePath::Utf8(s) => PathBuf::from(s),
+            #[cfg(windows)]
+            WirePath::Wide(w) => {
+                use std::os::windows::ffi::OsStringExt;
+                PathBuf::from(std::ffi::OsString::from_wide(w))
+            }
+            #[cfg(unix)]
+            WirePath::Bytes(b) => {
+                use std::os::unix::ffi::OsStrExt;
+                PathBuf::from(std::ffi::OsStr::from_bytes(b))
+            }
+            #[allow(unreachable_patterns)]
             WirePath::Wide(w) => PathBuf::from(String::from_utf16_lossy(w)),
+            #[allow(unreachable_patterns)]
             WirePath::Bytes(b) => PathBuf::from(String::from_utf8_lossy(b).into_owned()),
         }
     }
@@ -139,9 +182,62 @@ pub trait FromOk: Sized {
     fn from_ok(ok: OpOk) -> FsResult<Self>;
 }
 
+/// The helper answered with the wrong kind of value.
+fn unexpected(ok: &OpOk) -> FsError {
+    FsError::with_message(
+        soyuz_core::FsErrorKind::Io,
+        OP_ELEVATE,
+        None,
+        format!("unexpected answer from the elevated helper ({ok:?})"),
+    )
+}
+
 impl FromOk for () {
     fn from_ok(_: OpOk) -> FsResult<Self> {
         Ok(())
+    }
+}
+
+impl FromOk for OpOk {
+    fn from_ok(ok: OpOk) -> FsResult<Self> {
+        Ok(ok)
+    }
+}
+
+impl FromOk for CopyOutcome {
+    fn from_ok(ok: OpOk) -> FsResult<Self> {
+        match ok {
+            OpOk::Copied(c) => Ok(c),
+            other => Err(unexpected(&other)),
+        }
+    }
+}
+
+impl FromOk for soyuz_fs::MoveFast {
+    fn from_ok(ok: OpOk) -> FsResult<Self> {
+        match ok {
+            OpOk::Moved(MoveFastWire::Renamed) => Ok(soyuz_fs::MoveFast::Renamed),
+            OpOk::Moved(MoveFastWire::NeedsCopy) => Ok(soyuz_fs::MoveFast::NeedsCopy),
+            other => Err(unexpected(&other)),
+        }
+    }
+}
+
+impl FromOk for TrashItem {
+    fn from_ok(ok: OpOk) -> FsResult<Self> {
+        match ok {
+            OpOk::Trashed(t) => Ok(t),
+            other => Err(unexpected(&other)),
+        }
+    }
+}
+
+impl FromOk for PathBuf {
+    fn from_ok(ok: OpOk) -> FsResult<Self> {
+        match ok {
+            OpOk::Restored(p) => Ok(p),
+            other => Err(unexpected(&other)),
+        }
     }
 }
 
@@ -164,36 +260,45 @@ pub struct ClientConfig {
     pub idle: Duration,
 }
 
-/// The app side: one per process, shared by every job.
-#[derive(Debug)]
-pub struct Client {
-    cfg: std::sync::Mutex<ClientConfig>,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-impl Client {
-    pub fn new(cfg: ClientConfig) -> Arc<Client> {
-        Arc::new(Client { cfg: std::sync::Mutex::new(cfg) })
-    }
-    pub fn set_idle(&self, idle: Duration) {
-        if let Ok(mut c) = self.cfg.lock() {
-            c.idle = idle;
+    #[test]
+    fn wire_paths_are_exact() {
+        let p = std::path::Path::new("plain/name.txt");
+        assert_eq!(WirePath::from_path(p), WirePath::Utf8("plain/name.txt".into()));
+        #[cfg(windows)]
+        {
+            use std::os::windows::ffi::OsStringExt;
+            let lone: Vec<u16> = vec![u16::from(b'a'), 0xd800, u16::from(b'b')];
+            let p = PathBuf::from(std::ffi::OsString::from_wide(&lone));
+            let w = WirePath::from_path(&p);
+            assert_eq!(w, WirePath::Wide(lone));
+            assert_eq!(w.to_path(), p);
+            let json = serde_json::to_string(&w).unwrap();
+            assert_eq!(serde_json::from_str::<WirePath>(&json).unwrap().to_path(), p);
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let p = PathBuf::from(std::ffi::OsStr::from_bytes(b"a\xffb"));
+            let w = WirePath::from_path(&p);
+            assert_eq!(w, WirePath::Bytes(b"a\xffb".to_vec()));
+            assert_eq!(w.to_path(), p);
         }
     }
-    /// Stop the helper now (app exit).
-    pub fn shutdown(&self) {}
-}
 
-impl Elevator for Client {
-    fn available(&self) -> bool {
-        false
+    #[test]
+    fn answers_convert_to_call_site_values() {
+        assert!(<() as FromOk>::from_ok(OpOk::Unit).is_ok());
+        assert_eq!(
+            soyuz_fs::MoveFast::from_ok(OpOk::Moved(MoveFastWire::NeedsCopy)).unwrap(),
+            soyuz_fs::MoveFast::NeedsCopy
+        );
+        assert_eq!(PathBuf::from_ok(OpOk::Restored(PathBuf::from("x"))).unwrap(), PathBuf::from("x"));
+        let e = CopyOutcome::from_ok(OpOk::Unit).unwrap_err();
+        assert_eq!(e.op, OP_ELEVATE);
+        assert!(TrashItem::from_ok(OpOk::Unit).is_err());
     }
-    fn run(&self, _op: &ElevatedOp, _ctl: &OpControl, _progress: &mut dyn FnMut(ByteProgress)) -> FsResult<OpOk> {
-        Err(FsError::unsupported(OP_ELEVATE, None))
-    }
-}
-
-/// First line of `main`: when started as `--elevated-helper`, run the helper and return
-/// its exit code; otherwise `None` and the app starts normally.
-pub fn helper_main() -> Option<i32> {
-    None
 }

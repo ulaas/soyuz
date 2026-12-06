@@ -4,6 +4,7 @@
 
 use std::io;
 
+pub(crate) mod elevate;
 pub(crate) mod process;
 pub(crate) mod sysmon;
 pub(crate) mod wayland_dnd;
