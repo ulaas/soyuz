@@ -78,6 +78,8 @@ mod headless {
     mod viewer_grid;
     /// The Info viewer (certificates, torrents, calendars, contacts) in a tab.
     mod viewer_info;
+    /// The SQLite viewer: tables, paging, the schema.
+    mod viewer_sqlite;
     // ---- Phase T5 + T6 ----
     /// T5: the AI assistant panel.
     mod ai;

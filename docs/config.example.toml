@@ -407,6 +407,10 @@ lineweights = true               # draw entity line weights
 frozen_header = true             # keep the first row in view while scrolling
 max_col_width = 360.0            # widest auto-sized column (points), 60-1200
 
+[viewers.sqlite_view]            # the SQLite database viewer (read-only)
+max_rows_per_page = 2000         # rows read at a time while scrolling a table, 100-100000
+show_system_tables = false       # also list sqlite_sequence, sqlite_stat1, ...
+
 [git]
 status_column = true
 refresh_secs = 15                # fallback; changes in an open folder or in .git refresh at once

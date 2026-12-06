@@ -71,6 +71,8 @@ pub struct Viewers {
     pub cad_view: ViewersCad,
     /// The spreadsheet / CSV viewer.
     pub grid: ViewersGrid,
+    /// The SQLite database viewer.
+    pub sqlite_view: ViewersSqlite,
 }
 
 /// `viewers.external_links`.
@@ -181,6 +183,17 @@ pub struct ViewersGrid {
     pub max_col_width: f32,
 }
 
+/// `[viewers.sqlite_view]`: the SQLite database viewer (read-only).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ViewersSqlite {
+    /// Rows read at a time while scrolling a table or view (100–100 000; fewer when the
+    /// table is wide: `max_cells` caps one page).
+    pub max_rows_per_page: u32,
+    /// List SQLite's own tables (`sqlite_sequence`, `sqlite_stat1`, …) next to the user's.
+    pub show_system_tables: bool,
+}
+
 impl Default for Viewers {
     fn default() -> Self {
         Viewers {
@@ -209,6 +222,7 @@ impl Default for Viewers {
             mesh_view: ViewersMesh::default(),
             cad_view: ViewersCad::default(),
             grid: ViewersGrid::default(),
+            sqlite_view: ViewersSqlite::default(),
         }
     }
 }
@@ -235,6 +249,21 @@ impl Default for ViewersCad {
 impl Default for ViewersGrid {
     fn default() -> Self {
         ViewersGrid { frozen_header: true, max_col_width: 360.0 }
+    }
+}
+
+impl Default for ViewersSqlite {
+    fn default() -> Self {
+        ViewersSqlite { max_rows_per_page: 2000, show_system_tables: false }
+    }
+}
+
+impl ViewersSqlite {
+    pub const MAX_ROWS_PER_PAGE_MIN: u32 = 100;
+    pub const MAX_ROWS_PER_PAGE_MAX: u32 = 100_000;
+
+    pub fn max_rows_per_page_clamped(&self) -> u32 {
+        self.max_rows_per_page.clamp(Self::MAX_ROWS_PER_PAGE_MIN, Self::MAX_ROWS_PER_PAGE_MAX)
     }
 }
 
@@ -322,6 +351,8 @@ mod tests {
         assert_eq!((m(0), m(1), m(3), m(4), m(6), m(99)), (1, 1, 2, 4, 4, 8));
         let g = ViewersGrid { max_col_width: f32::NAN, ..ViewersGrid::default() };
         assert_eq!(g.max_col_width_clamped(), 360.0);
+        let q = ViewersSqlite { max_rows_per_page: 1, ..ViewersSqlite::default() };
+        assert_eq!(q.max_rows_per_page_clamped(), ViewersSqlite::MAX_ROWS_PER_PAGE_MIN);
         // An old config without the section loads with the defaults.
         let old: Viewers = toml::from_str("cad = false\n").unwrap();
         assert!(!old.cad && old.mesh);

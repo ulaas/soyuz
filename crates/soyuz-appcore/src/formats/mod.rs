@@ -362,6 +362,8 @@ const PEM_MAGIC: &[&[u8]] = &[
     b"-----BEGIN PUBLIC KEY-----",
 ];
 const CSR_MAGIC: &[&[u8]] = &[b"-----BEGIN CERTIFICATE REQUEST-----", b"-----BEGIN NEW CERTIFICATE REQUEST-----"];
+/// The SQLite 3 database header.
+pub const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
 /// OpenSSH public key line prefixes.
 const SSH_MAGIC: &[&[u8]] = &[b"ssh-", b"ecdsa-sha2-", b"sk-ssh-", b"sk-ecdsa-"];
 
@@ -377,6 +379,9 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
     // Magic first: these win over the extension and over the text sniff.
     if head.starts_with(b"glTF") {
         return Some(F::Glb);
+    }
+    if head.starts_with(SQLITE_MAGIC) {
+        return Some(F::Sqlite);
     }
     if head.starts_with(b"AutoCAD Binary DXF") {
         return Some(F::Dxf);
@@ -435,6 +440,9 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
         "csr" => F::Csr,
         "pub" if known && SSH_MAGIC.iter().any(|m| text_starts(head, m)) => F::SshPublicKey,
         "torrent" => F::Torrent,
+        // Name only (Enter): the unambiguous SQLite extensions; `.db` (also Thumbs.db and
+        // many other formats) only by its magic, which returned above.
+        "sqlite" | "sqlite3" | "db3" if !known => F::Sqlite,
         "ics" | "ical" | "ifb" if texty => F::Ics,
         "vcf" | "vcard" if texty => F::Vcf,
         "gpx" if texty => F::Gpx,
@@ -546,6 +554,10 @@ pub struct Caps {
     pub geo: bool,
     pub midi: bool,
     pub executables: bool,
+    /// `[viewers.sqlite_view] max_rows_per_page`: rows one SQLite page reads.
+    pub sqlite_page_rows: u32,
+    /// `[viewers.sqlite_view] show_system_tables`.
+    pub sqlite_system_tables: bool,
 }
 
 impl Caps {
@@ -572,6 +584,8 @@ impl Caps {
             geo: v.geo,
             midi: v.midi,
             executables: v.executables,
+            sqlite_page_rows: v.sqlite_view.max_rows_per_page_clamped(),
+            sqlite_system_tables: v.sqlite_view.show_system_tables,
         }
     }
 
@@ -913,6 +927,24 @@ mod tests {
         assert_eq!(r("package.json", b"{\"name\":\"x\",\"type\":\"module\"}"), None);
         assert_eq!(r("a.json", b"[{\"type\":\"Feature\"}]"), None);
         assert_eq!(r("a.json", b""), None, "needs its content");
+    }
+
+    #[test]
+    fn routes_sqlite() {
+        let r = |n: &str, h: &[u8]| route(n, h);
+        let magic = b"SQLite format 3\0\x10\0\x01\x01";
+        for n in ["a.db", "a.sqlite", "a.sqlite3", "a.db3", "places", "x.bin", "a.csv"] {
+            assert_eq!(r(n, magic), Some(Format::Sqlite), "{n}");
+        }
+        // Known content without the magic: not SQLite, whatever the name says.
+        assert_eq!(r("Thumbs.db", &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), None);
+        assert_eq!(r("a.sqlite", b"not a database"), None);
+        assert_eq!(r("a.db3", b"SQLite format 2"), None);
+        // Name only: the unambiguous extensions, never a bare `.db`.
+        assert_eq!(r("a.sqlite", b""), Some(Format::Sqlite));
+        assert_eq!(r("a.SQLITE3", b""), Some(Format::Sqlite));
+        assert_eq!(r("a.db3", b""), Some(Format::Sqlite));
+        assert_eq!(r("a.db", b""), None);
     }
 
     #[test]

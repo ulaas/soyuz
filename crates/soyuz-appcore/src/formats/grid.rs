@@ -19,10 +19,14 @@
 //! * ODS `number-columns-repeated` / `number-rows-repeated` only advance counters for
 //!   blank cells; repeated values count against the cap ([`ods`]);
 //! * everything stops at `[viewers] max_cells` (the sheet is truncated with a warning).
+//!
+//! SQLite databases ([`sqlite`]) are tables too: every table and view is a sheet whose rows
+//! are read a page at a time around the rows in view ([`GridSource::want_rows`]).
 
 mod csv;
 pub mod numfmt;
 mod ods;
+pub mod sqlite;
 mod xls;
 mod xlsx;
 
@@ -57,6 +61,10 @@ pub enum Cell {
     DateTime(String),
     /// An error value (`#DIV/0!`).
     Error(String),
+    /// A database NULL (shown quietly as `NULL`).
+    Null,
+    /// A database BLOB, already described for display (`<blob 12 bytes> 89 50 4E 47 …`).
+    Blob(String),
 }
 
 impl Cell {
@@ -64,7 +72,10 @@ impl Cell {
     pub fn display(&self) -> Cow<'_, str> {
         match self {
             Cell::Empty => Cow::Borrowed(""),
-            Cell::Text(s) | Cell::DateTime(s) | Cell::Error(s) | Cell::Formatted(_, s) => Cow::Borrowed(s),
+            Cell::Text(s) | Cell::DateTime(s) | Cell::Error(s) | Cell::Formatted(_, s) | Cell::Blob(s) => {
+                Cow::Borrowed(s)
+            }
+            Cell::Null => Cow::Borrowed("NULL"),
             Cell::Number(n) => Cow::Owned(numfmt::general(*n)),
             Cell::Bool(b) => Cow::Borrowed(if *b { "TRUE" } else { "FALSE" }),
         }
@@ -78,6 +89,29 @@ impl Cell {
     pub fn is_text(&self) -> bool {
         matches!(self, Cell::Text(_))
     }
+
+    /// A NULL or BLOB placeholder: drawn quietly, not real text.
+    pub fn is_placeholder(&self) -> bool {
+        matches!(self, Cell::Null | Cell::Blob(_))
+    }
+}
+
+/// What a sheet is: a spreadsheet's sheet, or a database's table / view / schema listing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SheetKind {
+    #[default]
+    Sheet,
+    Table,
+    View,
+    /// The database's `CREATE` statements.
+    Schema,
+}
+
+/// A named column (database tables): its name and declared type (may be empty).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ColumnHead {
+    pub name: String,
+    pub decl: String,
 }
 
 /// A sheet as listed (before its cells are read).
@@ -88,6 +122,7 @@ pub struct SheetInfo {
     pub rows: u32,
     pub cols: u32,
     pub hidden: bool,
+    pub kind: SheetKind,
 }
 
 /// Where a lazily read sheet stands.
@@ -129,6 +164,17 @@ pub trait GridSource: Send + Sync {
     fn request(&self, sheet: usize) {
         let _ = sheet;
     }
+    /// Rows `first..=last` of sheet `sheet` are in view (called every frame): a paged
+    /// source reads the page around them when they are not loaded. Default: no-op.
+    fn want_rows(&self, sheet: usize, first: u32, last: u32) {
+        let _ = (sheet, first, last);
+    }
+    /// A page of sheet `sheet` is being read in the background (the painter keeps
+    /// repainting until it lands).
+    fn busy(&self, sheet: usize) -> bool {
+        let _ = sheet;
+        false
+    }
 }
 
 /// A loaded table file.
@@ -152,6 +198,9 @@ impl std::fmt::Debug for GridModel {
 /// read here; the others when the viewer asks ([`GridSource::request`]).
 pub fn load(format: Format, input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) -> Result<GridModel, LoadError> {
     ctl.check()?;
+    if format == Format::Sqlite {
+        return load_sqlite(input, caps, ctl);
+    }
     let bytes = input.read_capped(caps.max_file_bytes)?;
     let ext =
         input.path().and_then(|p| p.extension()).map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
@@ -162,6 +211,12 @@ pub fn load(format: Format, input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) ->
         Format::Ods => ods::load(&bytes, caps, ctl),
         other => Err(LoadError::Unsupported(other)),
     }
+}
+
+/// [`load`]'s SQLite arm: a database is read in place (lazily, page by page), so it is
+/// not read whole first.
+fn load_sqlite(input: Input<'_>, caps: &Caps, ctl: &LoadCtl<'_>) -> Result<GridModel, LoadError> {
+    sqlite::load(input, caps, ctl)
 }
 
 // ---- A1 references ---------------------------------------------------------------------
@@ -240,6 +295,11 @@ pub struct SheetData {
     pub truncated: bool,
     /// The sheet was cut short by damaged data (what came before it is shown).
     pub damaged: bool,
+    /// Named columns (database tables): the header shows these instead of letters.
+    pub columns: Vec<ColumnHead>,
+    /// The rows actually held (`start..end`) when the sheet is a page of a bigger table;
+    /// `None`: all of it.
+    pub window: Option<(u32, u32)>,
 }
 
 impl SheetData {
@@ -453,6 +513,8 @@ impl SheetBuilder {
             label_col: false,
             truncated: self.truncated,
             damaged: self.damaged,
+            columns: Vec::new(),
+            window: None,
         };
         d.header = looks_like_header(&d);
         d.label_col = d.header && looks_like_labels(&d);

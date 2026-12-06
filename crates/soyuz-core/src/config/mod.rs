@@ -41,6 +41,7 @@ pub use preserve::{rebase, to_string_preserving};
 pub use schema::*;
 pub use viewers::{
     CadBackground, MeshDisplay, MeshRenderer, UpAxis, ViewerLinks, Viewers, ViewersCad, ViewersGrid, ViewersMesh,
+    ViewersSqlite,
 };
 
 use crate::error::{FsError, FsErrorKind};

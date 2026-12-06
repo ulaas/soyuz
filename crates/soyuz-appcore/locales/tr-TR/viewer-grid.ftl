@@ -45,3 +45,37 @@ viewer-grid-selection = { $rows } × { $cols } seçili
 viewer-grid-sum = Toplam { $sum }
 viewer-grid-count = Sayı { $count }
 viewer-grid-sheet-tab = { $name } sayfası
+
+## SQLite databases (read-only).
+viewer-grid-sqlite-not-db = Bu bir SQLite 3 veritabanı değil.
+viewer-grid-sqlite-blob = <blob { $bytes } bayt>
+viewer-grid-sqlite-schema = Şema
+viewer-grid-sqlite-objects = Tablolar ve görünümler
+viewer-grid-sqlite-col-type = Tür
+viewer-grid-sqlite-col-name = Ad
+viewer-grid-sqlite-col-table = Tablo
+viewer-grid-sqlite-col-sql = SQL
+viewer-grid-sqlite-fact-tables = Tablolar
+viewer-grid-sqlite-fact-views = Görünümler
+viewer-grid-sqlite-fact-indexes = Dizinler
+viewer-grid-sqlite-fact-triggers = Tetikleyiciler
+viewer-grid-sqlite-fact-page-size = Sayfa boyutu
+viewer-grid-sqlite-fact-pages = Sayfalar
+viewer-grid-sqlite-fact-free-pages = Boş sayfalar
+viewer-grid-sqlite-fact-user-version = Kullanıcı sürümü
+viewer-grid-sqlite-fact-app-id = Uygulama kimliği
+viewer-grid-sqlite-fact-journal = Günlük
+viewer-grid-sqlite-journal-wal = Önceden yazma günlüğü (WAL)
+viewer-grid-sqlite-journal-rollback = Geri alma günlüğü
+viewer-grid-sqlite-fact-written-by = Yazan SQLite sürümü
+viewer-grid-sqlite-many-objects = Veritabanında listelenebilecekten fazla tablo ve görünüm var: yalnızca ilkleri gösteriliyor.
+viewer-grid-sqlite-wal-pending = Veritabanının -wal dosyasındaki son değişiklikler gösterilmiyor (dosya diskteki haliyle, dokunulmadan okunuyor).
+viewer-grid-sqlite-reading = Satırlar okunuyor…
+viewer-grid-sqlite-too-many-rows = Yalnızca ilk 1.048.576 satır gösterilebilir.
+
+## Settings: [viewers.sqlite_view].
+settings-viewers-sqlite-group = SQLite veritabanları
+settings-viewers-sqlite-page = Sayfa başına satır
+settings-viewers-sqlite-page-desc = Bir tabloda kaydırırken bir seferde okunan satırlar (tablo genişse daha az).
+settings-viewers-sqlite-system = Sistem tablolarını göster
+settings-viewers-sqlite-system-desc = SQLite'ın kendi tablolarını da (sqlite_sequence, sqlite_stat1 gibi) listele.

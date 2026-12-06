@@ -215,7 +215,7 @@ pub(super) fn load(bytes: &[u8], caps: &Caps, ctl: &LoadCtl<'_>) -> Result<GridM
                 }
             }
         }
-        sheets.push((SheetInfo { name, rows: 0, cols: 0, hidden }, b.finish()));
+        sheets.push((SheetInfo { name, rows: 0, cols: 0, hidden, kind: super::SheetKind::Sheet }, b.finish()));
     }
     if sheets.is_empty() {
         return Err(LoadError::Malformed(tr!("viewer-grid-no-sheets").into()));

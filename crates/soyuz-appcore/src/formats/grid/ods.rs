@@ -193,7 +193,7 @@ pub(super) fn load(bytes: &[u8], caps: &Caps, ctl: &LoadCtl<'_>) -> Result<GridM
                         let hidden = attr(e, "display").is_some_and(|d| d == "false");
                         let left = caps.max_cells.saturating_sub(used);
                         table = Some(Table {
-                            info: SheetInfo { name, rows: 0, cols: 0, hidden },
+                            info: SheetInfo { name, rows: 0, cols: 0, hidden, kind: super::SheetKind::Sheet },
                             b: SheetBuilder::new(left.max(1)),
                             row: 0,
                         });

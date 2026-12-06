@@ -20,7 +20,7 @@ use super::{ViewEnv, ViewOutput};
 use crate::editors::view::ViewCfg;
 use crate::editors::view::grid::{GridBar, GridView};
 use crate::formats::Format;
-use crate::formats::grid::{self, Cell, GridModel, SheetData, SheetStatus};
+use crate::formats::grid::{self, Cell, GridModel, SheetData, SheetKind, SheetStatus};
 use crate::theme::Palette;
 use crate::theme::icons::ph;
 use crate::theme::tokens::radius;
@@ -47,15 +47,23 @@ struct Widths {
 }
 
 fn widths(ui: &Ui, id: Id, sheet: usize, d: &Arc<SheetData>, max_w: f32) -> Arc<Vec<f32>> {
-    let key = (sheet, Arc::as_ptr(d) as usize, max_w.to_bits());
+    // A paged table (SQLite) keeps the widths of its first page read while scrolling on:
+    // columns don't jump as later pages land.
+    let read = if d.window.is_some() { d.cols as usize } else { Arc::as_ptr(d) as usize };
+    let key = (sheet, read, max_w.to_bits());
     let cid = id.with("grid.widths");
     if let Some(w) = ui.data(|m| m.get_temp::<Widths>(cid)).filter(|w| w.key == key) {
         return w.w;
     }
     let n = d.cols.max(1) as usize;
     let mut chars = vec![0usize; n];
+    // Named columns (databases) fit their name and type too.
+    for (c, h) in d.columns.iter().enumerate().take(n) {
+        chars[c] = h.name.chars().count().max(h.decl.chars().count()).min(60) + 2;
+    }
+    let first = d.window.map_or(0, |w| w.0);
     for e in d.entries() {
-        if e.row >= SAMPLE_ROWS {
+        if e.row >= first + SAMPLE_ROWS {
             break;
         }
         if let Some(c) = chars.get_mut(e.col as usize) {
@@ -113,6 +121,9 @@ pub fn show(
     let _ = out;
     let p = env.p;
     view.prepare(model);
+    if model.source.busy(view.sheet) {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
+    }
     let cid = env.id.with("viewer.canvas");
     let find_id = env.id.with("grid.find");
     let goto_id = env.id.with("grid.goto");
@@ -165,6 +176,9 @@ pub fn preview(ui: &mut Ui, rect: Rect, model: &GridModel, id: Id, p: &Palette, 
     let vid = id.with("grid.preview.view");
     let mut view = ui.data(|m| m.get_temp::<GridView>(vid)).unwrap_or_else(|| GridView::new(&ViewCfg::default()));
     view.prepare(model);
+    if model.source.busy(view.sheet) {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
+    }
     ui.painter().rect_filled(rect, CornerRadius::ZERO, p.bg_sunken);
     let many = model.source.sheets().len() > 1;
     let mut r = rect;
@@ -326,12 +340,17 @@ fn formula_bar(view: &GridView, d: Option<&SheetData>, ui: &Ui, r: Rect, p: &Pal
     let painter = ui.painter_at(r);
     painter.rect_filled(r, CornerRadius::ZERO, p.bg_surface1);
     let ((r0, c0), (r1, c1)) = view.selection();
-    let rf = if (r0, c0) == (r1, c1) {
+    let named = d.and_then(|d| d.columns.get(view.cursor.1 as usize));
+    let rf = if let (true, Some(h)) = ((r0, c0) == (r1, c1), named) {
+        // A database column: its name and the row number.
+        format!("{} · {}", clean(&h.name), u64::from(view.cursor.0) + 1)
+    } else if (r0, c0) == (r1, c1) {
         grid::cell_ref(view.cursor.0, view.cursor.1)
     } else {
         format!("{}:{}", grid::cell_ref(r0, c0), grid::cell_ref(r1, c1))
     };
-    let box_r = Rect::from_min_size(pos2(r.left() + 8.0, r.center().y - 11.0), vec2(96.0, 22.0));
+    let box_w = if named.is_some() { 150.0 } else { 96.0 };
+    let box_r = Rect::from_min_size(pos2(r.left() + 8.0, r.center().y - 11.0), vec2(box_w, 22.0));
     painter.rect_filled(box_r, radius::same(radius::CONTROL), p.bg_surface2);
     let g = crate::ui::widgets::trunc_galley(
         &painter,
@@ -368,10 +387,12 @@ fn formula_bar(view: &GridView, d: Option<&SheetData>, ui: &Ui, r: Rect, p: &Pal
 /// The sheet list (`ViewerToggleSidebar`).
 fn sidebar(view: &mut GridView, model: &GridModel, ui: &mut Ui, r: Rect, id: Id, p: &Palette) {
     ui.painter().rect_filled(r, CornerRadius::ZERO, p.bg_surface1);
+    let title =
+        if model.format == Format::Sqlite { tr!("viewer-grid-sqlite-objects") } else { tr!("viewer-grid-sheets") };
     ui.painter().text(
         pos2(r.left() + 12.0, r.top() + 14.0),
         Align2::LEFT_CENTER,
-        tr!("viewer-grid-sheets"),
+        title,
         crate::theme::font::semibold(11.5),
         p.text_secondary,
     );
@@ -398,14 +419,27 @@ fn sidebar(view: &mut GridView, model: &GridModel, ui: &mut Ui, r: Rect, id: Id,
             p.text_primary
         };
         let label = if s.hidden { format!("{name} ({})", tr!("viewer-grid-hidden")) } else { name };
+        // Database objects carry an icon: table, view or the schema.
+        let icon = match s.kind {
+            SheetKind::Sheet => None,
+            SheetKind::Table => Some(ph::TABLE),
+            SheetKind::View => Some(ph::EYE),
+            SheetKind::Schema => Some(ph::CODE),
+        };
+        let mut tx = row.left() + 8.0;
+        if let Some(icon) = icon {
+            let ic = if on { p.accent } else { p.text_tertiary };
+            ui.painter().text(pos2(tx, row.center().y), Align2::LEFT_CENTER, icon, crate::theme::icons::font(14.0), ic);
+            tx += 20.0;
+        }
         let g = crate::ui::widgets::trunc_galley(
             ui.painter(),
             &label,
             crate::theme::font::ui(12.5),
             color,
-            row.width() - 16.0,
+            row.right() - tx - 8.0,
         );
-        ui.painter().galley(pos2(row.left() + 8.0, row.center().y - g.size().y / 2.0), g, color);
+        ui.painter().galley(pos2(tx, row.center().y - g.size().y / 2.0), g, color);
         if resp.clicked() {
             pick = Some(i);
         }
@@ -432,7 +466,10 @@ fn tab_strip(
     ui.painter().rect_filled(r, CornerRadius::ZERO, p.bg_surface1);
     ui.painter().hline(r.x_range(), r.top() + 0.5, Stroke::new(1.0, p.border_subtle));
     // The right side first: it decides how much room the tabs get.
-    let status = d.map(|d| status_text(view, d)).unwrap_or_default();
+    let mut status = d.map(|d| status_text(view, d)).unwrap_or_default();
+    if d.is_some() && model.source.busy(view.sheet) {
+        status = format!("{}  ·  {status}", tr!("viewer-grid-sqlite-reading"));
+    }
     let sg = crate::ui::widgets::trunc_galley(
         ui.painter(),
         &status,
@@ -443,7 +480,9 @@ fn tab_strip(
     let sx = r.right() - 10.0 - sg.size().x;
     ui.painter().galley(pos2(sx, r.center().y - sg.size().y / 2.0), sg, p.text_secondary);
     let warn = d.and_then(|d| {
-        if d.truncated {
+        if d.truncated && model.format == Format::Sqlite {
+            Some(tr!("viewer-grid-sqlite-too-many-rows"))
+        } else if d.truncated {
             Some(tr!("viewer-grid-truncated"))
         } else if d.damaged {
             Some(tr!("viewer-grid-damaged"))
@@ -539,7 +578,10 @@ fn sheet(view: &mut GridView, d: &Arc<SheetData>, ui: &mut Ui, r: Rect, id: Id, 
     }
     let z = opts.zoom.clamp(0.5, 3.0);
     let row_h = (ROW_H * z).round();
-    let head_h = (ROW_H * z).round();
+    // Database columns show their name, and their declared type under it.
+    let named = !d.columns.is_empty();
+    let typed = d.columns.iter().any(|c| !c.decl.is_empty());
+    let head_h = (ROW_H * z * if typed { 1.75 } else { 1.0 }).round();
     let widths = widths(ui, id, view.sheet, d, view.max_col_width);
     let cw = |c: u32| widths.get(c as usize).copied().unwrap_or(64.0) * z;
     let (rows, cols) = (d.rows.max(1), d.cols.max(1));
@@ -726,7 +768,33 @@ fn sheet(view: &mut GridView, d: &Arc<SheetData>, ui: &mut Ui, r: Rect, id: Id, 
         if on {
             painter.rect_filled(hr, CornerRadius::ZERO, p.accent_subtle);
         }
-        if w > 12.0 {
+        if w > 12.0 && named {
+            let hp = painter.with_clip_rect(hr.intersect(r).shrink2(vec2(1.0, 0.0)));
+            let pad = 6.0 * z;
+            let head = d.columns.get(c as usize);
+            let name = head.map(|h| clean(&h.name)).unwrap_or_else(|| grid::col_name(c));
+            let color = if on { p.accent } else { p.text_secondary };
+            let g = crate::ui::widgets::trunc_galley(
+                &hp,
+                &name,
+                crate::theme::font::semibold(11.5 * z),
+                color,
+                (w - 2.0 * pad).max(4.0),
+            );
+            let decl = head.map(|h| clean(&h.decl)).filter(|t| !t.is_empty());
+            let ny = if typed { hr.top() + head_h * 0.36 } else { hr.center().y };
+            hp.galley(pos2(hr.left() + pad, ny - g.size().y / 2.0), g, color);
+            if let Some(t) = decl {
+                let tg = crate::ui::widgets::trunc_galley(
+                    &hp,
+                    &t.to_uppercase(),
+                    crate::theme::font::ui(10.0 * z),
+                    p.text_tertiary,
+                    (w - 2.0 * pad).max(4.0),
+                );
+                hp.galley(pos2(hr.left() + pad, hr.top() + head_h * 0.72 - tg.size().y / 2.0), tg, p.text_tertiary);
+            }
+        } else if w > 12.0 {
             let color = if on { p.accent } else { p.text_tertiary };
             painter.with_clip_rect(hr.intersect(r)).text(
                 hr.center(),
@@ -771,6 +839,8 @@ fn sheet(view: &mut GridView, d: &Arc<SheetData>, ui: &mut Ui, r: Rect, id: Id, 
             }
             let (font, color, align) = match &e.cell {
                 Cell::Error(_) => (text_font.clone(), p.danger, Align2::CENTER_CENTER),
+                Cell::Null => (text_font.clone(), p.text_tertiary, Align2::LEFT_CENTER),
+                Cell::Blob(_) => (crate::theme::font::mono(TEXT * z * 0.92), p.text_secondary, Align2::LEFT_CENTER),
                 Cell::Bool(_) => (num_font.clone(), p.text_primary, Align2::CENTER_CENTER),
                 c if c.is_numeric() => (num_font.clone(), p.text_primary, Align2::RIGHT_CENTER),
                 _ if header_row || e.col < fc => {

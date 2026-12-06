@@ -39,7 +39,13 @@ pub(super) fn load(
         if data.header { tr!("viewer-grid-yes") } else { tr!("viewer-grid-no") }.to_string(),
     ));
     sheet_warnings(&mut warnings, &data);
-    let info = SheetInfo { name: tr!("viewer-grid-csv-sheet").to_string(), rows: 0, cols: 0, hidden: false };
+    let info = SheetInfo {
+        name: tr!("viewer-grid-csv-sheet").to_string(),
+        rows: 0,
+        cols: 0,
+        hidden: false,
+        kind: super::SheetKind::Sheet,
+    };
     Ok(GridModel { format, source: Box::new(Book::loaded(vec![(info, data)])), facts, warnings, first_sheet: 0 })
 }
 

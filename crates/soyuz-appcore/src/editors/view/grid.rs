@@ -105,6 +105,10 @@ impl GridView {
         if !self.started {
             self.started = true;
             self.sheet = model.first_sheet;
+            // A database lists its tables and views at the side from the start.
+            if model.format == crate::formats::Format::Sqlite {
+                self.sidebar = true;
+            }
         }
         if n > 0 && self.sheet >= n {
             self.sheet = n - 1;
@@ -112,6 +116,15 @@ impl GridView {
         if model.source.status(self.sheet) == SheetStatus::Pending {
             model.source.request(self.sheet);
         }
+        // A paged source (SQLite) reads the page around the rows in view and the cursor.
+        let first = self.scroll.0.min(self.cursor.0);
+        let last = self.scroll.0.saturating_add(self.page.max(1)).max(self.cursor.0);
+        let (first, last) = if last - first > self.page.max(1) * 2 {
+            (self.cursor.0.saturating_sub(self.page), self.cursor.0.saturating_add(self.page))
+        } else {
+            (first, last)
+        };
+        model.source.want_rows(self.sheet, first, last);
         match self.pending_script.take() {
             Some(Script::Find) if self.data(model).is_some() => self.find_step(model, true),
             Some(Script::Cell(t)) => {

@@ -62,6 +62,7 @@ written as a list of quoted values is an enumeration: use one of them.
 - [`[viewers.mesh_view]`](#viewersmesh_view)
 - [`[viewers.cad_view]`](#viewerscad_view)
 - [`[viewers.grid]`](#viewersgrid)
+- [`[viewers.sqlite_view]`](#viewerssqlite_view)
 - [`[git]`](#git)
 - [`[sync]`](#sync)
 - [`[updates]`](#updates)
@@ -657,6 +658,15 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 |---|---|---|---|
 | `frozen_header` | boolean | `true` | Keep the first row in view while scrolling (when it looks like a header). |
 | `max_col_width` | float | `360.0` | Widest a column grows to fit its contents (points, 60–1200). |
+
+## `[viewers.sqlite_view]`
+
+`[viewers.sqlite_view]`: the SQLite database viewer (read-only).
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `max_rows_per_page` | integer | `2000` | Rows read at a time while scrolling a table or view (100–100 000; fewer when the table is wide: `max_cells` caps one page). |
+| `show_system_tables` | boolean | `false` | List SQLite's own tables (`sqlite_sequence`, `sqlite_stat1`, …) next to the user's. |
 
 ## `[git]`
 

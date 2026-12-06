@@ -45,3 +45,37 @@ viewer-grid-selection = { $rows } × { $cols } selected
 viewer-grid-sum = Sum { $sum }
 viewer-grid-count = Count { $count }
 viewer-grid-sheet-tab = Sheet { $name }
+
+## SQLite databases (read-only).
+viewer-grid-sqlite-not-db = Not an SQLite 3 database.
+viewer-grid-sqlite-blob = <blob { $bytes } bytes>
+viewer-grid-sqlite-schema = Schema
+viewer-grid-sqlite-objects = Tables and views
+viewer-grid-sqlite-col-type = Type
+viewer-grid-sqlite-col-name = Name
+viewer-grid-sqlite-col-table = Table
+viewer-grid-sqlite-col-sql = SQL
+viewer-grid-sqlite-fact-tables = Tables
+viewer-grid-sqlite-fact-views = Views
+viewer-grid-sqlite-fact-indexes = Indexes
+viewer-grid-sqlite-fact-triggers = Triggers
+viewer-grid-sqlite-fact-page-size = Page size
+viewer-grid-sqlite-fact-pages = Pages
+viewer-grid-sqlite-fact-free-pages = Free pages
+viewer-grid-sqlite-fact-user-version = User version
+viewer-grid-sqlite-fact-app-id = Application ID
+viewer-grid-sqlite-fact-journal = Journal
+viewer-grid-sqlite-journal-wal = Write-ahead log (WAL)
+viewer-grid-sqlite-journal-rollback = Rollback journal
+viewer-grid-sqlite-fact-written-by = Written by SQLite
+viewer-grid-sqlite-many-objects = The database has more tables and views than can be listed: only the first ones are shown.
+viewer-grid-sqlite-wal-pending = Recent changes in the database's -wal file are not shown (the file is read as it is on disk, without touching it).
+viewer-grid-sqlite-reading = Reading rows…
+viewer-grid-sqlite-too-many-rows = Only the first 1,048,576 rows can be shown.
+
+## Settings: [viewers.sqlite_view].
+settings-viewers-sqlite-group = SQLite databases
+settings-viewers-sqlite-page = Rows per page
+settings-viewers-sqlite-page-desc = Rows read at a time while scrolling a table (fewer when the table is wide).
+settings-viewers-sqlite-system = Show system tables
+settings-viewers-sqlite-system-desc = Also list SQLite's own tables, such as sqlite_sequence and sqlite_stat1.
