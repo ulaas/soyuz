@@ -132,6 +132,8 @@ cfb = "0.16.0"
 # (`formats::richdoc`); calamine pulls it too.
 encoding_rs = "0.8.42"
 x509-cert = { version = "0.3.1", default-features = false, features = ["std", "pem"] }
+# Legacy code pages of DXF drawings (`$DWGCODEPAGE`; the version calamine already uses).
+encoding_rs = "0.8.42"
 skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
 ab_glyph = "0.2.32"
 # WOFF 2 fonts (Brotli + glyph transforms, pure Rust) for the font preview.
