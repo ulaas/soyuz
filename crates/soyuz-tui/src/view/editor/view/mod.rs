@@ -27,7 +27,11 @@ pub fn lines(d: &ViewDoc, name: &str) -> Option<Vec<String>> {
                 .map(str::to_string)
                 .collect(),
         ),
-        ViewState::Ready(m) => Some(model_lines(m)),
+        ViewState::Ready(m) => Some(match (&**m, &d.view) {
+            // The mesh tab follows its camera (keys turn / zoom it).
+            (ViewModel::Mesh(x), soyuz_appcore::editors::view::FamilyView::Mesh(v)) => mesh::lines_view(x, v),
+            _ => model_lines(m),
+        }),
     }
 }
 

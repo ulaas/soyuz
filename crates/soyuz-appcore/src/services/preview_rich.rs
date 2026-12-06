@@ -345,7 +345,7 @@ pub fn load(
         RichKind::Audio => audio(reader, len, &ext, path, lim, up, id, stale),
         RichKind::Video => video(reader, len, &ext, path, lim, up, id, ppp, stale),
         RichKind::Pdf => pdf(reader, len, path, lim, up, id, ppp, stale),
-        RichKind::View(f) => view(f, reader, len, lim, stale),
+        RichKind::View(f) => view(f, reader, len, lim, stale, (up, id, ppp)),
     }
 }
 
@@ -356,8 +356,9 @@ fn view(
     len: u64,
     lim: &RichLimits,
     stale: &dyn Fn() -> bool,
+    (up, id, ppp): (&Uploader, u64, f32),
 ) -> Loaded {
-    use crate::formats::{self, OwnedInput};
+    use crate::formats::{self, OwnedInput, ViewModel};
     let kind = f.preview_kind();
     let cap = lim.viewers.max_file_bytes;
     if len > cap {
@@ -368,8 +369,20 @@ fn view(
         Err(e) => return card(kind, IconId::WarningCircle, tr!("formats-cant-read", format = f.label()), e),
     };
     match formats::load_guarded(f, OwnedInput::Bytes(data.into()), &lim.viewers, stale) {
-        Ok(m) => {
+        Ok(mut m) => {
             let facts = m.facts();
+            if let ViewModel::Mesh(mesh) = &mut m {
+                mesh.turntable = lim.turntable;
+                if lim.terminal {
+                    // A still from the default view (the GUI draws a live mesh instead).
+                    let px = (if lim.big { 900.0 } else { 480.0 } * ppp).min(2048.0) as u32;
+                    let img = formats::mesh::raster::still(mesh, px);
+                    let tex = Tex::upload_rgba(up, format!("preview:model:{id}"), &img);
+                    let (width, height) = img.dimensions();
+                    let content = Content::Image(super::preview::ImageData { tex, width, height });
+                    return Loaded { kind, content, facts, meta: None };
+                }
+            }
             loaded(kind, Rich::View(Arc::new(m)), facts)
         }
         Err(e) => card(kind, f.icon(), tr!("formats-cant-read", format = f.label()), e.to_string()),
@@ -996,7 +1009,7 @@ mod tests {
         assert_eq!(route("b.epub", b"PK", Kind::Archive, &on), Some(RichKind::Epub));
         assert_eq!(route("c.ttf", &[0, 1, 0, 0], Kind::Binary, &on), Some(RichKind::Font));
         assert_eq!(route("noext", b"OTTO", Kind::Binary, &on), Some(RichKind::Font));
-        assert_eq!(route("m.stl", b"solid", Kind::Text, &on), Some(RichKind::Model));
+        assert_eq!(route("m.stl", b"solid", Kind::Text, &on), Some(RichKind::View(crate::formats::Format::Stl)));
         assert_eq!(route("s.mp3", b"ID3", Kind::Audio, &on), Some(RichKind::Audio));
         assert_eq!(route("d.pdf", b"%PDF", Kind::Pdf, &on), Some(RichKind::Pdf));
         assert_eq!(route("x.txt", b"hi", Kind::Text, &on), None);

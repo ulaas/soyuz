@@ -183,10 +183,6 @@ services-font-pangram = The quick brown fox jumps over the lazy dog.
 services-font-characters = Characters
 services-model-gltf-binary = glTF binary
 services-model-unknown = Unknown model format
-services-model-no-triangles = The model has no triangles
-services-model-bad-ascii-stl = Damaged ASCII STL
-services-model-bad-stl = Damaged STL file
-services-model-bad-gltf = Not a readable glTF file ({ $error })
 
 ## Archives and tags
 
