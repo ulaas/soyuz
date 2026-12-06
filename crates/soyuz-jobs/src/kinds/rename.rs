@@ -17,7 +17,9 @@ use soyuz_core::{ConflictResolution, EntryKind, FsError, FsErrorKind, FsResult};
 use soyuz_fs::RenameMode;
 
 use super::copy;
-use crate::ctx::JobCtx;
+use soyuz_elevate::ElevatedOp;
+
+use crate::ctx::{JobCtx, wire};
 use crate::job::LogLevel;
 use crate::planner::path_key;
 use crate::prompt::ConflictKind;
@@ -141,7 +143,8 @@ fn schedule(ctx: &JobCtx, ps: &mut [Pair], prim: &RenamePrim<'_>, rec: &RecordFn
         parked += 1;
         let tmp = temp_name(&ps[i].orig, ctx.id.0, parked);
         let orig = ps[i].orig.clone();
-        match ctx.attempt(&orig, || prim(ctx, &orig, &tmp, false))? {
+        let elev = || Some(ElevatedOp::Rename { from: wire(&orig), to: wire(&tmp), replace: false });
+        match ctx.attempt_elevatable(&orig, elev, || prim(ctx, &orig, &tmp, false))? {
             Ok(()) => {
                 ctx.log(LogLevel::Info, Some(orig.clone()), format!("parked as {}", tmp.display()));
                 ps[i].cur = tmp;
@@ -213,7 +216,8 @@ fn run_one(ctx: &JobCtx, ps: &mut [Pair], i: usize, prim: &RenamePrim<'_>, rec: 
         // case-insensitive mounts of case-sensitive systems).
         if cur == orig && soyuz_fs::is_case_variant(&orig, &to) {
             let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            match ctx.attempt(&orig, || soyuz_fs::rename_case_only(&orig, &name))? {
+            let elev = || Some(ElevatedOp::RenameCaseOnly { path: wire(&orig), new_name: name.clone() });
+            match ctx.attempt_elevatable(&orig, elev, || soyuz_fs::rename_case_only(&orig, &name))? {
                 Ok(()) => {
                     ps[i].st = St::Done;
                     if let Some(r) = rec(&orig, &to) {
@@ -272,7 +276,8 @@ fn run_one(ctx: &JobCtx, ps: &mut [Pair], i: usize, prim: &RenamePrim<'_>, rec: 
             }
         }
     }
-    match ctx.attempt(&orig, || prim(ctx, &cur, &to, replace))? {
+    let elev = || Some(ElevatedOp::Rename { from: wire(&cur), to: wire(&to), replace });
+    match ctx.attempt_elevatable(&orig, elev, || prim(ctx, &cur, &to, replace))? {
         Ok(()) => {
             ps[i].st = St::Done;
             if replace {

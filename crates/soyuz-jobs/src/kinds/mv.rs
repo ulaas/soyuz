@@ -7,7 +7,9 @@ use soyuz_core::{ConflictResolution, EntryInfo, FsError, FsErrorKind, FsResult};
 use soyuz_fs::{MoveFast, MoveOptions, RenameMode};
 
 use super::copy::{self, TransferMode};
-use crate::ctx::JobCtx;
+use soyuz_elevate::ElevatedOp;
+
+use crate::ctx::{JobCtx, wire};
 use crate::job::LogLevel;
 use crate::planner::{self, SourcePlan, has_bytes};
 use crate::prompt::ConflictKind;
@@ -60,7 +62,8 @@ pub(crate) fn move_item(ctx: &JobCtx, src: &EntryInfo, mut dst: PathBuf, plan: O
         let kind = info.kind;
         if kind == ConflictKind::CaseOnly {
             let new_name = dst.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            match ctx.attempt(src_path, || soyuz_fs::rename_case_only(src_path, &new_name))? {
+            let elev = || Some(ElevatedOp::RenameCaseOnly { path: wire(src_path), new_name: new_name.clone() });
+            match ctx.attempt_elevatable(src_path, elev, || soyuz_fs::rename_case_only(src_path, &new_name))? {
                 Ok(()) => {
                     ctx.record(UndoRecord::Moved { from: src_path.clone(), to: dst.clone() });
                     ctx.items_ok(plan_items, 0);
@@ -116,7 +119,8 @@ pub(crate) fn move_item(ctx: &JobCtx, src: &EntryInfo, mut dst: PathBuf, plan: O
         mode: if replace { RenameMode::Replace } else { RenameMode::NoReplace },
         force_cross_device: ctx.opts.mv.force_cross_device,
     };
-    match ctx.attempt(src_path, || soyuz_fs::try_rename_or_crossdev(src_path, &dst, &mv))? {
+    let elev = || Some(ElevatedOp::Move { from: wire(src_path), to: wire(&dst), opts: mv.clone() });
+    match ctx.attempt_elevatable(src_path, elev, || soyuz_fs::try_rename_or_crossdev(src_path, &dst, &mv))? {
         Ok(MoveFast::Renamed) => {
             if replace {
                 ctx.record(UndoRecord::Irreversible(dst.clone()));

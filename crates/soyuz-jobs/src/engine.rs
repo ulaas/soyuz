@@ -951,8 +951,10 @@ fn worker_main(inner: Arc<Inner>, id: JobId, rt: Arc<JobRt>, exec: Exec, options
     }
     let mut outcome = ctx.take_outcome();
     if matches!(exec, Exec::Kind(_)) && ctx.opts.journal {
-        // I/O on the worker, never under the engine lock.
-        outcome.stamps = crate::undo::stamp_records(&outcome.records);
+        // I/O on the worker, never under the engine lock. A job that used the elevated
+        // helper may have produced items only the helper can read.
+        let elevator = if outcome.summary.elevated { inner.cfg.elevator.as_deref() } else { None };
+        outcome.stamps = crate::undo::stamp_records(&outcome.records, elevator);
     }
     inner.finish_job(id, result, outcome, cancelled);
 }

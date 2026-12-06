@@ -6,7 +6,9 @@ use soyuz_core::{Control, FsErrorKind, FsResult};
 use soyuz_fs::{TrashItem, TrashSupport};
 
 use super::delete;
-use crate::ctx::JobCtx;
+use soyuz_elevate::ElevatedOp;
+
+use crate::ctx::{JobCtx, wire};
 use crate::undo::UndoRecord;
 
 pub(crate) fn run_trash(ctx: &JobCtx, paths: &[PathBuf]) -> FsResult<()> {
@@ -36,7 +38,8 @@ pub(crate) fn trash_one(ctx: &JobCtx, p: &Path) -> FsResult<()> {
         TrashSupport::Unsupported(r) => Some(r),
     };
     if reason.is_none() {
-        let r = ctx.attempt(p, || match soyuz_fs::trash::trash(p) {
+        let elev = || Some(ElevatedOp::Trash { path: wire(p) });
+        let r = ctx.attempt_elevatable(p, elev, || match soyuz_fs::trash::trash(p) {
             Err(e) if e.kind == FsErrorKind::Unsupported => Ok(Err(e)),
             other => other.map(Ok),
         })?;
@@ -47,6 +50,8 @@ pub(crate) fn trash_one(ctx: &JobCtx, p: &Path) -> FsResult<()> {
                 return Ok(());
             }
             Ok(Err(e)) => reason = Some(e.message),
+            // The helper has no trash for this item either.
+            Err(e) if e.kind == FsErrorKind::Unsupported => reason = Some(e.message),
             Err(e) => {
                 ctx.item_failed(p, e, 0);
                 return Ok(());
@@ -58,7 +63,7 @@ pub(crate) fn trash_one(ctx: &JobCtx, p: &Path) -> FsResult<()> {
         ctx.item_skipped(p, 0, "trash not available");
         return Ok(());
     }
-    match ctx.attempt(p, || delete::remove_path_quiet(ctx, p))? {
+    match ctx.attempt_elevatable(p, || Some(delete::remove_op(ctx, p)), || delete::remove_path_quiet(ctx, p))? {
         Ok(()) => {
             ctx.record(UndoRecord::Irreversible(p.to_path_buf()));
             ctx.item_ok(0);
@@ -75,7 +80,8 @@ pub(crate) fn run_restore(ctx: &JobCtx, items: &[TrashItem], to: Option<&Path>) 
         ctx.checkpoint()?;
         ctx.begin_item(&item.original, item.size);
         let dest = to.map(|t| t.join(soyuz_core::entry::display_name(&item.original)));
-        match ctx.attempt(&item.original, || soyuz_fs::trash::restore(item, dest.as_deref()))? {
+        let elev = || Some(ElevatedOp::TrashRestore { item: item.clone(), to: dest.as_deref().map(wire) });
+        match ctx.attempt_elevatable(&item.original, elev, || soyuz_fs::trash::restore(item, dest.as_deref()))? {
             Ok(restored) => {
                 // Undo of a restore = trash it again (`Created` undo trashes when supported).
                 ctx.record(UndoRecord::Created(restored));
@@ -107,7 +113,8 @@ pub(crate) fn run_purge(ctx: &JobCtx, items: &[TrashItem]) -> FsResult<()> {
     for item in items {
         ctx.checkpoint()?;
         ctx.begin_item(&item.original, 0);
-        match ctx.attempt(&item.original, || soyuz_fs::trash::purge(item))? {
+        let elev = || Some(ElevatedOp::TrashPurge { item: item.clone() });
+        match ctx.attempt_elevatable(&item.original, elev, || soyuz_fs::trash::purge(item))? {
             Ok(()) => {
                 ctx.record(UndoRecord::Irreversible(item.original.clone()));
                 ctx.item_ok(item.size);

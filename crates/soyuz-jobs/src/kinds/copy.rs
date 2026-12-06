@@ -9,7 +9,9 @@ use soyuz_core::{
 use soyuz_fs::{CopyOutcome, WalkItem, WalkOptions};
 
 use super::dupes::DupeIndex;
-use crate::ctx::JobCtx;
+use soyuz_elevate::ElevatedOp;
+
+use crate::ctx::{JobCtx, wire};
 use crate::planner::{self, has_bytes};
 use crate::policy::resolution_to_overwrite;
 use crate::prompt::{ConflictInfo, ConflictKind};
@@ -56,7 +58,8 @@ pub(crate) fn ensure_dir(ctx: &JobCtx, dir: &Path) -> FsResult<bool> {
     if dir.is_dir() {
         return Ok(true);
     }
-    match ctx.attempt(dir, || soyuz_fs::create_dir_all(dir))? {
+    let elev = || Some(ElevatedOp::CreateDir { path: wire(dir), all: true });
+    match ctx.attempt_elevatable(dir, elev, || soyuz_fs::create_dir_all(dir))? {
         Ok(()) => Ok(true),
         Err(e) => {
             ctx.item_failed(dir, e, 0);
@@ -237,7 +240,8 @@ fn transfer_dir(
     loop {
         ctx.checkpoint()?;
         if !soyuz_fs::exists_nofollow(&dst) {
-            return match ctx.attempt(&dst, || soyuz_fs::create_dir(&dst))? {
+            let elev = || Some(ElevatedOp::CreateDir { path: wire(&dst), all: false });
+            return match ctx.attempt_elevatable(&dst, elev, || soyuz_fs::create_dir(&dst))? {
                 Ok(()) => {
                     if !parent_new {
                         ctx.record(new_root_record(mode, &entry.path, &dst));
@@ -364,7 +368,8 @@ fn transfer_file(
     if mode == TransferMode::Move {
         copy_opts.follow_symlinks = false;
     }
-    let attempt = ctx.attempt(src, || {
+    let elev = || Some(ElevatedOp::CopyFile { src: wire(src), dst: wire(&dst), opts: copy_opts.clone() });
+    let attempt = ctx.attempt_elevatable(src, elev, || {
         let mut reported = 0u64;
         let res = {
             let mut sink = |bp: ByteProgress| {

@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use soyuz_core::{ConflictResolution, EntryInfo, EntryKind, FsResult};
 
 use super::copy;
-use crate::ctx::JobCtx;
+use soyuz_elevate::ElevatedOp;
+
+use crate::ctx::{JobCtx, wire};
 use crate::job::CreateKind;
 use crate::prompt::{ConflictInfo, ConflictKind};
 use crate::undo::UndoRecord;
@@ -69,13 +71,22 @@ pub(crate) fn run_create(ctx: &JobCtx, path: &Path, kind: &CreateKind) -> FsResu
     }
     ctx.begin_item(&path, 0);
     let p = path.clone();
-    let r = ctx.attempt(&path, || match kind {
-        CreateKind::Dir => soyuz_fs::create_dir(&p),
+    let mut o = ctx.opts.copy.clone();
+    o.overwrite = if replace { soyuz_core::Overwrite::Always } else { soyuz_core::Overwrite::Never };
+    // Folders and files only: links are never made by the elevated helper.
+    let elev = || match kind {
+        CreateKind::Dir => Some(ElevatedOp::CreateDir { path: wire(&p), all: false }),
         CreateKind::File { template: Some(t) } => {
-            let mut o = ctx.opts.copy.clone();
-            o.overwrite = if replace { soyuz_core::Overwrite::Always } else { soyuz_core::Overwrite::Never };
-            soyuz_fs::copy_file(t, &p, &o, ctx.ctl(), &mut ()).map(|_| ())
+            Some(ElevatedOp::CopyFile { src: wire(t), dst: wire(&p), opts: o.clone() })
         }
+        CreateKind::File { template: None } if !replace => {
+            Some(ElevatedOp::CreateFile { path: wire(&p), exclusive: true })
+        }
+        _ => None,
+    };
+    let r = ctx.attempt_elevatable(&path, elev, || match kind {
+        CreateKind::Dir => soyuz_fs::create_dir(&p),
+        CreateKind::File { template: Some(t) } => soyuz_fs::copy_file(t, &p, &o, ctx.ctl(), &mut ()).map(|_| ()),
         CreateKind::File { template: None } => {
             if replace {
                 soyuz_fs::delete_file(&p, &ctx.opts.delete)?;

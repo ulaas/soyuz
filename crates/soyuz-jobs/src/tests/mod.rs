@@ -3,6 +3,7 @@
 mod chaos;
 mod concurrency;
 mod edit_archive;
+mod elevate;
 mod media;
 mod ops;
 mod prompts;
