@@ -154,6 +154,8 @@ pub enum Cmd {
     Device(crate::models::devices::DeviceCmd),
     /// A system monitor page's request: `models::monitor`.
     Monitor(PaneId, crate::models::monitor::MonitorCmd),
+    /// The system's own tools, the Run box and the power commands: `models::system_tools`.
+    System(crate::models::system_tools::SystemCmd),
     /// Several commands from one answer (a dialog submitting one job per file).
     Batch(Vec<Cmd>),
 }

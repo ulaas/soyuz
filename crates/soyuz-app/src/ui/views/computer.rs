@@ -49,6 +49,8 @@ pub fn show(ui: &mut Ui, rect: Rect, pane: &mut Pane, v: &mut ViewCtx<'_>) {
     let selected = drive_details::selected(pane.id);
     let panel_on = v.config.sidebar.drive_details;
     let click_opens = drive_details::click_opens(&v.config.sidebar);
+    // The page's background: the system's tools (cards drawn on top take their own clicks).
+    let bg = ui.interact(rect, egui::Id::unique(("soyuz.computer.bg", pane.id.0)), Sense::click());
     ScrollArea::vertical().id_salt(("soyuz.computer", pane.id.0)).auto_shrink([false, false]).show(&mut child, |ui| {
         ui.label(egui::RichText::new(tr!("views-computer-title")).font(semibold(15.0)).color(p.text_primary));
         ui.add_space(12.0);
@@ -76,6 +78,14 @@ pub fn show(ui: &mut Ui, rect: Rect, pane: &mut Pane, v: &mut ViewCtx<'_>) {
             }
         }
     });
+    if v.config.open.system_tools {
+        let (cfg, keymap, id) = (v.config, v.keymap, pane.id);
+        let cmds = &mut *v.cmds;
+        crate::ui::native::popup::context_menu(&bg, |ui| {
+            ui.set_width(250.0);
+            crate::ui::context_menu::draw_entries(ui, crate::models::system_tools::menu(cfg, keymap, id, false), cmds);
+        });
+    }
 }
 
 fn card_ui(

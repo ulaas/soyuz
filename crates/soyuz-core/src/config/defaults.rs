@@ -261,6 +261,7 @@ impl Default for OpenSection {
             store_apps_via_explorer: true,
             elevate_when_required: true,
             palette_apps: true,
+            system_tools: true,
             pdf_in_viewer: false,
             viewers_on_enter: false,
             default_apps: Vec::new(),
@@ -910,6 +911,7 @@ mod tests {
         assert!(o.store_apps_via_explorer);
         assert!(o.elevate_when_required);
         assert!(o.palette_apps);
+        assert!(o.system_tools);
         let edit = DefaultApp { name: "Editor".into(), program: "/usr/bin/ed".into(), ..Default::default() };
         o.set_default(".", Some(edit));
         for name in ["README", "Makefile", ".bashrc"] {

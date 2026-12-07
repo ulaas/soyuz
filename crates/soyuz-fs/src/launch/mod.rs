@@ -18,6 +18,7 @@ pub(crate) mod linux;
 pub(crate) mod lnk;
 mod macos;
 mod store_apps;
+mod system_tools;
 mod windows;
 
 use std::path::{Path, PathBuf};
@@ -29,6 +30,10 @@ use soyuz_core::{FsError, FsResult};
 use crate::err;
 
 pub use installed::{InstalledApp, installed_apps, launch_app};
+pub use system_tools::{
+    PowerAction, RunOutcome, SystemTool, ToolGroup, known_tool_ids, launch_tool, power, power_actions, run_line,
+    system_tools,
+};
 
 /// An application that can open a file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

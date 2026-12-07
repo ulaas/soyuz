@@ -68,6 +68,8 @@ pub fn show(ui: &mut Ui, app: &mut SoyuzApp) {
             portal: &app.core.config.sidebar.portal,
             tree_key: crate::keys::chord_label(&app.core.keymap, &soyuz_core::config::Action::ToggleTreeSidebar),
             config: &app.core.config.sidebar,
+            app_config: &app.core.config,
+            keymap: &app.core.keymap,
             tree: crate::ui::tree::TreeArgs {
                 state: &mut app.core.ui.tree,
                 mode: app.core.config.sidebar.mode,

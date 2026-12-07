@@ -49,6 +49,9 @@ pub fn drain(app: &mut SoyuzApp, host: &EguiHost) {
                     .dialogs
                     .push(crate::ui::views::monitor::saved_filters::MonitorFiltersDialog::new(pane, list, current))
             }
+            FrontendCmd::RunDialog { elevated, history } => {
+                app.gui.dialogs.push(dialogs::run::RunDialog::new(elevated, history))
+            }
             FrontendCmd::OpenWith(path) => {
                 app.gui.dialogs.push(dialogs::open_with::OpenWithDialog::new(path, app.core.config.open.clone()))
             }

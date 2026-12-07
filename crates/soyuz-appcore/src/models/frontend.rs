@@ -50,6 +50,9 @@ pub enum FrontendCmd {
     /// Manage the saved process filters of a monitor pane; `new` starts a new entry from the
     /// pane's filter box.
     MonitorFilters { pane: PaneId, new: bool },
+    /// The Run box (`models::system_tools`): "Run as administrator" ticked or not, and the
+    /// lines run before (most recent first).
+    RunDialog { elevated: bool, history: Vec<String> },
     /// Pick the app a file opens with.
     OpenWith(PathBuf),
     /// The Properties dialog for `entries` of `pane`.

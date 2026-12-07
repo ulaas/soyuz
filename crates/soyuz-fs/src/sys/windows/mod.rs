@@ -16,6 +16,7 @@ pub(crate) mod instance;
 pub(crate) mod locale;
 pub(crate) mod ntdir;
 pub(crate) mod owned;
+pub(crate) mod power;
 pub(crate) mod process;
 pub(crate) mod registry;
 pub(crate) mod security;

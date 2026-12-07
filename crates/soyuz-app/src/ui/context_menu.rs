@@ -181,6 +181,7 @@ pub fn draw_entries(ui: &mut Ui, entries: Vec<Entry>, cmds: &mut Vec<Cmd>) {
                             ui.set_width(240.0)
                         }
                         SubmenuKind::Commands => ui.set_min_width(220.0),
+                        SubmenuKind::System => ui.set_min_width(250.0),
                         SubmenuKind::TabGroups | SubmenuKind::Windows => {}
                     }
                     draw_entries(ui, s.items, cmds);

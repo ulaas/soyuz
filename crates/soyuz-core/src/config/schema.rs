@@ -687,6 +687,13 @@ pub struct OpenSection {
     /// menu and Store apps on Windows, desktop entries on Linux, the Applications folders on macOS): type a
     /// name to start one, or `!` to list only apps; off = neither.
     pub palette_apps: bool,
+    /// Right-clicking "This PC" (Linux / macOS: "Computer") in the sidebar or on its page
+    /// lists the system's own tools: on Windows those of the Start button's right-click menu
+    /// (Event Viewer, Device Manager, Disk Management, Terminal, Task Manager, …) and more
+    /// administrative tools, on Linux the desktop's Settings, System Monitor, Disks, Logs, …,
+    /// on macOS System Settings and the Utilities; each can also run as administrator. Plus
+    /// Run… and "Shut down or sign out". Off = only Open remains.
+    pub system_tools: bool,
     /// Enter / double-click (Open) on a PDF opens it in Soyuz's PDF viewer instead of the
     /// default application; off = the default application (F4 opens the viewer either way).
     pub pdf_in_viewer: bool,

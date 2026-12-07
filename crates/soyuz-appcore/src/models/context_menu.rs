@@ -145,6 +145,8 @@ pub enum SubmenuKind {
     Commands,
     /// The `[context_menu] extended` rows of a compact menu.
     More,
+    /// The system's tools on This PC (`models::system_tools`).
+    System,
 }
 
 /// What a [`Entry::Strip`] holds.

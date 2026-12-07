@@ -35,6 +35,7 @@ pub mod quit;
 pub mod recipe_name;
 pub mod recovery;
 pub mod remote;
+pub mod run;
 pub mod save_search;
 pub mod search_size;
 pub mod secret_set;
@@ -140,6 +141,7 @@ pub fn from_core(core: &AppCore, input: &InputState) -> Option<DialogVm> {
         Top::Tui => Some(match st.tui.top()? {
             TuiDialog::Confirm(s) => confirm::vm(core, s),
             TuiDialog::Pattern(s) => pattern::vm(core, s),
+            TuiDialog::Run(s) => run::vm(core, s),
             TuiDialog::Columns(s) => columns::vm(core, s),
             TuiDialog::MonitorColumns(s) => crate::view::monitor::dialogs::columns_vm(core, s),
             TuiDialog::MonitorAffinity(s) => crate::view::monitor::dialogs::affinity_vm(core, s),

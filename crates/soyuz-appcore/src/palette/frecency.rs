@@ -53,6 +53,8 @@ pub struct Memory {
     pub asks: Vec<String>,
     /// Ids of the applications started from the palette, most recent first.
     pub apps: Vec<String>,
+    /// Lines run in the Run box (`models::system_tools`), most recent first.
+    pub run: Vec<String>,
     /// Mark key → folder.
     pub marks: BTreeMap<String, PathBuf>,
 }
@@ -111,6 +113,10 @@ impl Memory {
 
     pub fn used_ask(&mut self, text: &str) {
         push_front(&mut self.asks, text, MAX_RECENT_SHELL);
+    }
+
+    pub fn used_run(&mut self, line: &str) {
+        push_front(&mut self.run, line, MAX_RECENT_SHELL);
     }
 
     pub fn used_app(&mut self, id: &str) {

@@ -82,6 +82,9 @@ pub struct SidebarCtx<'a> {
     pub tree_key: Option<String>,
     /// `[sidebar]` (unmounted devices, hidden devices, GTK bookmarks).
     pub config: &'a soyuz_core::config::Sidebar,
+    /// The whole config and key map (the This PC row's menu of system tools).
+    pub app_config: &'a soyuz_core::config::Config,
+    pub keymap: &'a soyuz_core::config::Keymap,
 }
 
 pub fn show(root: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>) {
@@ -496,6 +499,16 @@ fn devices(ui: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>) {
         c.cmds.push(Cmd::FocusPane(c.pane));
         c.cmds.push(Cmd::Navigate { pane: c.pane, location: Location::Computer, select: None });
     }
+    // The system's own tools (`[open] system_tools`), read in the background ahead of the
+    // first right-click.
+    if c.app_config.open.system_tools {
+        crate::models::system_tools::warm();
+    }
+    let (cfg, keymap, pane) = (c.app_config, c.keymap, c.pane);
+    crate::ui::native::popup::context_menu(&r, |ui| {
+        ui.set_width(250.0);
+        crate::ui::context_menu::draw_entries(ui, crate::models::system_tools::menu(cfg, keymap, pane, true), c.cmds);
+    });
     let monitor_active = matches!(c.current, Location::Monitor);
     let r = NavRow {
         icon: ph::PULSE,

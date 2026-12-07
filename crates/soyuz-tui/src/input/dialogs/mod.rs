@@ -58,6 +58,7 @@ pub mod quit;
 pub mod recipe_name;
 pub mod recovery;
 pub mod remote;
+pub mod run;
 pub mod save_search;
 pub mod search_size;
 pub mod secret_set;
@@ -133,6 +134,7 @@ pub struct ModelUi {
 pub enum TuiDialog {
     Confirm(confirm::State),
     Pattern(pattern::State),
+    Run(run::State),
     Columns(columns::State),
     MonitorColumns(crate::input::monitor::dialogs::ColumnsState),
     MonitorAffinity(crate::input::monitor::dialogs::AffinityState),
@@ -180,6 +182,7 @@ impl TuiDialog {
         match self {
             TuiDialog::Confirm(s) => confirm::on_input(core, s, i),
             TuiDialog::Pattern(s) => pattern::on_input(core, s, i),
+            TuiDialog::Run(s) => run::on_input(core, s, i),
             TuiDialog::Columns(s) => columns::on_input(core, s, i),
             TuiDialog::MonitorColumns(s) => crate::input::monitor::dialogs::columns_input(core, s, i),
             TuiDialog::MonitorAffinity(s) => crate::input::monitor::dialogs::affinity_input(core, s, i),
@@ -225,6 +228,7 @@ impl TuiDialog {
         match self {
             TuiDialog::Confirm(s) => confirm::on_mouse(core, s, m),
             TuiDialog::Pattern(s) => pattern::on_mouse(core, s, m),
+            TuiDialog::Run(s) => run::on_mouse(core, s, m),
             TuiDialog::Columns(s) => columns::on_mouse(core, s, m),
             TuiDialog::MonitorColumns(s) => crate::input::monitor::dialogs::columns_mouse(core, s, m),
             TuiDialog::MonitorAffinity(s) => crate::input::monitor::dialogs::affinity_mouse(core, s, m),
@@ -270,6 +274,7 @@ impl TuiDialog {
         match self {
             TuiDialog::Confirm(s) => confirm::stale(core, s),
             TuiDialog::Pattern(s) => pattern::stale(core, s),
+            TuiDialog::Run(s) => run::stale(core, s),
             TuiDialog::Columns(s) => columns::stale(core, s),
             TuiDialog::MonitorColumns(s) => crate::input::monitor::dialogs::pane_gone(core, s.pane),
             TuiDialog::MonitorAffinity(s) => crate::input::monitor::dialogs::affinity_stale(core, s),

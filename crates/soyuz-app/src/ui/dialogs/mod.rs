@@ -31,6 +31,7 @@ pub mod properties_widgets;
 pub mod quit;
 pub mod recovery;
 pub mod recovery_crash;
+pub mod run;
 pub mod unlock_volume;
 
 use crate::models::requests::{columns, pattern};

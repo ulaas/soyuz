@@ -99,6 +99,7 @@ pub const FILES: &[(&str, &str, &str)] = &[
     ftl!("tui-monitor"),
     ftl!("monitor-gui"),
     ftl!("drives"),
+    ftl!("system"),
 ];
 
 /// Translate a key: `tr!("key")` → `&'static str`; `tr!("key", name = value, …)` →

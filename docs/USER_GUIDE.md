@@ -685,6 +685,25 @@ All from the palette or the context menu:
   failing drive raises a warning once per session. Network drives, and USB enclosures
   that don't pass SMART through, show nothing. Turn it off with Settings → Views → Drives
   (`[sidebar] disk_health`).
+- **System tools** — right-click *This PC* in the sidebar (*Computer* on Linux and macOS)
+  or the empty part of its page for the system's own tools. On Windows these are the Start
+  button's right-click menu (Installed apps, Power options, System, Network connections,
+  Settings, Event Viewer, Device Manager, Disk Management, Computer Management, Terminal,
+  Terminal (Admin), Task Manager, File Explorer) and, under *More tools*, Services, Task
+  Scheduler, Registry Editor, System Information, Resource / Performance / Reliability
+  Monitor, System Configuration, Advanced system settings, Disk Cleanup, Firewall, Group
+  Policy, Local Security Policy, Local Users and Groups, Certificates, Control Panel, Command
+  Prompt and PowerShell (tools your edition lacks are left out). On Linux the menu lists the
+  first installed Settings, Software, System Monitor, Disks, Disk usage, Logs, network,
+  Bluetooth, sound, printer and firewall tools of your desktop, under their own names; on
+  macOS System Settings and the Utilities. *Run as administrator* lists every tool again to
+  start it elevated (the UAC prompt; `pkexec` on Linux). *Run…* (also the `run_dialog`
+  action in the palette) opens a Run box: type a program with arguments (looked up as
+  Windows' Run box does: App Paths, then `PATH`; `.msc` consoles and `.cpl` items work), a
+  folder (it opens in the pane), a document or a web address; tick *Run as administrator*,
+  and pick a line run before from the list or with Up / Down. *Shut down or sign out* locks,
+  signs out, sleeps, restarts or shuts down; the last three ask first. Turn the menu off with
+  Settings → Behaviour (`[open] system_tools`).
 - **Drive details and Eject** — on This PC a click selects a drive card and a double click
   (or Enter) opens it; the arrow keys, Home and End move the selection. Under the cards a
   panel shows the selected drive: the volume (file system, capacity, used and free space),

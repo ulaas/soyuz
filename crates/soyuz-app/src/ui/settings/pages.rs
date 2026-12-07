@@ -1144,6 +1144,15 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
         r.row_kw(
+            tr!("settings-open-system-tools"),
+            tr!("settings-open-system-tools-desc"),
+            "this pc computer system tools admin administrator event viewer device manager disk management \
+             computer management services registry task manager terminal run shut down sign out win+x",
+            |ui| {
+                switch(ui, &mut d.open.system_tools);
+            },
+        );
+        r.row_kw(
             tr!("settings-open-pdf-in-viewer"),
             tr!("settings-open-pdf-in-viewer-desc"),
             "pdf open viewer built-in internal default application enter",

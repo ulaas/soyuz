@@ -8,6 +8,7 @@
 //! |---|---|
 //! | `Confirm` | `input::dialogs::confirm::open` |
 //! | `SelectByPattern` | `input::dialogs::pattern::open` |
+//! | `RunDialog` | `input::dialogs::run::open` |
 //! | `MonitorColumns` | `input::monitor::dialogs::open_columns` |
 //! | `MonitorFilters` | `input::monitor::filters::open` |
 //! | `ChooseColumns` | `input::dialogs::columns::open` |
@@ -65,6 +66,7 @@ pub fn handle(app: &mut App, c: FrontendCmd) {
             dialogs::confirm::open(app, title, message, confirm, on_confirm)
         }
         FrontendCmd::SelectByPattern(pane) => dialogs::pattern::open(app, pane),
+        FrontendCmd::RunDialog { elevated, history } => dialogs::run::open(app, elevated, history),
         FrontendCmd::ChooseColumns(pane) => dialogs::columns::open(app, pane),
         FrontendCmd::MonitorColumns(pane) => crate::input::monitor::dialogs::open_columns(app, pane),
         FrontendCmd::MonitorFilters { pane, new } => crate::input::monitor::filters::open(app, pane, new),
