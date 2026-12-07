@@ -87,7 +87,7 @@
   </requires>
 
   <releases>
-    <release version="0.8.12" date="2026-12-07" type="development">
+    <release version="0.8.13" date="2026-12-07" type="development">
       <description>
         <p>This PC: a right-click menu with the system's own tools (Windows: Event Viewer,
           Device Manager, Disk Management, Computer Management, Terminal, Task Manager, Services,
