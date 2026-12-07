@@ -38,7 +38,7 @@ pub enum ToolGroup {
 
 /// How a tool starts (private: callers only pass the tool's id back).
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
 enum How {
     /// A program with a raw (already quoted) argument string.
     Program { exe: PathBuf, args: String },
@@ -908,7 +908,7 @@ mod tests {
         assert_eq!(unique.len(), ids.len(), "ids are unique");
         assert!(ids.contains(&"group-policy") && ids.contains(&"mobility-center"));
         let term = all.iter().find(|t| t.id == "terminal").unwrap();
-        assert!(matches!(&term.how, How::Program { exe, .. } if exe.ends_with("wt.exe")));
+        assert!(matches!(&term.how, How::Program { exe, .. } if exe.to_string_lossy().ends_with("wt.exe")));
         assert!(all.iter().find(|t| t.id == "terminal-admin").unwrap().always_elevated);
         // Settings pages never elevate; consoles do.
         assert!(!all.iter().find(|t| t.id == "settings").unwrap().elevate);
@@ -917,14 +917,15 @@ mod tests {
         // Windows Home on a desktop: no gpedit / secpol / lusrmgr / Mobility Center / wt.
         let missing = ["gpedit.msc", "secpol.msc", "lusrmgr.msc", "mblctr.exe", "wt.exe"];
         let home = windows_tools(&dirs(), |p| {
-            !missing.iter().any(|m| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case(m)))
+            let p = p.to_string_lossy().to_ascii_lowercase();
+            !missing.iter().any(|m| p.ends_with(m))
         });
         let ids: Vec<&str> = home.iter().map(|t| t.id).collect();
         for gone in ["group-policy", "local-security-policy", "local-users", "mobility-center"] {
             assert!(!ids.contains(&gone), "{gone}");
         }
         let term = home.iter().find(|t| t.id == "terminal").unwrap();
-        assert!(matches!(&term.how, How::Program { exe, .. } if exe.ends_with("powershell.exe")));
+        assert!(matches!(&term.how, How::Program { exe, .. } if exe.to_string_lossy().ends_with("powershell.exe")));
     }
 
     #[test]
