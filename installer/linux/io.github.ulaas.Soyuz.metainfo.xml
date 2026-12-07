@@ -87,6 +87,16 @@
   </requires>
 
   <releases>
+    <release version="0.8.12" date="2026-12-07" type="development">
+      <description>
+        <p>This PC: a right-click menu with the system's own tools (Windows: Event Viewer,
+          Device Manager, Disk Management, Computer Management, Terminal, Task Manager, Services,
+          Registry Editor and more; Linux: the desktop's Settings, System Monitor, Disks, Logs and
+          more; macOS: System Settings and the Utilities), each also as administrator, a Run box,
+          and Shut down or sign out.</p>
+        <p>An inactive tab's close button closes it.</p>
+      </description>
+    </release>
     <release version="0.8.11" date="2026-12-06" type="development">
       <description>
         <p>New viewers: DXF drawings, 3D models (STL, OBJ, glTF, PLY, 3MF, OFF), documents
