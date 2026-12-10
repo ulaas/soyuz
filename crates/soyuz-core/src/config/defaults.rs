@@ -221,6 +221,7 @@ impl Default for Sidebar {
             disk_health: true,
             drive_details: true,
             drive_single_click_opens: false,
+            drive_timeout_secs: 10,
         }
     }
 }

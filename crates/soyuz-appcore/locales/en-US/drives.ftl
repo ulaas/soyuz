@@ -3,6 +3,7 @@ drives-panel-title = Drive details
 drives-select-hint = Select a drive to see its details
 drives-reading = Reading drive details…
 drives-nothing = This drive reports no hardware details
+drives-not-responding = The drive is not responding. It may be failing or disconnected; Soyuz keeps waiting for it in the background.
 drives-ejecting = Ejecting…
 drives-eject-busy = { $name } is in use
 drives-eject-busy-body = Close the files and programs using it, then try again.

@@ -318,6 +318,7 @@ Editable toolbar: action names plus `"|"` (separator), `"spacer"`, `"breadcrumb"
 | `disk_health` | boolean | `true` | This PC's drive cards show each drive's health (SMART / NVMe: temperature, wear, bad sectors), and a drive that reports failing raises a warning. |
 | `drive_details` | boolean | `true` | This PC shows a details panel under the drive cards for the selected drive: volume, model, serial, firmware, bus, health and the full SMART / NVMe health table. |
 | `drive_single_click_opens` | boolean | `false` | A single click on a drive card on This PC opens the drive (the old behaviour); off, a click selects it (its details show in the panel) and a double click or Enter opens it. |
+| `drive_timeout_secs` | integer | `10` | Seconds a drive may take to answer This PC's background queries (health, details, eject check, free space) before it is shown as not responding (2–120). A hung or failing drive never stalls the window: its query keeps waiting on its own thread and is not asked again until it answers. |
 
 ## `[[sidebar.portal]]`
 

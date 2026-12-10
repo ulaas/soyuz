@@ -711,3 +711,4 @@ views-health-written-line = Written: { $size }
 views-health-read-line = Read: { $size }
 views-health-toast = { $drive } reports it is failing
 views-health-column = Health
+views-health-not-responding = Not responding

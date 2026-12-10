@@ -627,3 +627,4 @@ views-health-written-line = Yazılan: { $size }
 views-health-read-line = Okunan: { $size }
 views-health-toast = { $drive } arızalandığını bildiriyor
 views-health-column = Sağlık
+views-health-not-responding = Yanıt vermiyor

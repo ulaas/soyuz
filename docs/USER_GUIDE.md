@@ -719,7 +719,10 @@ All from the palette or the context menu:
   list (Shift+Page Up / Down scrolls it), and **E** or the *[Eject]* header button ejects
   the drive under the cursor. Settings → Views → Drives turns the panel off
   (`[sidebar] drive_details`) or brings back opening drives with one click
-  (`[sidebar] drive_single_click_opens`).
+  (`[sidebar] drive_single_click_opens`). Drives are read in the background: a failing or
+  hung drive never freezes the window. When one takes longer than `[sidebar]
+  drive_timeout_secs` (10 s) to answer, its card and panel say *Not responding*, and Soyuz
+  doesn't ask it again until the waiting query returns.
 - **Quick share** — *Quick share…* (palette, or a selection's menu) shares the selected
   files and folders (nothing selected: the folder shown) with a phone or another computer on
   the same network: the window shows an address and its QR code. Open it in any browser to

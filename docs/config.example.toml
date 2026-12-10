@@ -163,6 +163,7 @@ hidden_devices = []              # Linux: devices hidden via "Hide from sidebar"
 disk_health = true               # This PC's drive cards show SMART / NVMe health; a failing drive raises a warning
 drive_details = true             # This PC: a details panel (volume, drive, health, SMART table) for the selected drive
 drive_single_click_opens = false # This PC: one click opens a drive (false: a click selects, double click / Enter opens)
+drive_timeout_secs = 10          # This PC: seconds before a drive that does not answer is shown as not responding (2-120)
 
 [[sidebar.portal]]               # folders pinned to the Portal section (drop folders on it); in order
 path = 'C:\Work\Projects'

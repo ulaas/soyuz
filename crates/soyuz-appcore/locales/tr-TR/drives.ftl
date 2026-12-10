@@ -3,6 +3,7 @@ drives-panel-title = Sürücü ayrıntıları
 drives-select-hint = Ayrıntılarını görmek için bir sürücü seçin
 drives-reading = Sürücü ayrıntıları okunuyor…
 drives-nothing = Bu sürücü donanım ayrıntısı bildirmiyor
+drives-not-responding = Sürücü yanıt vermiyor. Arızalı ya da bağlantısı kopmuş olabilir; Soyuz onu arka planda beklemeye devam ediyor.
 drives-ejecting = Çıkarılıyor…
 drives-eject-busy = { $name } kullanımda
 drives-eject-busy-body = Onu kullanan dosyaları ve programları kapatıp yeniden deneyin.

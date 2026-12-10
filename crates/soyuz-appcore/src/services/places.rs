@@ -14,6 +14,9 @@ use super::mailbox::{Postman, UiMsg};
 
 const REFRESH: Duration = Duration::from_secs(20);
 
+/// How long the second free-space try of a volume without sizes may take.
+const SPACE_DEADLINE: Duration = Duration::from_millis(500);
+
 pub struct PlacesService {
     trigger: Sender<()>,
 }
@@ -73,8 +76,10 @@ fn volumes_with_space() -> Vec<VolumeInfo> {
     }
     let mut v = soyuz_fs::volumes();
     for vol in &mut v {
+        // Bounded: a volume that timed out above is usually hung (a failing disk, a dead
+        // share), and a stuck query of it is not started again until it answers.
         if vol.total == 0
-            && let Ok((total, free)) = soyuz_fs::space(&vol.mount)
+            && let Some(Ok((total, free))) = soyuz_fs::space_within(&vol.mount, SPACE_DEADLINE)
         {
             vol.total = total;
             vol.free = free;

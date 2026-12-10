@@ -14,6 +14,12 @@
 //!   and runs [`soyuz_fs::eject::eject`] on a worker elsewhere; the result comes back as a
 //!   toast on the next frame and the volume list is read again.
 //!
+//! Every worker is watched ([`spawn_watched`]): a drive that has not answered within
+//! `[sidebar] drive_timeout_secs` ([`time_limit`]) shows as not responding, and a query
+//! still waiting on a hung drive is never started again until it returns, so a failing
+//! disk neither stalls the window nor piles up threads. The ejectable check runs one
+//! thread per drive for the same reason.
+//!
 //! The blocking calls go through a [`DriveBackend`], which tests replace
 //! ([`set_backend`]); `SOYUZ_FAKE_DRIVES=1` installs a demo backend with made-up drives
 //! (scripted screenshots; its eject only waits, nothing touches a device).
@@ -38,6 +44,41 @@ use crate::state::pane::PaneId;
 
 /// How long a details reading stays fresh while its drive is selected.
 pub const REFRESH: Duration = Duration::from_secs(60);
+
+/// How long a drive query may take before the drive shows as not responding (`[sidebar]
+/// drive_timeout_secs`, 2–120 s).
+pub fn time_limit(cfg: &soyuz_core::config::Sidebar) -> Duration {
+    Duration::from_secs(u64::from(cfg.drive_timeout_secs.clamp(2, 120)))
+}
+
+/// Run `job` (a blocking drive query) on its own thread named `name`, then `wake`. A
+/// watchdog also wakes once `limit` passes without an answer, so the page redraws and
+/// shows the drive as not responding. `false`: no thread could be started.
+pub(crate) fn spawn_watched(
+    name: &str,
+    limit: Duration,
+    wake: crate::host::Wake,
+    job: impl FnOnce() + Send + 'static,
+) -> bool {
+    let (done_tx, done_rx) = crossbeam_channel::bounded::<()>(1);
+    let w = wake.clone();
+    let spawned = std::thread::Builder::new().name(name.into()).spawn(move || {
+        job();
+        let _ = done_tx.send(());
+        w();
+    });
+    if spawned.is_err() {
+        return false;
+    }
+    // The watchdog ends as soon as the job does (or its sender drops on a panic).
+    let _ = std::thread::Builder::new().name("soyuz-drive-watchdog".into()).spawn(move || {
+        if let Err(crossbeam_channel::RecvTimeoutError::Timeout) = done_rx.recv_timeout(limit) {
+            log::warn!("a drive query has not answered in {} s (drive not responding)", limit.as_secs());
+            wake();
+        }
+    });
+    true
+}
 
 /// The blocking calls behind the panel and Eject: the real `soyuz_fs`, or a fake.
 #[doc(hidden)]
@@ -185,18 +226,22 @@ type Reading = Option<Arc<Vec<DriveDetails>>>;
 
 enum Msg {
     Details(PathBuf, Reading),
-    Ejectable(u64, HashMap<PathBuf, bool>),
+    Ejectable(PathBuf, bool),
     Ejected { mount: PathBuf, name: String, result: Result<(), (io::ErrorKind, String)> },
 }
 
 struct State {
     backend: Option<Arc<dyn DriveBackend>>,
     details: HashMap<PathBuf, (Instant, Reading)>,
-    pending: HashSet<PathBuf>,
+    /// Details readers still running, by mount, with their start.
+    pending: HashMap<PathBuf, Instant>,
+    /// `[sidebar] drive_timeout_secs`, as of the last pump.
+    limit: Duration,
     ejectable: HashMap<PathBuf, bool>,
     /// Signature of the volume list last checked for ejectable drives (0: never).
     eject_sig: u64,
-    scanning: bool,
+    /// Drives whose ejectable check is still running (one thread per drive).
+    checking: HashSet<PathBuf>,
     ejecting: HashSet<PathBuf>,
     selection: HashMap<PaneId, PathBuf>,
     tx: Sender<Msg>,
@@ -209,10 +254,11 @@ thread_local! {
         State {
             backend: None,
             details: HashMap::new(),
-            pending: HashSet::new(),
+            pending: HashMap::new(),
+            limit: Duration::from_secs(10),
             ejectable: HashMap::new(),
             eject_sig: 0,
-            scanning: false,
+            checking: HashSet::new(),
             ejecting: HashSet::new(),
             selection: HashMap::new(),
             tx,
@@ -241,6 +287,7 @@ pub fn set_backend(b: Box<dyn DriveBackend>) {
         s.details.clear();
         s.pending.clear();
         s.ejectable.clear();
+        s.checking.clear();
         s.eject_sig = 0;
     });
 }
@@ -324,11 +371,9 @@ pub fn pump(app: &mut crate::core::AppCore) {
                     s.pending.remove(&mount);
                     s.details.insert(mount, (Instant::now(), reading));
                 }
-                Msg::Ejectable(sig, map) => {
-                    s.scanning = false;
-                    if sig == s.eject_sig {
-                        s.ejectable = map;
-                    }
+                Msg::Ejectable(mount, can) => {
+                    s.checking.remove(&mount);
+                    s.ejectable.insert(mount, can);
                 }
                 Msg::Ejected { mount, name, result } => {
                     s.ejecting.remove(&mount);
@@ -348,24 +393,31 @@ pub fn pump(app: &mut crate::core::AppCore) {
         (app.wake)();
     }
     let wake = app.wake.clone();
-    // Which volumes can be ejected (not on Linux: UDisks2 says so there).
+    let limit = time_limit(&app.config.sidebar);
+    STATE.with_borrow_mut(|s| s.limit = limit);
+    // Which volumes can be ejected (not on Linux: UDisks2 says so there): one thread per
+    // drive, so a hung drive holds up only its own answer.
     if !cfg!(target_os = "linux") {
         let sig = volume_sig(&app.ui.volumes);
         STATE.with_borrow_mut(|s| {
-            if s.scanning || s.eject_sig == sig || app.ui.volumes.is_empty() {
+            if s.eject_sig == sig || app.ui.volumes.is_empty() {
                 return;
             }
             s.eject_sig = sig;
-            s.scanning = true;
             let mounts: Vec<PathBuf> = app.ui.volumes.iter().filter(|v| local(v)).map(|v| v.mount.clone()).collect();
-            let (b, tx, wake) = (backend(s), s.tx.clone(), wake.clone());
-            let spawned = std::thread::Builder::new().name("soyuz-eject-check".into()).spawn(move || {
-                let map = mounts.into_iter().map(|m| (m.clone(), b.can_eject(&m))).collect();
-                let _ = tx.send(Msg::Ejectable(sig, map));
-                wake();
-            });
-            if spawned.is_err() {
-                s.scanning = false;
+            s.ejectable.retain(|m, _| mounts.contains(m));
+            for m in mounts {
+                if !s.checking.insert(m.clone()) {
+                    continue; // still waiting from an earlier check
+                }
+                let (b, tx, mount) = (backend(s), s.tx.clone(), m.clone());
+                let spawned = spawn_watched("soyuz-eject-check", limit, wake.clone(), move || {
+                    let can = b.can_eject(&mount);
+                    let _ = tx.send(Msg::Ejectable(mount, can));
+                });
+                if !spawned {
+                    s.checking.remove(&m);
+                }
             }
         });
     }
@@ -384,16 +436,17 @@ pub fn pump(app: &mut crate::core::AppCore) {
     STATE.with_borrow_mut(|s| {
         for mount in wanted {
             let fresh = s.details.get(&mount).is_some_and(|(at, _)| at.elapsed() < REFRESH);
-            if fresh || !s.pending.insert(mount.clone()) {
+            // A reader still waiting (maybe for good: a hung disk) is never doubled.
+            if fresh || s.pending.contains_key(&mount) {
                 continue;
             }
-            let (b, tx, wake, m) = (backend(s), s.tx.clone(), wake.clone(), mount.clone());
-            let spawned = std::thread::Builder::new().name("soyuz-drive-details".into()).spawn(move || {
+            s.pending.insert(mount.clone(), Instant::now());
+            let (b, tx, m) = (backend(s), s.tx.clone(), mount.clone());
+            let spawned = spawn_watched("soyuz-drive-details", limit, wake.clone(), move || {
                 let reading = b.details(&m).filter(|d| !d.is_empty()).map(Arc::new);
                 let _ = tx.send(Msg::Details(m, reading));
-                wake();
             });
-            if spawned.is_err() {
+            if !spawned {
                 s.pending.remove(&mount);
             }
         }
@@ -626,13 +679,19 @@ pub struct DetailsView {
 /// The panel of volume `v` from the cached reading.
 pub fn view(v: &VolumeInfo) -> DetailsView {
     // `Some(reading)`: read (the reading may say "nothing"); `None`: not yet.
-    let cached: Option<Reading> = STATE.with_borrow(|s| s.details.get(&v.mount).map(|(_, r)| r.clone()));
+    let (cached, stuck): (Option<Reading>, bool) = STATE.with_borrow(|s| {
+        let stuck = s.pending.get(&v.mount).is_some_and(|at| at.elapsed() >= s.limit);
+        (s.details.get(&v.mount).map(|(_, r)| r.clone()), stuck)
+    });
     let mut out = match &cached {
+        // An older reading stays on show while a refresh hangs.
         Some(Some(drives)) => build(v, Some(drives.as_slice()), false),
         Some(None) => build(v, None, false),
-        None => build(v, None, local(v)),
+        None => build(v, None, local(v) && !stuck),
     };
-    if matches!(cached, Some(None)) || (cached.is_none() && !local(v)) {
+    if stuck {
+        out.status = Some(tr!("drives-not-responding").to_string());
+    } else if matches!(cached, Some(None)) || (cached.is_none() && !local(v)) {
         out.status = Some(tr!("drives-nothing").to_string());
     }
     out.ejectable = ejectable(&v.mount);
@@ -1143,5 +1202,44 @@ mod tests {
         assert!(v.sections.iter().any(|s| s.table.is_some()));
         assert!(!v.loading);
         assert_eq!(b.eject(&m).unwrap_err().kind(), io::ErrorKind::ResourceBusy);
+    }
+
+    #[test]
+    fn a_drive_past_the_time_limit_is_not_responding() {
+        set_backend(Box::new(Fake));
+        let v = vol("G:\\", VolumeKind::Fixed);
+        STATE.with_borrow_mut(|s| {
+            s.limit = Duration::from_secs(10);
+            s.pending.insert(v.mount.clone(), Instant::now());
+        });
+        assert!(view(&v).loading, "still within the limit: reading");
+        STATE.with_borrow_mut(|s| {
+            s.pending.insert(v.mount.clone(), Instant::now() - Duration::from_secs(11));
+        });
+        let dv = view(&v);
+        assert!(!dv.loading);
+        assert_eq!(dv.status.as_deref(), Some(tr!("drives-not-responding").as_ref()));
+        // The answer arrives late: the panel fills in.
+        STATE.with_borrow_mut(|s| {
+            s.pending.remove(&v.mount);
+            s.details.insert(v.mount.clone(), (Instant::now(), Some(Arc::new(vec![demo_ata()]))));
+        });
+        assert!(view(&v).status.is_none());
+    }
+
+    #[test]
+    fn the_watchdog_wakes_for_a_hung_query() {
+        let (wake_tx, wake_rx) = crossbeam_channel::unbounded::<()>();
+        let wake: crate::host::Wake = Arc::new(move || {
+            let _ = wake_tx.send(());
+        });
+        let (release_tx, release_rx) = crossbeam_channel::bounded::<()>(1);
+        assert!(spawn_watched("test-hung-drive", Duration::from_millis(50), wake, move || {
+            let _ = release_rx.recv();
+        }));
+        // The job hangs: only the watchdog can wake the frontend.
+        assert!(wake_rx.recv_timeout(Duration::from_secs(5)).is_ok());
+        release_tx.send(()).unwrap();
+        assert!(wake_rx.recv_timeout(Duration::from_secs(5)).is_ok(), "the job wakes once it answers");
     }
 }

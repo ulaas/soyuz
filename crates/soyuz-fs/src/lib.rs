@@ -93,7 +93,7 @@ pub use path::{expand_env, home, is_root, normalize, path_overlaps, strip_verbat
 pub use perms::{AccessRights, AceLite, SecurityInfo, chown, effective_access, security_info, set_mode};
 pub use times::{TimesSet, set_times};
 pub use trash::{TrashItem, TrashSupport, trash_support};
-pub use volumes::{FsCaps, FsProbe, RealProbe, VolumeInfo, VolumeKind, space, volume_root, volumes};
+pub use volumes::{FsCaps, FsProbe, RealProbe, VolumeInfo, VolumeKind, space, space_within, volume_root, volumes};
 pub use watch::{WatchEvent, WatchId, WatchKind, Watcher};
 
 // Re-export the shared vocabulary most callers need alongside this crate.

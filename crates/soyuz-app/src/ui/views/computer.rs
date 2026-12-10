@@ -55,7 +55,8 @@ pub fn show(ui: &mut Ui, rect: Rect, pane: &mut Pane, v: &mut ViewCtx<'_>) {
         ui.label(egui::RichText::new(tr!("views-computer-title")).font(semibold(15.0)).color(p.text_primary));
         ui.add_space(12.0);
         // Cards grow a line once a drive's health is known.
-        let health_on = v.volumes.iter().any(|vol| disk_health::get(&vol.mount).is_some());
+        let health_on =
+            v.volumes.iter().any(|vol| disk_health::get(&vol.mount).is_some() || disk_health::stuck(&vol.mount));
         let card = vec2(280.0, if health_on { 96.0 } else { 78.0 });
         let cols = ((ui.available_width() + 12.0) / (card.x + 12.0)).floor().max(1.0) as usize;
         ui.ctx().data_mut(|d| d.insert_temp(cols_id(pane.id), cols));
@@ -192,6 +193,18 @@ fn card_ui(
         );
         ui.painter().galley(pos2(tx + 12.0, y - line.size().y / 2.0), line, p.text_secondary);
         resp = resp.on_hover_text(disk_health::details(&drives).join("\n"));
+    } else if disk_health::stuck(&vol.mount) {
+        // The health query has not answered: a failing or hung drive.
+        let y = r.top() + 76.0;
+        ui.painter().circle_filled(pos2(tx + 3.5, y), 3.5, p.warning);
+        let line = trunc_galley(
+            ui.painter(),
+            tr!("views-health-not-responding"),
+            crate::theme::font::ui(11.5),
+            p.text_secondary,
+            r.right() - tx - 26.0,
+        );
+        ui.painter().galley(pos2(tx + 12.0, y - line.size().y / 2.0), line, p.text_secondary);
     }
     if !eject_hit {
         if resp.double_clicked() || (resp.clicked() && click_opens) {

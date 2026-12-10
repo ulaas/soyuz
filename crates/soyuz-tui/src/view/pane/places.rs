@@ -437,7 +437,7 @@ pub fn trash_vm(ts: &TrashState, config: &Config, n: Nav, focused: bool, icons: 
 /// (`models::disk_health`).
 pub fn computer_vm(drives: &[VolumeInfo], n: Nav, focused: bool, icons: IconSet) -> PlacesVm {
     use soyuz_appcore::models::disk_health;
-    let health_on = drives.iter().any(|v| disk_health::get(&v.mount).is_some());
+    let health_on = drives.iter().any(|v| disk_health::get(&v.mount).is_some() || disk_health::stuck(&v.mount));
     let rows = visible(drives, n)
         .iter()
         .enumerate()
@@ -455,7 +455,11 @@ pub fn computer_vm(drives: &[VolumeInfo], n: Nav, focused: bool, icons: IconSet)
             let fs = if v.fs.is_empty() { tr!("views-computer-drive").to_string() } else { safe(&v.fs) };
             let mut cells = vec![String::new(), free, fs];
             if health_on {
-                cells.push(disk_health::get(&v.mount).map(|d| safe(&disk_health::summary(&d))).unwrap_or_default());
+                cells.push(match disk_health::get(&v.mount) {
+                    Some(d) => safe(&disk_health::summary(&d)),
+                    None if disk_health::stuck(&v.mount) => tr!("views-health-not-responding").to_string(),
+                    None => String::new(),
+                });
             }
             PlaceRow {
                 index,

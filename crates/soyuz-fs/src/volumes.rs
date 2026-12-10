@@ -17,7 +17,9 @@
 //! * macOS: `getfsstat(MNT_NOWAIT)`.
 //!
 //! Per-volume queries run on short-lived threads with a deadline so a dead network share
-//! cannot stall the caller; such volumes are listed without sizes.
+//! or a failing disk cannot stall the caller; such volumes are listed without sizes. A
+//! query still stuck from an earlier call is not started again until it answers
+//! ([`parallel_keyed_with_deadline`]), so a hung drive never piles up threads.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -97,6 +99,20 @@ pub fn space(path: &Path) -> FsResult<(u64, u64)> {
     imp::space(&p)
 }
 
+/// [`space`] with a deadline: `None` when the volume did not answer within `deadline`, or
+/// while an earlier query of the same path is still waiting (a hung or failing drive; the
+/// query runs on its own thread and is not started twice).
+#[track_caller]
+pub fn space_within(path: &Path, deadline: Duration) -> Option<FsResult<(u64, u64)>> {
+    let _guard = crate::guard::check("space_within");
+    let p = path.to_path_buf();
+    let job: Box<dyn FnOnce() -> FsResult<(u64, u64)> + Send> = Box::new(move || {
+        let p = existing_ancestor(&p)?;
+        imp::space(&p)
+    });
+    parallel_keyed_with_deadline(vec![(format!("space:{}", path.display()), job)], deadline).pop().flatten()
+}
+
 /// Mount point / drive root containing `path`.
 #[track_caller]
 pub fn volume_root(path: &Path) -> FsResult<PathBuf> {
@@ -152,6 +168,52 @@ pub(crate) fn parallel_with_deadline<T: Send + 'static>(
         }
     }
     out
+}
+
+/// Keys of [`parallel_keyed_with_deadline`] jobs whose thread has not returned yet.
+static IN_FLIGHT: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
+
+/// Clears its key from [`IN_FLIGHT`] when the job's thread is done (or panics).
+struct InFlight(String);
+
+impl Drop for InFlight {
+    fn drop(&mut self) {
+        if let Some(set) = IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            set.remove(&self.0);
+        }
+    }
+}
+
+/// [`parallel_with_deadline`] for jobs that may hang for good (a failing disk): a job
+/// whose key is still running from an earlier call is not started again (its result is
+/// `None`) until that thread returns.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub(crate) fn parallel_keyed_with_deadline<T: Send + 'static>(
+    jobs: Vec<(String, Box<dyn FnOnce() -> T + Send>)>,
+    deadline: Duration,
+) -> Vec<Option<T>> {
+    let mut idx = Vec::with_capacity(jobs.len());
+    let mut run: Vec<Box<dyn FnOnce() -> T + Send>> = Vec::new();
+    {
+        let mut g = IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner());
+        let set = g.get_or_insert_with(Default::default);
+        for (key, job) in jobs {
+            if !set.insert(key.clone()) {
+                log::debug!("volume query `{key}` still waiting from an earlier call; skipped");
+                idx.push(None);
+                continue;
+            }
+            idx.push(Some(run.len()));
+            let guard = InFlight(key);
+            run.push(Box::new(move || {
+                let _guard = guard;
+                job()
+            }));
+        }
+    }
+    // A job that could not get a thread dropped its guard with the closure.
+    let mut got = parallel_with_deadline(run, deadline);
+    idx.into_iter().map(|i| i.and_then(|i| got[i].take())).collect()
 }
 
 /// Injectable probe so jobs can fake free space / device ids in tests.
@@ -487,7 +549,7 @@ mod imp {
 
     use soyuz_core::{DeviceId, FsResult};
 
-    use super::{FsCaps, QUERY_DEADLINE, VolumeInfo, VolumeKind, parallel_with_deadline};
+    use super::{FsCaps, QUERY_DEADLINE, VolumeInfo, VolumeKind, parallel_keyed_with_deadline};
     use crate::err;
     use crate::sys::windows::volume::{self as wv, VolInfo};
 
@@ -531,6 +593,20 @@ mod imp {
         c
     }
 
+    /// Drive types seen by earlier probes, for a drive that stops answering.
+    static DRIVE_TYPES: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, u32>>> = std::sync::Mutex::new(None);
+
+    fn remember_drive_type(root: &Path, t: u32) {
+        let mut g = DRIVE_TYPES.lock().unwrap_or_else(|e| e.into_inner());
+        g.get_or_insert_with(Default::default).insert(root.to_path_buf(), t);
+    }
+
+    /// 0 (unknown) when the drive never answered.
+    fn known_drive_type(root: &Path) -> u32 {
+        let g = DRIVE_TYPES.lock().unwrap_or_else(|e| e.into_inner());
+        g.as_ref().and_then(|m| m.get(root).copied()).unwrap_or(0)
+    }
+
     struct Probe {
         drive_type: u32,
         info: Option<VolInfo>,
@@ -548,25 +624,29 @@ mod imp {
                 roots.push(p);
             }
         }
-        let jobs: Vec<Box<dyn FnOnce() -> Probe + Send>> = roots
+        let jobs: Vec<(String, Box<dyn FnOnce() -> Probe + Send>)> = roots
             .iter()
             .cloned()
             .map(|root| {
-                Box::new(move || {
+                let key = format!("volume:{}", root.display());
+                let job = Box::new(move || {
                     let drive_type = wv::drive_type(&root);
+                    remember_drive_type(&root, drive_type);
                     let info = wv::volume_info(&root).ok();
                     let space = if info.is_some() { wv::disk_free(&root).ok() } else { None };
                     Probe { drive_type, info, space }
-                }) as Box<dyn FnOnce() -> Probe + Send>
+                }) as Box<dyn FnOnce() -> Probe + Send>;
+                (key, job)
             })
             .collect();
-        let results = parallel_with_deadline(jobs, QUERY_DEADLINE);
+        let results = parallel_keyed_with_deadline(jobs, QUERY_DEADLINE);
         let mut out = Vec::new();
         for (root, res) in roots.into_iter().zip(results) {
             let (drive_type, info, space) = match res {
                 Some(p) => (p.drive_type, p.info, p.space),
-                // Timed out: most likely an unreachable network drive.
-                None => (wv::drive_type(&root), None, None),
+                // Timed out (an unreachable network drive, a failing disk): the type
+                // the drive last reported, without asking it again on this thread.
+                None => (known_drive_type(&root), None, None),
             };
             let kind = kind_of(drive_type);
             if info.is_none() && matches!(kind, VolumeKind::Removable | VolumeKind::Optical) {
@@ -634,7 +714,8 @@ mod imp {
 
     use super::{
         FsCaps, MountInfo, QUERY_DEADLINE, VolumeInfo, VolumeKind, caps_for, dedupe_mounts, flatpak_visible,
-        gvfs_label, is_pseudo_mount, kind_for, mount_for, parallel_with_deadline, parse_mountinfo,
+        gvfs_label, is_pseudo_mount, kind_for, mount_for, parallel_keyed_with_deadline, parallel_with_deadline,
+        parse_mountinfo,
     };
     use crate::err;
 
@@ -756,22 +837,26 @@ mod imp {
         cands.extend(gvfs);
         let labels = labels();
         type Job = Box<dyn FnOnce() -> Option<(u64, u64, u64)> + Send>;
-        let jobs: Vec<Job> = cands
+        let jobs: Vec<(String, Job)> = cands
             .iter()
             .map(|c| {
                 let mount = c.m.mount.clone();
-                Box::new(move || {
+                let key = format!("volume:{}", mount.display());
+                let job = Box::new(move || {
                     let s = rustix::fs::statvfs(&mount).ok()?;
                     let dev = crate::sys::unix::ustat_at(rustix::fs::CWD, mount.as_os_str(), true).ok()?.dev;
                     let frsize = if s.f_frsize > 0 { s.f_frsize } else { s.f_bsize };
                     Some((s.f_blocks.saturating_mul(frsize), s.f_bavail.saturating_mul(frsize), dev))
-                }) as Job
+                }) as Job;
+                (key, job)
             })
             .collect();
-        let results = parallel_with_deadline(jobs, QUERY_DEADLINE);
+        let results = parallel_keyed_with_deadline(jobs, QUERY_DEADLINE);
         let mut out = Vec::new();
         for (c, res) in cands.into_iter().zip(results) {
             let m = c.m;
+            // A mount that did not answer is not touched again here (no trash probe).
+            let answered = res.is_some();
             let (total, free, dev) = res.flatten().unwrap_or((0, 0, rustix::fs::makedev(m.major, m.minor)));
             let mut kind = c.kind.unwrap_or_else(|| kind_for(&m.fstype, &m.source, &m.mount));
             if kind == VolumeKind::Fixed && m.source.starts_with("/dev/") && block_removable(Path::new(&m.source)) {
@@ -787,6 +872,7 @@ mod imp {
             });
             let mut supports = caps_for(&m.fstype);
             if kind != VolumeKind::Network
+                && answered
                 && crate::trash::trash_support(&m.mount) == crate::trash::TrashSupport::Native
             {
                 supports |= FsCaps::TRASH;
@@ -1192,5 +1278,38 @@ mod tests {
         assert_eq!(r[0], Some(1));
         assert_eq!(r[1], None);
         assert!(start.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_stuck_keyed_job_is_not_started_twice() {
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let hang: Box<dyn FnOnce() -> u32 + Send> = Box::new(move || {
+            let _ = release_rx.recv();
+            1
+        });
+        let key = "test:stuck-drive".to_string();
+        assert_eq!(parallel_keyed_with_deadline(vec![(key.clone(), hang)], Duration::from_millis(50)), vec![None]);
+        // Still hung: the second call does not run its job and returns at once.
+        let ran = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let r2 = ran.clone();
+        let again: Box<dyn FnOnce() -> u32 + Send> = Box::new(move || {
+            r2.store(true, std::sync::atomic::Ordering::SeqCst);
+            2
+        });
+        let start = Instant::now();
+        assert_eq!(parallel_keyed_with_deadline(vec![(key.clone(), again)], Duration::from_secs(5)), vec![None]);
+        assert!(start.elapsed() < Duration::from_secs(1));
+        assert!(!ran.load(std::sync::atomic::Ordering::SeqCst));
+        // Once it answers, the key is free again.
+        release_tx.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let ok: Box<dyn FnOnce() -> u32 + Send> = Box::new(|| 3);
+            if parallel_keyed_with_deadline(vec![(key.clone(), ok)], Duration::from_secs(1)) == vec![Some(3)] {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the key was never released");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }

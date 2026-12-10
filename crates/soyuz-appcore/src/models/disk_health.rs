@@ -2,7 +2,9 @@
 //! This PC, the drives' SMART / NVMe health (`soyuz_fs::health`) is read on a worker,
 //! cached per mount and read again every [`REFRESH`]. A drive that reports failing
 //! raises one warning toast per session. Both frontends draw the cards from [`get`],
-//! [`summary`] and [`details`].
+//! [`summary`] and [`details`]. A drive that has not answered within `[sidebar]
+//! drive_timeout_secs` is [`stuck`] (shown as not responding); its reader keeps waiting
+//! on its own thread and the drive is not asked again until it answers.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -24,7 +26,10 @@ type Reading = Option<Arc<Vec<DiskHealth>>>;
 
 struct State {
     cache: HashMap<PathBuf, (Instant, Reading)>,
-    pending: HashSet<PathBuf>,
+    /// Readers still running, by mount, with their start.
+    pending: HashMap<PathBuf, Instant>,
+    /// Pending past the time limit.
+    stuck: HashSet<PathBuf>,
     tx: Sender<(PathBuf, Reading)>,
     rx: Receiver<(PathBuf, Reading)>,
     /// Drives already warned about (by model), once per session.
@@ -34,13 +39,25 @@ struct State {
 thread_local! {
     static STATE: RefCell<State> = RefCell::new({
         let (tx, rx) = unbounded();
-        State { cache: HashMap::new(), pending: HashSet::new(), tx, rx, warned: HashSet::new() }
+        State {
+            cache: HashMap::new(),
+            pending: HashMap::new(),
+            stuck: HashSet::new(),
+            tx,
+            rx,
+            warned: HashSet::new(),
+        }
     });
 }
 
 /// The last reading of the drives under `mount` (`None`: not read yet, or nothing known).
 pub fn get(mount: &Path) -> Reading {
     STATE.with_borrow(|s| s.cache.get(mount).and_then(|(_, r)| r.clone()))
+}
+
+/// The drive under `mount` has not answered its health query within the time limit.
+pub fn stuck(mount: &Path) -> bool {
+    STATE.with_borrow(|s| s.stuck.contains(mount))
 }
 
 /// Drives that may report health (not network, optical or RAM disks).
@@ -58,6 +75,7 @@ pub fn pump(app: &mut crate::core::AppCore) {
     STATE.with_borrow_mut(|s| {
         while let Ok((mount, reading)) = s.rx.try_recv() {
             s.pending.remove(&mount);
+            s.stuck.remove(&mount);
             for h in reading.iter().flat_map(|r| r.iter()) {
                 if h.verdict() == Verdict::Failing && s.warned.insert(h.model.clone()) {
                     let name = if h.model.is_empty() { mount.display().to_string() } else { h.model.clone() };
@@ -71,6 +89,12 @@ pub fn pump(app: &mut crate::core::AppCore) {
     if arrived {
         (app.wake)();
     }
+    let limit = crate::models::drive_details::time_limit(&app.config.sidebar);
+    STATE.with_borrow_mut(|s| {
+        let late: Vec<PathBuf> =
+            s.pending.iter().filter(|(_, at)| at.elapsed() >= limit).map(|(m, _)| m.clone()).collect();
+        s.stuck.extend(late);
+    });
     if !app.ws.tab().panes.iter().any(|p| matches!(p.location, Location::Computer)) {
         return;
     }
@@ -78,16 +102,18 @@ pub fn pump(app: &mut crate::core::AppCore) {
     STATE.with_borrow_mut(|s| {
         for v in app.ui.volumes.iter().filter(|v| local(v)) {
             let fresh = s.cache.get(&v.mount).is_some_and(|(at, _)| at.elapsed() < REFRESH);
-            if fresh || !s.pending.insert(v.mount.clone()) {
+            // A reader still waiting (maybe for good: a hung disk) is never doubled.
+            if fresh || s.pending.contains_key(&v.mount) {
                 continue;
             }
-            let (mount, tx, wake) = (v.mount.clone(), s.tx.clone(), wake.clone());
-            let spawned = std::thread::Builder::new().name("soyuz-disk-health".into()).spawn(move || {
-                let reading = soyuz_fs::health::volume_health(&mount).map(Arc::new);
-                let _ = tx.send((mount, reading));
-                wake();
-            });
-            if spawned.is_err() {
+            s.pending.insert(v.mount.clone(), Instant::now());
+            let (mount, tx) = (v.mount.clone(), s.tx.clone());
+            let spawned =
+                crate::models::drive_details::spawn_watched("soyuz-disk-health", limit, wake.clone(), move || {
+                    let reading = soyuz_fs::health::volume_health(&mount).map(Arc::new);
+                    let _ = tx.send((mount, reading));
+                });
+            if !spawned {
                 s.pending.remove(&v.mount);
             }
         }

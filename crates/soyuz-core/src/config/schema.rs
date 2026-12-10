@@ -572,6 +572,11 @@ pub struct Sidebar {
     /// off, a click selects it (its details show in the panel) and a double click or
     /// Enter opens it.
     pub drive_single_click_opens: bool,
+    /// Seconds a drive may take to answer This PC's background queries (health, details,
+    /// eject check, free space) before it is shown as not responding (2–120). A hung or
+    /// failing drive never stalls the window: its query keeps waiting on its own thread
+    /// and is not asked again until it answers.
+    pub drive_timeout_secs: u32,
 }
 
 /// Which unmounted devices the sidebar's Devices section lists (Linux, UDisks2).

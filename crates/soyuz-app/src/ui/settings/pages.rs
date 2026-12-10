@@ -541,6 +541,14 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.sidebar.drive_single_click_opens);
             },
         );
+        r.row_kw(
+            tr!("settings-views-drive-timeout"),
+            tr!("settings-views-drive-timeout-desc"),
+            "drive timeout not responding hung failing bad disk this pc",
+            |ui| {
+                number(ui, &mut d.sidebar.drive_timeout_secs, 2..=120, " s");
+            },
+        );
     });
     any |= group(ui, q, ctx, tr!("settings-views-sysfolders"), |r| {
         r.row_kw(
