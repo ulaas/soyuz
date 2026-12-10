@@ -87,6 +87,14 @@
   </requires>
 
   <releases>
+    <release version="0.8.14" date="2026-12-11" type="development">
+      <description>
+        <p>A failing or hung drive no longer stalls This PC: drives are read in the background
+          with a time limit, a drive that does not answer shows as not responding, and it is
+          not asked again until the waiting query returns (Settings, Views, Drives: drive
+          response time limit).</p>
+      </description>
+    </release>
     <release version="0.8.13" date="2026-12-07" type="development">
       <description>
         <p>This PC: a right-click menu with the system's own tools (Windows: Event Viewer,
