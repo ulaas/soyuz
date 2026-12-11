@@ -121,6 +121,7 @@ written as a list of quoted values is an enumeration: use one of them.
 | `double_click_speed_ms` | integer | `400` | Longest gap between the two clicks of a double click (ms). |
 | `language` | string | `"auto"` | UI language: `"auto"` (the OS display language), `"en-US"` or `"tr-TR"`. Switches live. |
 | `strict_windows_names` | boolean | `false` | Apply Windows file-name rules on every OS (see `validate_name_with`). |
+| `advanced_settings` | boolean | `false` | The settings window shows every setting (`false`: the everyday ones; a search still finds the rest). |
 
 ## `[appearance]`
 
@@ -455,6 +456,8 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `follow_shell` | boolean | `false` | Reverse sync: when the shell reports a new cwd, navigate the focused pane there. |
 | `osc52` | `"ask"` \| `"allow"` \| `"deny"` | `"ask"` | What to do when a program asks to set the clipboard (OSC 52). Clipboard reads are always denied. (`ask`: Show a prompt (Allow once / Always for this session / Deny)) |
 | `close_window_with_sessions` | `"ask"` \| `"kill"` | `"ask"` | Closing a window (and its tabs) that still has terminals with running shells. (`ask`: Ask before closing the terminals; `kill`: Close them (their shells and programs end)) |
+| `external` | string | `""` | The terminal program "Open external terminal here" starts: empty = automatic (the system's own: Windows Terminal, else PowerShell; `xdg-terminal-exec` / `$TERMINAL` on Linux; Terminal.app on macOS), else a program name or path (`wt`, `wezterm`, `C:\Tools\beacon.exe`; macOS: an app name or bundle). |
+| `external_args` | array of strings | `[]` | Arguments for the external terminal; `{dir}` stands for the folder. Empty: known terminals get their own working-directory flag, any other program is started in the folder. |
 
 ## `[archive]`
 

@@ -781,6 +781,7 @@ const TERMINALS: &[TermSpec] = &[
     TermSpec { name: "kitty", pre: &[], dir: DirArg::Separate("--directory"), exec: &[] },
     TermSpec { name: "foot", pre: &[], dir: DirArg::Joined("--working-directory="), exec: &[] },
     TermSpec { name: "wezterm", pre: &["start"], dir: DirArg::Separate("--cwd"), exec: &["--"] },
+    TermSpec { name: "ghostty", pre: &[], dir: DirArg::Joined("--working-directory="), exec: &["-e"] },
     TermSpec { name: "xterm", pre: &[], dir: DirArg::Cwd, exec: &["-e"] },
     TermSpec { name: "x-terminal-emulator", pre: &[], dir: DirArg::Cwd, exec: &["-e"] },
 ];
@@ -851,6 +852,30 @@ fn term_argv(words: &[String], spec: &TermSpec, dir: Option<&Path>, cmd: Option<
 pub(crate) fn wrap_in_terminal(argv: &[OsString], preferred: Option<&str>) -> Option<Vec<OsString>> {
     let (words, spec) = terminal_candidates(preferred).into_iter().next()?;
     Some(term_argv(&words, &spec, None, Some(argv)))
+}
+
+/// The terminal emulators of [`TERMINALS`] installed on the host (name, where), plus
+/// Beacon; the generic launchers (`xdg-terminal-exec`, `x-terminal-emulator`) are what
+/// "automatic" tries and are left out. Inside Flatpak the host is asked per program.
+pub(crate) fn installed_terminals() -> Vec<(String, PathBuf)> {
+    TERMINALS
+        .iter()
+        .map(|t| t.name)
+        .filter(|n| !matches!(*n, "xdg-terminal-exec" | "x-terminal-emulator"))
+        .chain(["beacon"])
+        .filter(|n| host_has(n))
+        .map(|n| (n.to_string(), which(n).unwrap_or_else(|| PathBuf::from(n))))
+        .collect()
+}
+
+/// Start the terminal command `argv` on the host in `dir` (the user's own program and
+/// arguments).
+pub(crate) fn spawn_terminal(argv: &[OsString], dir: &Path) -> FsResult<()> {
+    if argv.is_empty() {
+        return Err(FsError::with_message(FsErrorKind::NotFound, "open_terminal", Some(dir), "no terminal program"));
+    }
+    let c = host_command(argv, Some(dir), take_activation_token().as_deref());
+    super::spawn_detached(c, "open_terminal", dir)
 }
 
 /// Open a terminal window in `dir`.

@@ -930,7 +930,18 @@ its settings.
 ## Customizing
 
 **Settings** (`Ctrl+,`) covers every section of `config.toml` and applies changes live.
-Search the settings with `Ctrl+F` inside the window.
+Search the settings with `Ctrl+F` inside the window. The switch at the foot of the section
+list picks **Simple** (the everyday settings; the default) or **Advanced** (every setting
+and every section); a search finds advanced settings in either mode and marks them, and
+each page says how many it leaves out (`[general] advanced_settings`).
+
+*Terminal → External terminal* picks the program "Open external terminal here" starts:
+the system's own, one of the terminals found on this computer (Windows Terminal, Beacon,
+WezTerm, Alacritty, Git Bash, ConEmu, PowerShell, Command Prompt; the usual emulators on
+Linux; the usual apps on macOS) or any program (`[terminal] external`). Known terminals
+are told the folder with their own option; any other program is started inside the
+folder, or with your own arguments, where `{dir}` stands for the folder
+(`[terminal] external_args`, an advanced setting).
 
 - *Appearance*: color theme (Orbit, Nord, Solarized, Rosé Pine, High Contrast or your own
   files in `themes/`, each with a dark and a light variant), mode (system follows the OS

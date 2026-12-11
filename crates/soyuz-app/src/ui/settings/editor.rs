@@ -33,7 +33,7 @@ pub fn editor(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-editor-wrap"), tr!("settings-editor-wrap-desc"), "word wrap", |ui| {
             switch(ui, &mut d.wrap);
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-editor-whitespace"),
             tr!("settings-editor-whitespace-desc"),
             "invisible characters",
@@ -41,7 +41,7 @@ pub fn editor(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.show_whitespace);
             },
         );
-        r.row_kw(tr!("settings-editor-max-text"), tr!("settings-editor-max-text-desc"), "size limit max", |ui| {
+        r.adv().row_kw(tr!("settings-editor-max-text"), tr!("settings-editor-max-text-desc"), "size limit max", |ui| {
             number(ui, &mut d.max_text_mib, 1..=512, " MiB");
         });
     });
@@ -49,12 +49,17 @@ pub fn editor(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-editor-backup"), tr!("settings-editor-backup-desc"), "backup undo bak", |ui| {
             switch(ui, &mut d.backup_to_trash);
         });
-        r.row_kw(tr!("settings-editor-jpeg"), tr!("settings-editor-jpeg-desc"), "image compression", |ui| {
+        r.adv().row_kw(tr!("settings-editor-jpeg"), tr!("settings-editor-jpeg-desc"), "image compression", |ui| {
             number(ui, &mut d.jpeg_quality, 50..=100, "");
         });
-        r.row_kw(tr!("settings-editor-max-image"), tr!("settings-editor-max-image-desc"), "megapixels limit", |ui| {
-            number(ui, &mut d.max_image_mp, 10..=1000, " MP");
-        });
+        r.adv().row_kw(
+            tr!("settings-editor-max-image"),
+            tr!("settings-editor-max-image-desc"),
+            "megapixels limit",
+            |ui| {
+                number(ui, &mut d.max_image_mp, 10..=1000, " MP");
+            },
+        );
     });
     any
 }

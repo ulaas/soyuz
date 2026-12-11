@@ -41,7 +41,7 @@ settings-section-jobs-desc = Kopyalama / taşıma motoru, doğrulama, eşitleme 
 settings-section-monitor = Sistem izleyici
 settings-section-monitor-desc = Sistem izleyicinin ölçümleri, işlem tablosu, geçmişi, anlık görüntüleri ve uyarıları.
 settings-section-terminal = Terminal
-settings-section-terminal-desc = Tümleşik terminal paneli.
+settings-section-terminal-desc = Tümleşik terminal paneli ve harici terminal.
 settings-section-terminal-ui = Terminal arayüzü
 settings-section-terminal-ui-desc = Bir terminalin içinde çalışan metin tabanlı arayüz (soyuz --tui).
 settings-section-preview = Önizleme ve arama
@@ -1512,3 +1512,18 @@ settings-open-defaults-empty = Henüz varsayılan uygulama yok. Her dosya sistem
 settings-open-extensions-hint = mp4 mkv
 settings-open-remove = Bu varsayılanı kaldır
 settings-open-add = Varsayılan uygulama ekle
+settings-terminal-external-group = Harici terminal
+settings-terminal-external = Terminal programı
+settings-terminal-external-desc = "Harici terminali burada aç" komutunun başlattığı program: sistemin kendi terminali, bulunan bir terminal ya da herhangi bir program için Özel….
+settings-terminal-external-auto = Sistem varsayılanı
+settings-terminal-external-detecting = Terminaller aranıyor…
+settings-terminal-external-args = Bağımsız değişkenler
+settings-terminal-external-args-desc = { "{dir}" } klasörün yerine geçer. Boş bırakılırsa bilinen terminaller kendi klasör seçeneğini kullanır; diğer programlar klasörün içinde başlatılır.
+settings-mode-simple = Basit
+settings-mode-advanced = Gelişmiş
+settings-mode-tooltip = Basit, gündelik ayarları gösterir; Gelişmiş hepsini gösterir. Arama her zaman bütün ayarları bulur.
+settings-hidden-advanced = { $count ->
+    [one] Burada { $count } gelişmiş ayar gizli.
+   *[other] Burada { $count } gelişmiş ayar gizli.
+}
+settings-show-advanced = Tümünü göster

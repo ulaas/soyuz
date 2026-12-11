@@ -132,7 +132,7 @@ pub fn launch_tool(tool: &SystemTool, elevated: bool) -> FsResult<()> {
             if elevated {
                 return Err(crate::err::unsupported("launch", here, "the terminal does not start elevated here"));
             }
-            super::open_terminal_at(&crate::path::home(), None)
+            super::open_terminal_at(&crate::path::home(), None, &[])
         }
         How::Bundle(app) => {
             if elevated {

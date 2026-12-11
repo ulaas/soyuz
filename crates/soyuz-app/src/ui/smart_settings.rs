@@ -180,32 +180,32 @@ pub fn index_group(ui: &mut Ui, q: &str, d: &mut Config) -> bool {
             }
             ui.data_mut(|d| d.insert_temp(id, new_root));
         });
-        r.block(tr!("settings-skip"), tr!("settings-index-skip-desc"), |ui| {
+        r.adv().block(tr!("settings-skip"), tr!("settings-index-skip-desc"), |ui| {
             list_field(ui, "exclude", &mut ix.exclude, "\n", true, "node_modules");
         });
         if cfg!(target_os = "linux") {
-            r.block(tr!("settings-index-linux-exclude"), tr!("settings-index-linux-exclude-desc"), |ui| {
+            r.adv().block(tr!("settings-index-linux-exclude"), tr!("settings-index-linux-exclude-desc"), |ui| {
                 list_field(ui, "linux_exclude", &mut ix.linux_exclude, "\n", true, "~/.cache");
             });
         }
         r.row_kw(tr!("settings-index-content"), tr!("settings-index-content-desc"), "full text grep", |ui| {
             switch(ui, &mut ix.content);
         });
-        r.row(tr!("settings-index-content-limit"), tr!("settings-index-content-limit-desc"), |ui| {
+        r.adv().row(tr!("settings-index-content-limit"), tr!("settings-index-content-limit-desc"), |ui| {
             number(ui, &mut ix.content_max_kib, 16..=65_536, " KiB");
         });
-        r.block(tr!("settings-index-content-types"), tr!("settings-index-content-types-desc"), |ui| {
+        r.adv().block(tr!("settings-index-content-types"), tr!("settings-index-content-types-desc"), |ui| {
             list_field(ui, "content_ext", &mut ix.content_extensions, ", ", false, "txt, md, rs");
         });
         if cfg!(windows) {
-            r.row_kw(tr!("settings-index-usn"), tr!("settings-index-usn-desc"), "usn admin fast startup", |ui| {
+            r.adv().row_kw(tr!("settings-index-usn"), tr!("settings-index-usn-desc"), "usn admin fast startup", |ui| {
                 switch(ui, &mut ix.usn_journal);
             });
         }
-        r.row_kw(tr!("settings-index-throttle"), tr!("settings-index-throttle-desc"), "throttle", |ui| {
+        r.adv().row_kw(tr!("settings-index-throttle"), tr!("settings-index-throttle-desc"), "throttle", |ui| {
             number(ui, &mut ix.throttle_ms, 0..=200, " ms");
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-index-rescan"),
             tr!("settings-index-rescan-desc"),
             "inotify watch limit poll rescan interval max_user_watches",
@@ -213,7 +213,7 @@ pub fn index_group(ui: &mut Ui, q: &str, d: &mut Config) -> bool {
                 number(ui, &mut ix.rescan_interval_secs, 60..=86_400, " s");
             },
         );
-        r.row(tr!("settings-index-smart-refresh"), tr!("settings-index-smart-refresh-desc"), |ui| {
+        r.adv().row(tr!("settings-index-smart-refresh"), tr!("settings-index-smart-refresh-desc"), |ui| {
             number(ui, &mut ix.smart_refresh_secs, 1..=120, " s");
         });
         r.row_kw(tr!("settings-index-use-for-search"), tr!("settings-index-use-for-search-desc"), "search bar", |ui| {

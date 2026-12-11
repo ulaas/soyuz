@@ -57,14 +57,19 @@ pub fn media(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         } else {
             (tr!("settings-media-dir-desc-unix"), tr!("settings-media-dir-hint-unix"))
         };
-        r.row_kw(tr!("settings-media-dir"), dir_desc, "folder path dll so dylib avcodec", |ui| {
+        r.adv().row_kw(tr!("settings-media-dir"), dir_desc, "folder path dll so dylib avcodec", |ui| {
             browse = small_button(ui, Some(ph::FOLDER_OPEN), tr!("settings-media-browse"), false).clicked();
             text(ui, &mut d.media.ffmpeg_dir, dir_hint, 200.0);
         });
-        r.row_kw(tr!("settings-media-threads"), tr!("settings-media-threads-desc"), "decoder cores parallel", |ui| {
-            number(ui, &mut d.media.threads, 0..=64, "");
-        });
-        r.row_kw(
+        r.adv().row_kw(
+            tr!("settings-media-threads"),
+            tr!("settings-media-threads-desc"),
+            "decoder cores parallel",
+            |ui| {
+                number(ui, &mut d.media.threads, 0..=64, "");
+            },
+        );
+        r.adv().row_kw(
             tr!("settings-media-max-px"),
             tr!("settings-media-max-px-desc"),
             "resolution poster frame size",
@@ -72,10 +77,15 @@ pub fn media(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.media.max_px, 256..=4096, " px");
             },
         );
-        r.row_kw(tr!("settings-media-poster"), tr!("settings-media-poster-desc"), "thumbnail frame seconds", |ui| {
-            number(ui, &mut d.media.poster_secs, 0.0..=3600.0, " s");
-        });
-        r.row_kw(
+        r.adv().row_kw(
+            tr!("settings-media-poster"),
+            tr!("settings-media-poster-desc"),
+            "thumbnail frame seconds",
+            |ui| {
+                number(ui, &mut d.media.poster_secs, 0.0..=3600.0, " s");
+            },
+        );
+        r.adv().row_kw(
             tr!("settings-media-audio-backend"),
             tr!("settings-media-audio-backend-desc"),
             "symphonia decoder opus wma ape waveform",
@@ -119,7 +129,7 @@ pub fn media(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-media-muted"), tr!("settings-media-muted-desc"), "mute silent audio", |ui| {
             switch(ui, &mut d.media.muted);
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-media-seek-step"),
             tr!("settings-media-seek-step-desc"),
             "skip arrow keys seconds",
@@ -127,7 +137,7 @@ pub fn media(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.media.seek_step_secs, 0.5..=60.0, " s");
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-media-tui-fps"),
             tr!("settings-media-tui-fps-desc"),
             "terminal tui frames per second video",
@@ -143,7 +153,7 @@ pub fn media(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.media.tools);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-media-hw-decode"),
             tr!("settings-media-hw-decode-desc"),
             "hardware gpu decoding d3d11va vaapi videotoolbox acceleration",
@@ -166,7 +176,7 @@ pub fn media(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 );
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-media-gpu-yuv"),
             tr!("settings-media-gpu-yuv-desc"),
             "gpu yuv colour color conversion hdr tone mapping shader",
@@ -174,7 +184,7 @@ pub fn media(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.media.gpu_yuv);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-media-faststart"),
             tr!("settings-media-faststart-desc"),
             "faststart moov index mp4 mov m4a streaming web",

@@ -254,7 +254,7 @@ pub fn apply(app: &mut AppCore, c: SystemCmd) {
                 return;
             };
             if tool.opens_terminal() && !elevated {
-                // The user's own terminal choice (`[terminal] shell`), as "Open terminal here".
+                // The user's own terminal choice (`[terminal] external`), as "Open terminal here".
                 app.cmds.push(Cmd::TerminalAt(soyuz_fs::home()));
                 return;
             }

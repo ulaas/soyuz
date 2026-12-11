@@ -122,6 +122,9 @@ pub struct General {
     pub language: String,
     /// Apply Windows file-name rules on every OS (see `validate_name_with`).
     pub strict_windows_names: bool,
+    /// The settings window shows every setting (`false`: the everyday ones; a search still
+    /// finds the rest).
+    pub advanced_settings: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
@@ -1039,6 +1042,15 @@ pub struct Terminal {
     pub osc52: Osc52Policy,
     /// Closing a window (and its tabs) that still has terminals with running shells.
     pub close_window_with_sessions: CloseWindowSessions,
+    /// The terminal program "Open external terminal here" starts: empty = automatic (the
+    /// system's own: Windows Terminal, else PowerShell; `xdg-terminal-exec` / `$TERMINAL`
+    /// on Linux; Terminal.app on macOS), else a program name or path (`wt`, `wezterm`,
+    /// `C:\Tools\beacon.exe`; macOS: an app name or bundle).
+    pub external: String,
+    /// Arguments for the external terminal; `{dir}` stands for the folder. Empty: known
+    /// terminals get their own working-directory flag, any other program is started in the
+    /// folder.
+    pub external_args: Vec<String>,
 }
 
 /// `terminal.close_window_with_sessions`: closing a window whose terminals still run.

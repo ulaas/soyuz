@@ -82,6 +82,7 @@ impl Default for General {
             double_click_speed_ms: 400,
             language: "auto".into(),
             strict_windows_names: false,
+            advanced_settings: false,
         }
     }
 }
@@ -337,6 +338,8 @@ impl Default for Terminal {
             follow_shell: false,
             osc52: Osc52Policy::Ask,
             close_window_with_sessions: CloseWindowSessions::Ask,
+            external: String::new(),
+            external_args: Vec::new(),
         }
     }
 }

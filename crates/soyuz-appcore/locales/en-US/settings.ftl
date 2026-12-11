@@ -44,7 +44,7 @@ settings-section-jobs-desc = Copy / move engine, verification, sync schedules an
 settings-section-monitor = System monitor
 settings-section-monitor-desc = Readings, process table, history, snapshots and alerts of the system monitor.
 settings-section-terminal = Terminal
-settings-section-terminal-desc = The integrated terminal panel.
+settings-section-terminal-desc = The integrated terminal panel and the external terminal.
 settings-section-terminal-ui = Terminal UI
 settings-section-terminal-ui-desc = The text-mode interface that runs inside a terminal (soyuz --tui).
 settings-section-preview = Preview & search
@@ -1570,3 +1570,18 @@ settings-open-defaults-empty = No default apps yet. Every file opens with the sy
 settings-open-extensions-hint = mp4 mkv
 settings-open-remove = Remove this default
 settings-open-add = Add a default app
+settings-terminal-external-group = External terminal
+settings-terminal-external = Terminal program
+settings-terminal-external-desc = What "Open external terminal here" starts: the system's own, a detected terminal, or Custom… for any program.
+settings-terminal-external-auto = System default
+settings-terminal-external-detecting = Looking for terminals…
+settings-terminal-external-args = Arguments
+settings-terminal-external-args-desc = { "{dir}" } stands for the folder. Leave empty to let known terminals use their own folder option; any other program is started in the folder.
+settings-mode-simple = Simple
+settings-mode-advanced = Advanced
+settings-mode-tooltip = Simple shows the everyday settings, Advanced shows all of them. A search always finds every setting.
+settings-hidden-advanced = { $count ->
+    [one] { $count } advanced setting is hidden here.
+   *[other] { $count } advanced settings are hidden here.
+}
+settings-show-advanced = Show all

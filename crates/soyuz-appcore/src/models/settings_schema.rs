@@ -245,6 +245,7 @@ pub const HINTS: &[(&str, Hint)] = &[
     // Strings that are paths / programs, colours, chords.
     ("general.start_location", Hint::Path),
     ("terminal.shell", Hint::Path),
+    ("terminal.external", Hint::Path),
     ("preview.pdfium_dir", Hint::Path),
     ("media.ffmpeg_dir", Hint::Path),
     ("custom_commands[].command", Hint::Path),

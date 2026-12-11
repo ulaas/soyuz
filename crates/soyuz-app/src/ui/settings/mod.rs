@@ -8,6 +8,7 @@ mod ai_connections;
 mod appearance;
 mod density_gallery;
 mod editor;
+mod external_terminal;
 mod fonts;
 mod keybindings;
 mod lists;
@@ -79,6 +80,39 @@ pub fn section_icon(sec: Section) -> &'static str {
         Section::About => ph::PLANET,
     }
 }
+
+/// Sections the Simple mode leaves out of the list: the pages only someone tuning Soyuz
+/// looks for. A section that is open stays listed whatever the mode.
+fn section_advanced(sec: Section) -> bool {
+    matches!(
+        sec,
+        Section::TerminalUi
+            | Section::Viewers
+            | Section::Monitor
+            | Section::Commands
+            | Section::Scripts
+            | Section::Automations
+            | Section::Advanced
+    )
+}
+
+/// The sections the navigation column lists, in order.
+fn visible_sections(s: &SettingsState) -> Vec<Section> {
+    let all = s.draft.general.advanced_settings;
+    Section::ALL.into_iter().filter(|sec| all || !section_advanced(*sec) || *sec == s.section).collect()
+}
+
+/// A thin divider goes above these sections: the list reads as a few short groups.
+fn starts_group(sec: Section, listed: &[Section]) -> bool {
+    match sec {
+        Section::Behaviour | Section::Terminal | Section::Keyboard | Section::Advanced => true,
+        Section::About => !listed.contains(&Section::Advanced),
+        _ => false,
+    }
+}
+
+/// Widest the page content gets (a resized window keeps labels near their controls).
+const CONTENT_MAX_W: f32 = 820.0;
 
 /// Effective key map of the draft, rebuilt only when key-related config changes.
 struct KeyCache {
@@ -281,9 +315,10 @@ fn window_keys(ctx: &egui::Context, app: &mut SoyuzApp) -> bool {
             app.gui.settings.focus_search = true;
         }
         if prev || next {
-            let i = Section::ALL.iter().position(|s| *s == app.gui.settings.section).unwrap_or(0);
-            let n = Section::ALL.len();
-            app.gui.settings.section = Section::ALL[if next { (i + 1) % n } else { (i + n - 1) % n }];
+            let listed = visible_sections(&app.gui.settings);
+            let i = listed.iter().position(|s| *s == app.gui.settings.section).unwrap_or(0);
+            let n = listed.len();
+            app.gui.settings.section = listed[if next { (i + 1) % n } else { (i + n - 1) % n }];
             app.gui.settings.scroll_top = true;
         }
     }
@@ -297,7 +332,9 @@ fn show_native(ctx: &egui::Context, app: &mut SoyuzApp, p: &Palette) {
         Id::unique("soyuz.settings"),
         tr!("settings-title"),
     );
-    w.icon = Some(ph::GEAR_SIX);
+    // The navigation column carries the icon and the title: the bar stays empty and the
+    // page reaches up under it.
+    w.show_title = false;
     w.resizable = Some(vec2(1000.0, 700.0 + crate::ui::native::dialog::TITLE_H));
     w.margin = 0.0;
     w.fill = p.bg_surface1;
@@ -307,6 +344,7 @@ fn show_native(ctx: &egui::Context, app: &mut SoyuzApp, p: &Palette) {
             return true;
         }
         let rect = ui.max_rect();
+        let rect = Rect::from_min_max(pos2(rect.left(), rect.top() - crate::ui::native::dialog::TITLE_H), rect.max);
         let close_now = body(ui, app, p, rect, Id::unique("soyuz.settings"), false);
         show_picker(&ctx, app);
         close_now
@@ -335,6 +373,7 @@ fn apply_and_save(ctx: &egui::Context, app: &mut SoyuzApp) {
 /// Returns `true` to close.
 fn body(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette, rect: Rect, id: Id, own_close: bool) -> bool {
     let mut close_now = false;
+    widgets::set_show_advanced(ui.ctx(), app.gui.settings.draft.general.advanced_settings);
     let nav = Rect::from_min_size(rect.min, vec2(nav_w(), rect.height()));
     let content = Rect::from_min_max(pos2(nav.right(), rect.top()), rect.max);
     let r = if own_close { crate::theme::tokens::radius::scaled(14) } else { 0 };
@@ -352,9 +391,13 @@ fn body(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette, rect: Rect, id: Id, own_cl
     if sidebar(&mut nav_ui, app, p) {
         close_now = true;
     }
-    let mut c_ui =
-        ui.new_child(UiBuilder::new().max_rect(content.shrink2(vec2(28.0, 18.0))).layout(Layout::top_down(Align::Min)));
-    content_area(&mut c_ui, app, p);
+    let mut inner = content.shrink2(vec2(28.0, 18.0));
+    inner.max.x = inner.max.x.min(inner.min.x + CONTENT_MAX_W);
+    // Room for the close button in the top right corner (ours, or the title bar's).
+    let close_w =
+        if own_close { 30.0 } else { (crate::ui::titlebar::CONTROL_W - (content.right() - inner.right())).max(0.0) };
+    let mut c_ui = ui.new_child(UiBuilder::new().max_rect(inner).layout(Layout::top_down(Align::Min)));
+    content_area(&mut c_ui, app, p, close_w);
     if own_close {
         let cr = Rect::from_center_size(pos2(rect.right() - 22.0, rect.top() + 22.0), vec2(26.0, 26.0));
         let cresp = ui.interact(cr, id.with("close"), Sense::click()).on_hover_text(tr!("settings-close-tooltip"));
@@ -468,13 +511,21 @@ fn sidebar(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette) -> bool {
     let searching = !s.query.trim().is_empty();
     // The section list scrolls when the window is too short for it, so it never runs
     // under the footer (status + "Edit config.toml").
-    let footer_h = 64.0;
+    let advanced = s.draft.general.advanced_settings;
+    let footer_h = if advanced { 108.0 } else { 70.0 };
+    let listed = visible_sections(s);
     egui::ScrollArea::vertical()
         .id_salt("soyuz.settings.nav")
         .max_height((ui.available_height() - footer_h).max(64.0))
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            for sec in Section::ALL {
+            for sec in listed.iter().copied() {
+                if starts_group(sec, &listed) {
+                    ui.add_space(2.0);
+                    let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+                    ui.painter().rect_filled(line.shrink2(vec2(10.0, 0.0)), 0.0, p.border_subtle);
+                    ui.add_space(2.0);
+                }
                 let active = !searching && s.section == sec;
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
                 crate::ui::a11y::tab(&resp, sec.title(), active);
@@ -561,13 +612,76 @@ fn sidebar(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette) -> bool {
             crate::ui::widgets::icon_label(ui, icons::icon(status.0, 12.0).color(status.2));
             ui.label(RichText::new(status.1).size(crate::theme::font::px(11.0)).color(status.2));
         });
-        ui.add_space(6.0);
-        if nav_link(ui, p, ph::FILE_CODE, tr!("settings-edit-config")) {
-            app.core.cmds.push(crate::cmd::Cmd::Action(soyuz_core::config::Action::EditConfigFile));
-            close = true;
+        ui.add_space(8.0);
+        if mode_toggle(ui, p, &mut app.gui.settings.draft.general.advanced_settings) {
+            let s = &mut app.gui.settings;
+            // Leaving Advanced on a page Simple does not list: back to the first page.
+            if !s.draft.general.advanced_settings && section_advanced(s.section) {
+                s.section = Section::General;
+                s.scroll_top = true;
+            }
+        }
+        if advanced {
+            ui.add_space(4.0);
+            if nav_link(ui, p, ph::FILE_CODE, tr!("settings-edit-config")) {
+                app.core.cmds.push(crate::cmd::Cmd::Action(soyuz_core::config::Action::EditConfigFile));
+                close = true;
+            }
         }
     });
     close
+}
+
+/// The Simple / Advanced switch at the foot of the navigation column: two halves of one
+/// pill, the chosen one filled. Returns `true` when the mode changed.
+fn mode_toggle(ui: &mut Ui, p: &Palette, advanced: &mut bool) -> bool {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+    let round = crate::theme::tokens::radius::same(8);
+    ui.painter().rect_filled(rect, round, p.bg_surface2);
+    ui.painter().rect_stroke(rect, round, Stroke::new(1.0, p.border_subtle), StrokeKind::Inside);
+    let half = (rect.width() - 4.0) / 2.0;
+    let t = ui.ctx().animate_bool_with_time(
+        Id::unique("soyuz.settings.mode.t"),
+        *advanced,
+        crate::theme::anim(ui.ctx(), 0.14),
+    );
+    let thumb =
+        Rect::from_min_size(pos2(rect.left() + 2.0 + half * t, rect.top() + 2.0), vec2(half, rect.height() - 4.0));
+    ui.painter().rect_filled(thumb, crate::theme::tokens::radius::same(6), p.bg_surface3);
+    ui.painter().rect_stroke(
+        thumb,
+        crate::theme::tokens::radius::same(6),
+        Stroke::new(1.0, p.border_strong),
+        StrokeKind::Inside,
+    );
+    let mut changed = false;
+    for (i, (value, label)) in
+        [(false, tr!("settings-mode-simple")), (true, tr!("settings-mode-advanced"))].into_iter().enumerate()
+    {
+        let r = Rect::from_min_size(pos2(rect.left() + 2.0 + half * i as f32, rect.top() + 2.0), thumb.size());
+        let resp = ui
+            .interact(r, Id::unique(("soyuz.settings.mode", i)), Sense::click())
+            .on_hover_text(tr!("settings-mode-tooltip"));
+        let on = *advanced == value;
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, label));
+        if resp.has_focus() {
+            crate::ui::widgets::focus_ring(ui, r);
+        }
+        let fg = if on {
+            p.text_primary
+        } else if resp.hovered() {
+            p.text_secondary
+        } else {
+            p.text_tertiary
+        };
+        let font = if on { crate::theme::font::semibold(12.0) } else { crate::theme::font::ui(12.0) };
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, label, font, fg);
+        if resp.clicked() && !on {
+            *advanced = value;
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn nav_link(ui: &mut Ui, p: &Palette, glyph: &str, label: &str) -> bool {
@@ -591,7 +705,7 @@ fn nav_link(ui: &mut Ui, p: &Palette, glyph: &str, label: &str) -> bool {
     resp.clicked()
 }
 
-fn content_area(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette) {
+fn content_area(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette, close_w: f32) {
     let searching = !app.gui.settings.query.trim().is_empty();
     let sec = app.gui.settings.section;
     // Header.
@@ -606,11 +720,16 @@ fn content_area(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette) {
             crate::ui::widgets::icon_label(ui, icons::icon(section_icon(sec), 20.0).color(p.accent));
             ui.label(RichText::new(sec.title()).font(crate::theme::font::heading(19.0)).color(p.text_primary));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(30.0);
+                ui.add_space(close_w);
                 if sec != Section::Advanced
-                    && widgets::small_button(ui, Some(ph::ARROW_COUNTER_CLOCKWISE), tr!("settings-reset-section"), true)
-                        .on_hover_text(tr!("settings-reset-section-tooltip"))
-                        .clicked()
+                    && widgets::small_button(
+                        ui,
+                        Some(ph::ARROW_COUNTER_CLOCKWISE),
+                        tr!("settings-reset-section"),
+                        false,
+                    )
+                    .on_hover_text(tr!("settings-reset-section-tooltip"))
+                    .clicked()
                 {
                     sec.reset(&mut app.gui.settings.draft);
                     app.core.ui.toasts.push(Toast::info(tr!("settings-reset-section-done", section = sec.title())));
@@ -645,10 +764,33 @@ fn content_area(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette) {
                 });
             }
         } else {
+            let _ = widgets::take_hidden(ui.ctx());
             page(ui, app, sec, "");
+            let hidden = widgets::take_hidden(ui.ctx());
+            if hidden > 0 && hidden_note(ui, p, hidden) {
+                app.gui.settings.draft.general.advanced_settings = true;
+            }
         }
         ui.add_space(24.0);
     });
+}
+
+/// The line under a page in Simple mode: how many advanced rows it leaves out, and a
+/// button that switches to Advanced. Returns `true` when that button was clicked.
+fn hidden_note(ui: &mut Ui, p: &Palette, hidden: usize) -> bool {
+    ui.add_space(16.0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.add_space(2.0);
+        crate::ui::widgets::icon_label(ui, icons::icon(ph::SLIDERS_HORIZONTAL, 14.0).color(p.text_tertiary));
+        ui.label(
+            RichText::new(tr!("settings-hidden-advanced", count = hidden))
+                .size(crate::theme::font::px(12.0))
+                .color(p.text_tertiary),
+        );
+        widgets::small_button(ui, None, tr!("settings-show-advanced"), false).clicked()
+    })
+    .inner
 }
 
 /// Draw one section's groups (filtered by `q`); returns whether anything was drawn.
@@ -901,6 +1043,38 @@ fn binding_chip(ui: &mut Ui, p: &Palette, binding: &str, conflict: bool, removab
         removed = xresp.clicked();
     }
     (resp.clicked() && !removed, removed)
+}
+
+#[cfg(test)]
+mod mode_tests {
+    use super::*;
+
+    #[test]
+    fn simple_mode_lists_the_everyday_sections_and_the_open_one() {
+        let mut s = SettingsState::default();
+        assert!(!s.draft.general.advanced_settings, "Simple is the default");
+        let listed = visible_sections(&s);
+        assert!(listed.contains(&Section::General) && listed.contains(&Section::Terminal));
+        assert!(listed.contains(&Section::About));
+        assert!(!listed.contains(&Section::Monitor) && !listed.contains(&Section::Advanced));
+        // A section opened from elsewhere (the monitor's own settings button) stays listed.
+        s.section = Section::Monitor;
+        assert!(visible_sections(&s).contains(&Section::Monitor));
+        // Advanced lists every section, in order.
+        s.draft.general.advanced_settings = true;
+        assert_eq!(visible_sections(&s), Section::ALL);
+    }
+
+    #[test]
+    fn dividers_split_the_list_in_both_modes() {
+        let mut s = SettingsState::default();
+        let simple = visible_sections(&s);
+        assert!(starts_group(Section::About, &simple), "About closes the list when Advanced is not listed");
+        s.draft.general.advanced_settings = true;
+        let all = visible_sections(&s);
+        assert!(starts_group(Section::Advanced, &all) && !starts_group(Section::About, &all));
+        assert!(!starts_group(Section::General, &all));
+    }
 }
 
 #[cfg(test)]

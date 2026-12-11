@@ -25,6 +25,7 @@ default_view = "details"         # details | grid | list | miller | gallery
 double_click_speed_ms = 400
 language = "auto"                # auto (OS display language) | en-US | tr-TR — switches live
 strict_windows_names = false     # apply Windows file-name rules on every OS
+advanced_settings = false        # the settings window shows every setting (false: the everyday ones; search finds the rest)
 
 [appearance]
 theme = "system"                 # system (follows the OS switch live) | dark | light
@@ -251,6 +252,8 @@ per_tab = false                  # one terminal set per tab instead of one share
 follow_shell = false             # navigate the focused pane when the shell changes directory
 osc52 = "ask"                    # programs setting the clipboard (OSC 52): ask | allow | deny; reads are always denied
 close_window_with_sessions = "ask" # closing a window whose terminals still run: ask | kill
+external = ""                    # "Open external terminal here" starts: "" = the system's own | a program name or path (wt, wezterm, C:\Tools\beacon.exe)
+external_args = []               # its arguments, {dir} = the folder; [] = known terminals get their own flag, others start in the folder
 
 [archive]
 preserve_special_bits = false    # keep setuid/setgid/sticky bits from archives (unix); off = mask to 0o777

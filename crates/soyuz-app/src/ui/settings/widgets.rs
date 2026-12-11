@@ -36,9 +36,49 @@ pub struct Rows<'a> {
     context: &'a str,
     pub matched: bool,
     first: bool,
+    /// The next row is an advanced one ([`Rows::adv`]).
+    adv_next: bool,
+    /// Every row of this group is advanced ([`group_adv`]).
+    adv_all: bool,
+    /// Advanced rows are shown (Settings is in its Advanced mode).
+    show_adv: bool,
+    /// Advanced rows left out because Settings is in its Simple mode.
+    hidden: usize,
+}
+
+impl<'a> Rows<'a> {
+    fn new(ui: Option<&'a mut Ui>, query: &'a str, context: &'a str, adv_all: bool, show_adv: bool) -> Self {
+        Rows { ui, query, context, matched: false, first: true, adv_next: false, adv_all, show_adv, hidden: 0 }
+    }
 }
 
 impl Rows<'_> {
+    /// Marks the next row or block as advanced: the Simple mode of Settings leaves it out
+    /// (a search still finds it). `r.adv().row(…)`.
+    pub fn adv(&mut self) -> &mut Self {
+        self.adv_next = true;
+        self
+    }
+
+    /// Whether a row with these search texts is drawn; `Some(true)` = it is an advanced row
+    /// found by a search in Simple mode (drawn with a marker).
+    fn admit(&mut self, texts: &[&str]) -> Option<bool> {
+        let adv = std::mem::take(&mut self.adv_next) || self.adv_all;
+        if !matches(self.query, texts) {
+            return None;
+        }
+        if adv && !self.show_adv {
+            if self.query.trim().is_empty() {
+                self.hidden += 1;
+                return None;
+            }
+            self.matched = true;
+            return Some(true);
+        }
+        self.matched = true;
+        Some(false)
+    }
+
     /// A labelled row with a control on the right.
     pub fn row(&mut self, label: &str, desc: &str, control: impl FnOnce(&mut Ui)) {
         self.row_kw(label, desc, "", control);
@@ -46,10 +86,7 @@ impl Rows<'_> {
 
     /// Like [`row`](Self::row) with extra search keywords.
     pub fn row_kw(&mut self, label: &str, desc: &str, keywords: &str, control: impl FnOnce(&mut Ui)) {
-        if !matches(self.query, &[label, desc, keywords, self.context]) {
-            return;
-        }
-        self.matched = true;
+        let Some(marked) = self.admit(&[label, desc, keywords, self.context]) else { return };
         let Some(ui) = self.ui.as_deref_mut() else { return };
         separator(ui, &mut self.first);
         let p = palette(ui.ctx());
@@ -64,7 +101,15 @@ impl Rows<'_> {
             let left = ui.allocate_ui_with_layout(vec2(left_w, 0.0), Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 ui.add_space(9.0);
-                ui.label(RichText::new(label).size(crate::theme::font::px(13.0)).color(p.text_primary));
+                if marked {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.label(RichText::new(label).size(crate::theme::font::px(13.0)).color(p.text_primary));
+                        advanced_tag(ui);
+                    });
+                } else {
+                    ui.label(RichText::new(label).size(crate::theme::font::px(13.0)).color(p.text_primary));
+                }
                 if !desc.is_empty() {
                     ui.add(
                         egui::Label::new(RichText::new(desc).size(crate::theme::font::px(11.5)).color(p.text_tertiary))
@@ -91,10 +136,9 @@ impl Rows<'_> {
 
     /// A full-width block (lists, editors) under an optional label.
     pub fn block(&mut self, label: &str, desc: &str, body: impl FnOnce(&mut Ui)) {
-        if !matches(self.query, &[label, desc, self.context]) {
+        if self.admit(&[label, desc, self.context]).is_none() {
             return;
         }
-        self.matched = true;
         let Some(ui) = self.ui.as_deref_mut() else { return };
         separator(ui, &mut self.first);
         let p = palette(ui.ctx());
@@ -136,14 +180,78 @@ fn separator(ui: &mut Ui, first: &mut bool) {
     ui.spacing_mut().item_spacing.y = spacing;
 }
 
-/// A titled card of rows; hidden entirely when searching and nothing matches.
-/// Returns whether anything was drawn.
-pub fn group(ui: &mut Ui, query: &str, context: &str, title: &str, mut body: impl FnMut(&mut Rows<'_>)) -> bool {
+fn advanced_id() -> egui::Id {
+    egui::Id::unique("soyuz.settings.show_advanced")
+}
+
+fn hidden_id() -> egui::Id {
+    egui::Id::unique("soyuz.settings.hidden_rows")
+}
+
+/// Tell the rows drawn from here on whether Settings shows advanced rows (set once per
+/// frame by the settings window; rows drawn elsewhere show everything).
+pub fn set_show_advanced(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|d| d.insert_temp(advanced_id(), on));
+}
+
+/// Whether advanced rows are shown.
+pub fn show_advanced(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(advanced_id())).unwrap_or(true)
+}
+
+/// The number of advanced rows left out since the last call (the page footer says so).
+pub fn take_hidden(ctx: &egui::Context) -> usize {
+    ctx.data_mut(|d| d.remove_temp::<usize>(hidden_id())).unwrap_or(0)
+}
+
+fn add_hidden(ctx: &egui::Context, n: usize) {
+    if n > 0 {
+        ctx.data_mut(|d| *d.get_temp_mut_or_default::<usize>(hidden_id()) += n);
+    }
+}
+
+/// The small "Advanced" marker next to an advanced row that a search found in Simple mode.
+fn advanced_tag(ui: &mut Ui) {
+    let p = palette(ui.ctx());
+    let text = tr!("settings-mode-advanced");
+    let galley = ui.painter().layout_no_wrap(text.to_string(), crate::theme::font::ui(10.0), p.text_tertiary);
+    let (rect, _) = ui.allocate_exact_size(galley.size() + vec2(10.0, 4.0), Sense::hover());
+    ui.painter().rect_stroke(
+        rect,
+        crate::theme::tokens::radius::same(5),
+        Stroke::new(1.0, p.border_strong),
+        StrokeKind::Inside,
+    );
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, p.text_tertiary);
+}
+
+/// A titled card of rows; hidden entirely when nothing in it is shown (a search without a
+/// match, or only advanced rows in Simple mode). Returns whether anything was drawn.
+pub fn group(ui: &mut Ui, query: &str, context: &str, title: &str, body: impl FnMut(&mut Rows<'_>)) -> bool {
+    group_impl(ui, query, context, title, false, body)
+}
+
+/// A [`group`] whose rows are all advanced: the Simple mode of Settings leaves the whole
+/// card out (a search still finds its rows).
+pub fn group_adv(ui: &mut Ui, query: &str, context: &str, title: &str, body: impl FnMut(&mut Rows<'_>)) -> bool {
+    group_impl(ui, query, context, title, true, body)
+}
+
+fn group_impl(
+    ui: &mut Ui,
+    query: &str,
+    context: &str,
+    title: &str,
+    adv_all: bool,
+    mut body: impl FnMut(&mut Rows<'_>),
+) -> bool {
     let ctx_text = format!("{context} {title}");
-    if !query.trim().is_empty() {
-        let mut probe = Rows { ui: None, query, context: &ctx_text, matched: false, first: true };
+    let show_adv = show_advanced(ui.ctx());
+    if !query.trim().is_empty() || !show_adv {
+        let mut probe = Rows::new(None, query, &ctx_text, adv_all, show_adv);
         body(&mut probe);
         if !probe.matched {
+            add_hidden(ui.ctx(), probe.hidden);
             return false;
         }
     }
@@ -161,8 +269,10 @@ pub fn group(ui: &mut Ui, query: &str, context: &str, title: &str, mut body: imp
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
-            let mut rows = Rows { ui: Some(ui), query, context: &ctx_text, matched: false, first: true };
+            let egui_ctx = ui.ctx().clone();
+            let mut rows = Rows::new(Some(ui), query, &ctx_text, adv_all, show_adv);
             body(&mut rows);
+            add_hidden(&egui_ctx, rows.hidden);
         });
     true
 }
@@ -396,6 +506,28 @@ mod tests {
         assert!(matches("SIZE", &["Font size"]));
         assert!(!matches("color", &["Font size", "desc"]));
         assert!(matches("term font", &["Font size", "", "Terminal"]));
+    }
+
+    #[test]
+    fn simple_mode_leaves_advanced_rows_out_but_a_search_finds_them() {
+        // Probe rows (no `ui`): only the bookkeeping runs.
+        let run = |query: &str, show_adv: bool, adv_all: bool| {
+            let mut r = Rows::new(None, query, "Terminal", adv_all, show_adv);
+            r.row("Shell", "", |_| {});
+            r.adv().row("Scrollback", "Lines kept", |_| {});
+            r.row("Font size", "", |_| {});
+            (r.matched, r.hidden)
+        };
+        assert_eq!(run("", true, false), (true, 0), "Advanced mode shows every row");
+        assert_eq!(run("", false, false), (true, 1), "Simple mode leaves the marked row out");
+        assert_eq!(run("", false, true), (false, 3), "a card of advanced rows only is left out whole");
+        assert_eq!(run("scrollback", false, false), (true, 0), "a search finds an advanced row");
+        assert_eq!(run("nothing", false, false), (false, 0));
+        // The mark applies to one row only.
+        let mut r = Rows::new(None, "", "", false, false);
+        r.adv().block("A", "", |_| {});
+        r.row("B", "", |_| {});
+        assert_eq!((r.matched, r.hidden), (true, 1));
     }
 
     #[test]

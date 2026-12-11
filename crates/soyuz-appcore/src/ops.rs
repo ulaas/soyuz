@@ -925,9 +925,11 @@ pub fn apply(app: &mut AppCore, cmd: Cmd, host: &dyn Host) {
             });
         }
         Cmd::TerminalAt(dir) => {
-            let preferred = (!app.config.terminal.shell.is_empty()).then(|| app.config.terminal.shell.clone());
+            // `[terminal] external` (empty = the system's own) and its arguments.
+            let t = &app.config.terminal;
+            let (preferred, args) = (t.external.clone(), t.external_args.clone());
             spawn_launch(app, tr!("ops-terminal-failed").into(), move || {
-                soyuz_fs::launch::open_terminal_at(&dir, preferred.as_deref()).map_err(|e| e.to_string())
+                soyuz_fs::launch::open_terminal_at(&dir, Some(&preferred), &args).map_err(|e| e.to_string())
             });
         }
         Cmd::AddFavorite(path) => {

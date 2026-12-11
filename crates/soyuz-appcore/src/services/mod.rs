@@ -43,6 +43,7 @@ pub mod search;
 pub mod shells;
 pub mod store_file;
 pub mod tags;
+pub mod terminals;
 pub mod thumb_disk;
 pub mod thumb_folder;
 pub mod thumb_model;

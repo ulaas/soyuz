@@ -56,9 +56,14 @@ pub fn about(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
     let d = &mut app.gui.settings.draft;
     let repo_before = d.updates.repo.clone();
     any |= group(ui, q, CTX_ABOUT, tr!("settings-updates"), |r| {
-        r.row_kw(tr!("settings-updates-repo"), tr!("settings-updates-repo-desc"), "github check url repo", |ui| {
-            text(ui, &mut d.updates.repo, "owner/soyuz", 220.0);
-        });
+        r.adv().row_kw(
+            tr!("settings-updates-repo"),
+            tr!("settings-updates-repo-desc"),
+            "github check url repo",
+            |ui| {
+                text(ui, &mut d.updates.repo, "owner/soyuz", 220.0);
+            },
+        );
         r.row_kw(
             tr!("settings-updates-auto"),
             tr!("settings-updates-auto-desc"),
@@ -67,7 +72,7 @@ pub fn about(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.updates.auto_check);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-updates-prereleases"),
             tr!("settings-updates-prereleases-desc"),
             "beta rc prerelease",
@@ -544,7 +549,7 @@ pub fn file_manager(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         // Linux: the D-Bus activation file that lets other apps' "Show in folder" start
         // Soyuz. Separate from (and independent of) the folder handler.
         if LINUX {
-            r.block(tr!("settings-fm1"), tr!("settings-fm1-desc"), |ui| {
+            r.adv().block(tr!("settings-fm1"), tr!("settings-fm1-desc"), |ui| {
                 let (label, color) = match (&status, service) {
                     (None, _) => (tr!("settings-fm-checking"), p.text_tertiary),
                     (_, true) => (tr!("settings-fm1-status-on"), p.success),

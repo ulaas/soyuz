@@ -5,7 +5,7 @@
 use egui::{Align, FontId, Layout, Margin, RichText, Ui};
 use soyuz_core::config::{Config, FontRoleKind, Fonts, HintingStrength, TextAntialiasing};
 
-use super::widgets::{dd, group, number, segmented, small_button, switch, text_choice};
+use super::widgets::{dd, group, group_adv, number, segmented, small_button, switch, text_choice};
 use crate::app::SoyuzApp;
 use crate::theme::fonts::{self as tfonts, Embedded, Resolved};
 use crate::theme::icons::ph;
@@ -99,11 +99,15 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         any |= group(ui, q, ctx, title, |r| {
             for (i, info) in roles[range.clone()].iter().enumerate() {
                 let size = base[range.start + i];
+                // Simple mode keeps the interface, terminal and code fonts.
+                if matches!(info.kind, FontRoleKind::UiSemibold | FontRoleKind::Hex | FontRoleKind::Numbers) {
+                    r.adv();
+                }
                 r.block(info.label, info.desc, |ui| role_editor(ui, &p, &mut d.fonts, info, size, &status));
             }
         });
     }
-    any |= group(ui, q, ctx, tr!("settings-fonts-rendering"), |r| {
+    any |= group_adv(ui, q, ctx, tr!("settings-fonts-rendering"), |r| {
         r.row_kw(
             tr!("settings-fonts-hinting"),
             tr!("settings-fonts-hinting-desc"),

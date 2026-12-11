@@ -208,14 +208,14 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     }));
                 }
             });
-            r.row_kw(tr!("settings-mcp-http"), tr!("settings-mcp-http-desc"), "http port network token", |ui| {
+            r.adv().row_kw(tr!("settings-mcp-http"), tr!("settings-mcp-http-desc"), "http port network token", |ui| {
                 switch(ui, &mut d.mcp.http_enabled);
             });
             if d.mcp.http_enabled {
-                r.row(tr!("settings-mcp-port"), tr!("settings-mcp-port-desc"), |ui| {
+                r.adv().row(tr!("settings-mcp-port"), tr!("settings-mcp-port-desc"), |ui| {
                     number(ui, &mut d.mcp.http_port, 1024..=65535, "");
                 });
-                r.block(tr!("settings-mcp-origins"), tr!("settings-mcp-origins-desc"), |ui| {
+                r.adv().block(tr!("settings-mcp-origins"), tr!("settings-mcp-origins-desc"), |ui| {
                     let t = st.origins_text.get_or_insert_with(|| d.mcp.allowed_origins.join("\n"));
                     if ui
                         .add(
@@ -231,13 +231,18 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     }
                 });
             }
-            r.row_kw(tr!("settings-mcp-register"), tr!("settings-mcp-register-desc"), "pending approve new", |ui| {
-                switch(ui, &mut d.mcp.register_unknown);
-            });
-            r.row(tr!("settings-mcp-approval-timeout"), tr!("settings-mcp-approval-timeout-desc"), |ui| {
+            r.adv().row_kw(
+                tr!("settings-mcp-register"),
+                tr!("settings-mcp-register-desc"),
+                "pending approve new",
+                |ui| {
+                    switch(ui, &mut d.mcp.register_unknown);
+                },
+            );
+            r.adv().row(tr!("settings-mcp-approval-timeout"), tr!("settings-mcp-approval-timeout-desc"), |ui| {
                 number(ui, &mut d.mcp.approval_timeout_secs, 10..=3600, " s");
             });
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-mcp-approval-ui"),
                 tr!("settings-mcp-approval-ui-desc"),
                 "approval panel dialog modal plan card",

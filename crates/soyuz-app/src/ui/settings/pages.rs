@@ -12,7 +12,9 @@ use soyuz_core::config::{
 };
 use soyuz_core::{Column, DateFormat, DateFormatName, SizeStyle, ViewMode, format_size, format_time};
 
-use super::widgets::{choice, code, dd, dropdown, group, number, segmented, small_button, switch, text, text_choice};
+use super::widgets::{
+    choice, code, dd, dropdown, group, group_adv, number, segmented, small_button, switch, text, text_choice,
+};
 use crate::app::SoyuzApp;
 use crate::theme::icons::ph;
 use crate::theme::palette;
@@ -89,7 +91,7 @@ pub fn general(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         });
         // `.hidden` files are a GNOME / KDE convention; Windows has its own hidden attribute.
         if cfg!(unix) {
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-general-dot-hidden"),
                 tr!("settings-general-dot-hidden-desc"),
                 "hidden dotfiles nautilus dolphin",
@@ -107,7 +109,7 @@ pub fn general(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row(tr!("settings-general-show-ext"), tr!("settings-general-show-ext-desc"), |ui| {
             switch(ui, &mut d.general.show_extensions);
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-general-strict-names"),
             if cfg!(windows) {
                 tr!("settings-general-strict-names-desc")
@@ -190,7 +192,7 @@ pub fn general(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
 /// `[linux]`: Linux desktop integration (General page, Linux only).
 fn linux_group(ui: &mut Ui, q: &str, d: &mut soyuz_core::config::Config) -> bool {
     use soyuz_core::config::WindowBackend;
-    group(ui, q, "General linux desktop wayland x11", tr!("settings-linux"), |r| {
+    group_adv(ui, q, "General linux desktop wayland x11", tr!("settings-linux"), |r| {
         r.row_kw(
             tr!("settings-linux-window-backend"),
             tr!("settings-linux-window-backend-desc"),
@@ -274,7 +276,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             switch(ui, &mut d.behaviour.remember_folder_views);
         });
     });
-    any |= group(ui, q, ctx, tr!("settings-views-details-columns"), |r| {
+    any |= group_adv(ui, q, ctx, tr!("settings-views-details-columns"), |r| {
         r.block("", tr!("settings-views-details-columns-desc"), |ui| {
             columns_editor(ui, &mut d.columns.details, &mut d.columns.widths);
         });
@@ -299,10 +301,15 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 );
             },
         );
-        r.row_kw(tr!("settings-views-tree-follow"), tr!("settings-views-tree-follow-desc"), "sync reveal tree", |ui| {
-            switch(ui, &mut d.sidebar.tree_follow);
-        });
-        r.row_kw(
+        r.adv().row_kw(
+            tr!("settings-views-tree-follow"),
+            tr!("settings-views-tree-follow-desc"),
+            "sync reveal tree",
+            |ui| {
+                switch(ui, &mut d.sidebar.tree_follow);
+            },
+        );
+        r.adv().row_kw(
             tr!("settings-views-tree-drag"),
             tr!("settings-views-tree-drag-desc"),
             "drag drop spring loaded tree",
@@ -350,19 +357,19 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 ],
             );
         });
-        r.block(tr!("settings-views-focus-mode"), tr!("settings-views-focus-mode-desc"), |ui| {
+        r.adv().block(tr!("settings-views-focus-mode"), tr!("settings-views-focus-mode-desc"), |ui| {
             focus_mode_parts(ui, &mut d.layout.focus_mode_hides);
         });
-        r.row(tr!("settings-views-terminal-height"), tr!("settings-views-terminal-height-desc"), |ui| {
+        r.adv().row(tr!("settings-views-terminal-height"), tr!("settings-views-terminal-height-desc"), |ui| {
             number(ui, &mut d.layout.terminal_height, 120.0..=800.0, " px");
         });
-        r.row(tr!("settings-views-min-file-list-width"), tr!("settings-views-min-file-list-width-desc"), |ui| {
+        r.adv().row(tr!("settings-views-min-file-list-width"), tr!("settings-views-min-file-list-width-desc"), |ui| {
             number(ui, &mut d.layout.min_file_list_width, 0.0..=1200.0, " px");
         });
     });
     any |= group(ui, q, ctx, tr!("settings-views-windows"), |r| {
         use soyuz_core::config::{CloseWindowTabs, NewWindowMode};
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-new-window"),
             tr!("settings-views-new-window-desc"),
             "multi window process",
@@ -377,7 +384,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 );
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-launch"),
             tr!("settings-views-launch-desc"),
             "single instance process start launch",
@@ -397,9 +404,14 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-views-tear-off"), tr!("settings-views-tear-off-desc"), "detach drag", |ui| {
             switch(ui, &mut d.workspace.tear_off);
         });
-        r.row_kw(tr!("settings-views-tear-off-distance"), tr!("settings-views-tear-off-distance-desc"), "drag", |ui| {
-            number(ui, &mut d.workspace.tear_off_distance, 16.0..=200.0, " px");
-        });
+        r.adv().row_kw(
+            tr!("settings-views-tear-off-distance"),
+            tr!("settings-views-tear-off-distance-desc"),
+            "drag",
+            |ui| {
+                number(ui, &mut d.workspace.tear_off_distance, 16.0..=200.0, " px");
+            },
+        );
         r.row_kw(
             tr!("settings-views-close-window"),
             tr!("settings-views-close-window-desc"),
@@ -419,7 +431,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-views-restore-windows"), tr!("settings-views-restore-windows-desc"), "session", |ui| {
             switch(ui, &mut d.workspace.restore_windows);
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-panels-follow"),
             tr!("settings-views-panels-follow-desc"),
             "editor assistant ai shelf tools window",
@@ -427,7 +439,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.workspace.panels_follow_window);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-sync-relative"),
             tr!("settings-views-sync-relative-desc"),
             "sync navigation follow",
@@ -435,7 +447,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.workspace.sync_relative);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-history-graph"),
             tr!("settings-views-history-graph-desc"),
             "history graph",
@@ -443,10 +455,15 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.workspace.history_graph_limit, 20..=2000, "");
             },
         );
-        r.row_kw(tr!("settings-views-timeline-range"), tr!("settings-views-timeline-range-desc"), "timeline", |ui| {
-            number(ui, &mut d.workspace.timeline_days, 1..=60, &format!(" {}", tr!("settings-unit-days")));
-        });
-        r.row_kw(
+        r.adv().row_kw(
+            tr!("settings-views-timeline-range"),
+            tr!("settings-views-timeline-range-desc"),
+            "timeline",
+            |ui| {
+                number(ui, &mut d.workspace.timeline_days, 1..=60, &format!(" {}", tr!("settings-unit-days")));
+            },
+        );
+        r.adv().row_kw(
             tr!("settings-views-timeline-folders"),
             tr!("settings-views-timeline-folders-desc"),
             "timeline scan",
@@ -454,7 +471,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.workspace.timeline_scan_folders, 0..=300, "");
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-timeline-items"),
             tr!("settings-views-timeline-items-desc"),
             "timeline limit",
@@ -462,7 +479,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.workspace.timeline_max_items, 50..=10_000, "");
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-timeline-index"),
             tr!("settings-views-timeline-index-desc"),
             "timeline index",
@@ -471,7 +488,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
     });
-    any |= group(ui, q, ctx, tr!("settings-views-sidebar-sections"), |r| {
+    any |= group_adv(ui, q, ctx, tr!("settings-views-sidebar-sections"), |r| {
         r.block("", tr!("settings-views-sidebar-sections-desc"), |ui| {
             sidebar_sections(ui, &mut d.sidebar.sections);
         });
@@ -525,7 +542,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.sidebar.disk_health);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-drive-details"),
             tr!("settings-views-drive-details-desc"),
             "drive details panel smart attributes nvme serial firmware model this pc",
@@ -541,7 +558,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.sidebar.drive_single_click_opens);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-drive-timeout"),
             tr!("settings-views-drive-timeout-desc"),
             "drive timeout not responding hung failing bad disk this pc",
@@ -561,17 +578,17 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         );
         if !crate::models::system_folders::ids().is_empty() {
             let on = d.sidebar.system_folders;
-            r.block(tr!("settings-views-sysfolders-list"), tr!("settings-views-sysfolders-list-desc"), |ui| {
+            r.adv().block(tr!("settings-views-sysfolders-list"), tr!("settings-views-sysfolders-list-desc"), |ui| {
                 ui.add_enabled_ui(on, |ui| system_folder_list(ui, &mut d.sidebar.system_folder_list));
             });
         }
     });
-    any |= group(ui, q, ctx, tr!("settings-views-portal"), |r| {
+    any |= group_adv(ui, q, ctx, tr!("settings-views-portal"), |r| {
         r.block("", tr!("settings-views-portal-desc"), |ui| {
             portal_pins(ui, &mut d.sidebar.portal);
         });
     });
-    any |= group(ui, q, ctx, tr!("settings-views-tag-names"), |r| {
+    any |= group_adv(ui, q, ctx, tr!("settings-views-tag-names"), |r| {
         r.block("", tr!("settings-views-tag-names-desc"), |_| {});
         tag_name_rows(r, &mut d.tags.names);
         // Extended attributes shared with Dolphin & co. are a Linux convention.
@@ -586,7 +603,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             );
         }
     });
-    any |= group(ui, q, ctx, tr!("settings-views-toolbar"), |r| {
+    any |= group_adv(ui, q, ctx, tr!("settings-views-toolbar"), |r| {
         r.block(tr!("settings-views-toolbar-items"), tr!("settings-views-toolbar-items-desc"), |ui| {
             lines_editor(ui, "toolbar", &mut d.toolbar.items, 5);
         });
@@ -601,7 +618,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut cm.quick_bar);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-ctx-grouped"),
             tr!("settings-views-ctx-grouped-desc"),
             "context menu right click submenus group copy as send to tools tall long",
@@ -617,7 +634,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut cm.compact);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-ctx-contextual"),
             tr!("settings-views-ctx-contextual-desc"),
             "context menu right click type extract administrator media first",
@@ -625,7 +642,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut cm.contextual_first);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-ctx-inline-tags"),
             tr!("settings-views-ctx-inline-tags-desc"),
             "context menu right click tags colors dots",
@@ -633,7 +650,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut cm.inline_tags);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-views-ctx-collapse"),
             tr!("settings-views-ctx-collapse-desc"),
             "context menu right click custom commands scripts submenu collapse",
@@ -641,7 +658,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut cm.collapse_commands, 0..=20, "");
             },
         );
-        r.block(tr!("settings-views-ctx-rows"), tr!("settings-views-ctx-rows-desc"), |ui| {
+        r.adv().block(tr!("settings-views-ctx-rows"), tr!("settings-views-ctx-rows-desc"), |ui| {
             context_menu_rows(ui, cm);
         });
         // `[context_menu] order` is not offered: the menus have a fixed, grouped layout
@@ -1006,7 +1023,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 130.0,
             );
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-behaviour-paste-images"),
             tr!("settings-behaviour-paste-images-desc"),
             "paste image picture screenshot clipboard png",
@@ -1014,7 +1031,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.behaviour.paste_images);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-behaviour-clipboard-history"),
             tr!("settings-behaviour-clipboard-history-desc"),
             "clipboard history copy cut paste recent",
@@ -1049,7 +1066,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.behaviour.spring_loaded_folders);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-behaviour-spring-delay"),
             tr!("settings-behaviour-spring-delay-desc"),
             "drag hover delay",
@@ -1058,7 +1075,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
         if drag_out_supported() {
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-behaviour-drag-out"),
                 if cfg!(windows) {
                     tr!("settings-behaviour-drag-out-desc")
@@ -1093,7 +1110,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 ],
             );
         });
-        r.row(
+        r.adv().row(
             tr!("settings-behaviour-cursor-after-delete"),
             tr!("settings-behaviour-cursor-after-delete-desc"),
             |ui| {
@@ -1127,7 +1144,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.open.choose_when_unknown);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-open-always-unknown"),
             tr!("settings-open-always-unknown-desc"),
             "open with always keep remember unknown unrecognized default program",
@@ -1135,7 +1152,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.open.always_for_unknown);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-open-run-binaries"),
             tr!("settings-open-run-binaries-desc"),
             "run execute launch program binary executable appimage elf",
@@ -1143,7 +1160,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.open.run_binaries);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-open-palette-apps"),
             tr!("settings-open-palette-apps-desc"),
             "palette launcher launch start run installed applications apps programs start menu",
@@ -1151,7 +1168,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.open.palette_apps);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-open-system-tools"),
             tr!("settings-open-system-tools-desc"),
             "this pc computer system tools admin administrator event viewer device manager disk management \
@@ -1169,7 +1186,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
         if cfg!(windows) {
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-open-store-apps"),
                 tr!("settings-open-store-apps-desc"),
                 "store uwp microsoft app photos explorer default open",
@@ -1177,7 +1194,7 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     switch(ui, &mut d.open.store_apps_via_explorer);
                 },
             );
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-open-elevate"),
                 tr!("settings-open-elevate-desc"),
                 "admin administrator elevate elevation uac installer setup runas",
@@ -1186,10 +1203,10 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 },
             );
         }
-        r.block(tr!("settings-open-defaults"), tr!("settings-open-defaults-desc"), |ui| {
+        r.adv().block(tr!("settings-open-defaults"), tr!("settings-open-defaults-desc"), |ui| {
             browse = default_apps_editor(ui, &mut d.open.default_apps).or(browse);
         });
-        r.block(tr!("settings-open-programs"), tr!("settings-open-programs-desc"), |ui| {
+        r.adv().block(tr!("settings-open-programs"), tr!("settings-open-programs-desc"), |ui| {
             remembered_programs(ui, &mut d.open.programs);
         });
     });
@@ -1206,12 +1223,12 @@ pub fn behaviour(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.behaviour.auto_refresh);
             },
         );
-        r.row(tr!("settings-behaviour-debounce"), tr!("settings-behaviour-debounce-desc"), |ui| {
+        r.adv().row(tr!("settings-behaviour-debounce"), tr!("settings-behaviour-debounce-desc"), |ui| {
             number(ui, &mut d.behaviour.watch_debounce_ms, 50..=2000, " ms");
         });
         // Only Linux runs out of change notifications (inotify's per-user watch limit).
         if cfg!(target_os = "linux") {
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-behaviour-watch-poll"),
                 tr!("settings-behaviour-watch-poll-desc"),
                 "inotify max_user_watches poll watch limit",
@@ -1324,10 +1341,15 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
     let ctx = "Jobs file operations copy move archive extract";
     let mut any = false;
     any |= group(ui, q, ctx, tr!("settings-jobs-queue"), |r| {
-        r.row_kw(tr!("settings-jobs-parallel"), tr!("settings-jobs-parallel-desc"), "parallelism threads", |ui| {
-            number(ui, &mut d.jobs.max_parallel, 1..=16, "");
-        });
-        r.row_kw(tr!("settings-jobs-queue-mode"), tr!("settings-jobs-queue-mode-desc"), "serial", |ui| {
+        r.adv().row_kw(
+            tr!("settings-jobs-parallel"),
+            tr!("settings-jobs-parallel-desc"),
+            "parallelism threads",
+            |ui| {
+                number(ui, &mut d.jobs.max_parallel, 1..=16, "");
+            },
+        );
+        r.adv().row_kw(tr!("settings-jobs-queue-mode"), tr!("settings-jobs-queue-mode-desc"), "serial", |ui| {
             segmented(
                 ui,
                 &mut d.jobs.per_device_serial,
@@ -1337,12 +1359,22 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row(tr!("settings-jobs-auto-activity"), tr!("settings-jobs-auto-activity-desc"), |ui| {
             switch(ui, &mut d.jobs.auto_open_activity);
         });
-        r.row_kw(tr!("settings-jobs-io-stats"), tr!("settings-jobs-io-stats-desc"), "slow speed throughput", |ui| {
-            switch(ui, &mut d.jobs.io_stats);
-        });
-        r.row_kw(tr!("settings-jobs-reset-apply-all"), tr!("settings-jobs-reset-apply-all-desc"), "conflict", |ui| {
-            switch(ui, &mut d.jobs.reset_apply_all_between_jobs);
-        });
+        r.adv().row_kw(
+            tr!("settings-jobs-io-stats"),
+            tr!("settings-jobs-io-stats-desc"),
+            "slow speed throughput",
+            |ui| {
+                switch(ui, &mut d.jobs.io_stats);
+            },
+        );
+        r.adv().row_kw(
+            tr!("settings-jobs-reset-apply-all"),
+            tr!("settings-jobs-reset-apply-all-desc"),
+            "conflict",
+            |ui| {
+                switch(ui, &mut d.jobs.reset_apply_all_between_jobs);
+            },
+        );
         r.row_kw(
             tr!("settings-jobs-blocking-programs"),
             tr!("settings-jobs-blocking-programs-desc"),
@@ -1352,7 +1384,7 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
         if d.jobs.show_blocking_programs {
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-jobs-end-blocking"),
                 tr!("settings-jobs-end-blocking-desc"),
                 "kill terminate in use locked",
@@ -1367,28 +1399,38 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             switch(ui, &mut d.jobs.offer_elevated_retry);
         });
         if d.jobs.offer_elevated_retry {
-            r.row_kw(tr!("settings-jobs-elevate-scope"), tr!("settings-jobs-elevate-scope-desc"), elevate_kw, |ui| {
-                use soyuz_core::config::ElevatedRetryScope;
-                segmented(
-                    ui,
-                    &mut d.jobs.elevated_retry_scope,
-                    &[
-                        (ElevatedRetryScope::Job, tr!("settings-jobs-elevate-scope-job")),
-                        (ElevatedRetryScope::Item, tr!("settings-jobs-elevate-scope-item")),
-                    ],
-                );
-            });
-            r.row_kw(tr!("settings-jobs-elevate-idle"), tr!("settings-jobs-elevate-idle-desc"), elevate_kw, |ui| {
-                use soyuz_core::config::Jobs;
-                number(
-                    ui,
-                    &mut d.jobs.elevated_helper_idle_secs,
-                    Jobs::ELEVATED_IDLE_MIN..=Jobs::ELEVATED_IDLE_MAX,
-                    " s",
-                );
-            });
+            r.adv().row_kw(
+                tr!("settings-jobs-elevate-scope"),
+                tr!("settings-jobs-elevate-scope-desc"),
+                elevate_kw,
+                |ui| {
+                    use soyuz_core::config::ElevatedRetryScope;
+                    segmented(
+                        ui,
+                        &mut d.jobs.elevated_retry_scope,
+                        &[
+                            (ElevatedRetryScope::Job, tr!("settings-jobs-elevate-scope-job")),
+                            (ElevatedRetryScope::Item, tr!("settings-jobs-elevate-scope-item")),
+                        ],
+                    );
+                },
+            );
+            r.adv().row_kw(
+                tr!("settings-jobs-elevate-idle"),
+                tr!("settings-jobs-elevate-idle-desc"),
+                elevate_kw,
+                |ui| {
+                    use soyuz_core::config::Jobs;
+                    number(
+                        ui,
+                        &mut d.jobs.elevated_helper_idle_secs,
+                        Jobs::ELEVATED_IDLE_MIN..=Jobs::ELEVATED_IDLE_MAX,
+                        " s",
+                    );
+                },
+            );
         }
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-jobs-item-gone"),
             tr!("settings-jobs-item-gone-desc"),
             "deferred waiting stuck prompt deleted missing auto cancel",
@@ -1405,7 +1447,7 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 );
             },
         );
-        r.row(tr!("settings-jobs-history"), tr!("settings-jobs-history-desc"), |ui| {
+        r.adv().row(tr!("settings-jobs-history"), tr!("settings-jobs-history-desc"), |ui| {
             number(ui, &mut d.jobs.history_limit, 10..=5000, "");
         });
     });
@@ -1413,7 +1455,7 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-jobs-verify"), tr!("settings-jobs-verify-desc"), "checksum integrity", |ui| {
             switch(ui, &mut d.jobs.verify_after_copy);
         });
-        r.row_kw(tr!("settings-jobs-reflink"), tr!("settings-jobs-reflink-desc"), "reflink block clone", |ui| {
+        r.adv().row_kw(tr!("settings-jobs-reflink"), tr!("settings-jobs-reflink-desc"), "reflink block clone", |ui| {
             segmented(
                 ui,
                 &mut d.jobs.reflink,
@@ -1424,7 +1466,7 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 ],
             );
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-jobs-duplicates"),
             tr!("settings-jobs-duplicates-desc"),
             "duplicate dedupe hard link clone same content space",
@@ -1440,13 +1482,13 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 );
             },
         );
-        r.row(tr!("settings-jobs-buffer"), "", |ui| {
+        r.adv().row(tr!("settings-jobs-buffer"), "", |ui| {
             number(ui, &mut d.jobs.copy_buffer_mib, 1..=128, " MiB");
         });
-        r.row_kw(tr!("settings-jobs-unbuffered"), tr!("settings-jobs-unbuffered-desc"), "direct", |ui| {
+        r.adv().row_kw(tr!("settings-jobs-unbuffered"), tr!("settings-jobs-unbuffered-desc"), "direct", |ui| {
             number(ui, &mut d.jobs.unbuffered_threshold_mib, 16..=4096, " MiB");
         });
-        r.block(tr!("settings-jobs-preserve"), tr!("settings-jobs-preserve-desc"), |ui| {
+        r.adv().block(tr!("settings-jobs-preserve"), tr!("settings-jobs-preserve-desc"), |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (item, label) in [
                     (PreserveItem::Times, tr!("settings-jobs-preserve-times")),
@@ -1469,7 +1511,7 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             });
         });
     });
-    any |= group(ui, q, ctx, tr!("settings-jobs-archive"), |r| {
+    any |= group_adv(ui, q, ctx, tr!("settings-jobs-archive"), |r| {
         r.row_kw(
             tr!("settings-jobs-bomb-ratio"),
             tr!("settings-jobs-bomb-ratio-desc"),
@@ -1547,7 +1589,7 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             r.row_kw(tr!("settings-jobs-dry-run"), tr!("settings-jobs-dry-run-desc"), "preview report", |ui| {
                 switch(ui, &mut d.sync.scheduled_dry_run);
             });
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-jobs-change-delay"),
                 tr!("settings-jobs-change-delay-desc"),
                 "debounce watch",
@@ -1555,10 +1597,10 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     number(ui, &mut d.sync.change_debounce_secs, 1..=600, " s");
                 },
             );
-            r.row_kw(tr!("settings-jobs-reports"), tr!("settings-jobs-reports-desc"), "history log", |ui| {
+            r.adv().row_kw(tr!("settings-jobs-reports"), tr!("settings-jobs-reports-desc"), "history log", |ui| {
                 number(ui, &mut d.sync.reports_kept, 1..=200, "");
             });
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-jobs-treemap-diff-content"),
                 tr!("settings-jobs-treemap-diff-content-desc"),
                 "compare treemap diff content bytes",
@@ -1581,7 +1623,7 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 );
             }
             if cfg!(windows) {
-                r.row_kw(
+                r.adv().row_kw(
                     tr!("settings-jobs-shadow-probe"),
                     tr!("settings-jobs-shadow-probe-desc"),
                     "vss globalroot",
@@ -1593,13 +1635,13 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         },
     );
     any |= group(ui, q, "Remote network sftp ssh webdav ftp s3 server cloud", tr!("settings-remote"), |r| {
-        r.row_kw(tr!("settings-remote-cache"), tr!("settings-remote-cache-desc"), "cache ttl", |ui| {
+        r.adv().row_kw(tr!("settings-remote-cache"), tr!("settings-remote-cache-desc"), "cache ttl", |ui| {
             number(ui, &mut d.remote.cache_ttl_secs, 0..=3600, " s");
         });
-        r.row_kw(tr!("settings-remote-poll"), tr!("settings-remote-poll-desc"), "poll watch", |ui| {
+        r.adv().row_kw(tr!("settings-remote-poll"), tr!("settings-remote-poll-desc"), "poll watch", |ui| {
             number(ui, &mut d.remote.poll_secs, 0..=3600, " s");
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-remote-connect-timeout"),
             tr!("settings-remote-connect-timeout-desc"),
             "connect",
@@ -1607,10 +1649,10 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.remote.connect_timeout_secs, 1..=300, " s");
             },
         );
-        r.row_kw(tr!("settings-remote-io-timeout"), tr!("settings-remote-io-timeout-desc"), "io stall", |ui| {
+        r.adv().row_kw(tr!("settings-remote-io-timeout"), tr!("settings-remote-io-timeout-desc"), "io stall", |ui| {
             number(ui, &mut d.remote.io_timeout_secs, 5..=3600, " s");
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-remote-download-cache"),
             tr!("settings-remote-download-cache-desc"),
             "preview temp",
@@ -1618,12 +1660,12 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.remote.preview_cache_mb, 16..=65_536, " MB");
             },
         );
-        r.row_kw(tr!("settings-remote-preview-max"), tr!("settings-remote-preview-max-desc"), "preview", |ui| {
+        r.adv().row_kw(tr!("settings-remote-preview-max"), tr!("settings-remote-preview-max-desc"), "preview", |ui| {
             number(ui, &mut d.remote.preview_max_mb, 1..=4096, " MB");
         });
         // `\\server` share listing: Windows NetShareEnum; elsewhere srvsvc over SMB.
         let platform = if cfg!(windows) { "windows" } else { "other" };
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-remote-shares"),
             &tr!("settings-remote-shares-desc", platform = platform),
             "smb cifs samba unc netshareenum",
@@ -1639,7 +1681,7 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.remote.discover);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-remote-share-minutes"),
             tr!("settings-remote-share-minutes-desc"),
             "quick share qr",
@@ -1647,7 +1689,7 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.remote.share_minutes, 0..=1440, " min");
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-remote-share-port"),
             tr!("settings-remote-share-port-desc"),
             "quick share firewall",
@@ -1656,7 +1698,7 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
         let hosts = soyuz_vfs::registry::known_hosts().entries();
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-remote-trusted"),
             &tr!("settings-remote-hosts-desc", count = hosts.len()),
             "known_hosts fingerprint host key",
@@ -1694,19 +1736,25 @@ pub fn terminal(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-terminal-shell"), tr!("settings-terminal-shell-desc"), "pwsh bash zsh cmd", |ui| {
             shell_choice(ui, &mut d.terminal.shell, &mut d.terminal.args);
         });
-        r.row(tr!("settings-terminal-args"), tr!("settings-terminal-args-desc"), |ui| {
+        r.adv().row(tr!("settings-terminal-args"), tr!("settings-terminal-args-desc"), |ui| {
             let mut s = crate::commands::join_args(&d.terminal.args);
             if code(ui, &mut s, "-NoLogo", 220.0).changed() {
                 d.terminal.args = crate::commands::split_args(&s);
             }
         });
-        r.row_kw(tr!("settings-terminal-integration"), tr!("settings-terminal-integration-desc"), "cwd prompt", |ui| {
-            switch(ui, &mut d.terminal.shell_integration);
-        });
-        r.row(tr!("settings-terminal-scrollback"), tr!("settings-terminal-scrollback-desc"), |ui| {
+        r.adv().row_kw(
+            tr!("settings-terminal-integration"),
+            tr!("settings-terminal-integration-desc"),
+            "cwd prompt",
+            |ui| {
+                switch(ui, &mut d.terminal.shell_integration);
+            },
+        );
+        r.adv().row(tr!("settings-terminal-scrollback"), tr!("settings-terminal-scrollback-desc"), |ui| {
             number(ui, &mut d.terminal.scrollback, 1000..=100_000, &format!(" {}", tr!("settings-unit-lines")));
         });
     });
+    any |= super::external_terminal::card(ui, q, ctx, &mut d.terminal);
     any |= group(ui, q, ctx, tr!("settings-terminal-look"), |r| {
         r.row_kw(tr!("settings-terminal-font-size"), "", "terminal text", |ui| {
             number(ui, &mut d.terminal.font_size, 8.0..=24.0, " pt");
@@ -1738,10 +1786,10 @@ pub fn terminal(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.terminal.follow_shell);
             },
         );
-        r.row(tr!("settings-terminal-cd-tab"), "", |ui| {
+        r.adv().row(tr!("settings-terminal-cd-tab"), "", |ui| {
             switch(ui, &mut d.terminal.cd_on_tab_switch);
         });
-        r.row(tr!("settings-terminal-per-tab"), tr!("settings-terminal-per-tab-desc"), |ui| {
+        r.adv().row(tr!("settings-terminal-per-tab"), tr!("settings-terminal-per-tab-desc"), |ui| {
             switch(ui, &mut d.terminal.per_tab);
         });
         r.row_kw(tr!("settings-terminal-esc"), tr!("settings-terminal-esc-desc"), "escape", |ui| {
@@ -1749,17 +1797,22 @@ pub fn terminal(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         });
     });
     any |= group(ui, q, ctx, tr!("settings-terminal-security"), |r| {
-        r.row_kw(tr!("settings-terminal-osc52"), tr!("settings-terminal-osc52-desc"), "osc52 clipboard paste", |ui| {
-            segmented(
-                ui,
-                &mut d.terminal.osc52,
-                &[
-                    (Osc52Policy::Ask, tr!("settings-ask")),
-                    (Osc52Policy::Allow, tr!("settings-allow")),
-                    (Osc52Policy::Deny, tr!("settings-deny")),
-                ],
-            );
-        });
+        r.adv().row_kw(
+            tr!("settings-terminal-osc52"),
+            tr!("settings-terminal-osc52-desc"),
+            "osc52 clipboard paste",
+            |ui| {
+                segmented(
+                    ui,
+                    &mut d.terminal.osc52,
+                    &[
+                        (Osc52Policy::Ask, tr!("settings-ask")),
+                        (Osc52Policy::Allow, tr!("settings-allow")),
+                        (Osc52Policy::Deny, tr!("settings-deny")),
+                    ],
+                );
+            },
+        );
         r.row_kw(
             tr!("settings-terminal-close-window"),
             tr!("settings-terminal-close-window-desc"),
@@ -2107,19 +2160,24 @@ pub fn preview(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
     let ctx = "Preview search git";
     let mut any = false;
     any |= group(ui, q, ctx, tr!("settings-preview"), |r| {
-        r.row_kw(tr!("settings-preview-text-limit"), tr!("settings-preview-text-limit-desc"), "max size", |ui| {
+        r.adv().row_kw(tr!("settings-preview-text-limit"), tr!("settings-preview-text-limit-desc"), "max size", |ui| {
             number(ui, &mut d.preview.max_text_kib, 16..=16_384, " KiB");
         });
-        r.row_kw(tr!("settings-preview-image-limit"), tr!("settings-preview-image-limit-desc"), "megapixels", |ui| {
-            number(ui, &mut d.preview.max_image_mp, 4..=400, " MP");
-        });
+        r.adv().row_kw(
+            tr!("settings-preview-image-limit"),
+            tr!("settings-preview-image-limit-desc"),
+            "megapixels",
+            |ui| {
+                number(ui, &mut d.preview.max_image_mp, 4..=400, " MP");
+            },
+        );
         r.row_kw(tr!("settings-preview-syntax"), tr!("settings-preview-syntax-desc"), "highlight code", |ui| {
             syntax_theme_choice(ui, &mut d.preview.syntax_theme);
         });
         r.row_kw(tr!("settings-preview-pdf"), tr!("settings-preview-pdf-desc"), "pdf document pages", |ui| {
             switch(ui, &mut d.preview.pdf);
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-preview-pdf-engine"),
             tr!("settings-preview-pdf-engine-desc"),
             "pdf engine renderer hayro pdfium thumbnails quick look",
@@ -2137,7 +2195,7 @@ pub fn preview(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             (tr!("settings-preview-pdfium-desc-unix"), tr!("settings-preview-pdfium-hint-unix"))
         };
         let pdfium_on = d.preview.pdf_engine == PdfEngine::Pdfium;
-        r.row_kw(tr!("settings-preview-pdfium"), pdfium_desc, "pdf dll so library engine", |ui| {
+        r.adv().row_kw(tr!("settings-preview-pdfium"), pdfium_desc, "pdf dll so library engine", |ui| {
             ui.add_enabled_ui(pdfium_on, |ui| {
                 text(ui, &mut d.preview.pdfium_dir, pdfium_hint, 220.0);
             });
@@ -2145,13 +2203,18 @@ pub fn preview(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-preview-office"), tr!("settings-preview-office-desc"), "docx xlsx pptx odt ods", |ui| {
             switch(ui, &mut d.preview.office);
         });
-        r.row_kw(tr!("settings-preview-sheet-rows"), tr!("settings-preview-sheet-rows-desc"), "xlsx ods table", |ui| {
-            number(ui, &mut d.preview.sheet_rows, 10..=100_000, &format!(" {}", tr!("settings-unit-rows")));
-        });
+        r.adv().row_kw(
+            tr!("settings-preview-sheet-rows"),
+            tr!("settings-preview-sheet-rows-desc"),
+            "xlsx ods table",
+            |ui| {
+                number(ui, &mut d.preview.sheet_rows, 10..=100_000, &format!(" {}", tr!("settings-unit-rows")));
+            },
+        );
         r.row_kw(tr!("settings-preview-epub"), tr!("settings-preview-epub-desc"), "epub book", |ui| {
             switch(ui, &mut d.preview.epub);
         });
-        r.row_kw(tr!("settings-preview-doc-limit"), tr!("settings-preview-doc-limit-desc"), "max size", |ui| {
+        r.adv().row_kw(tr!("settings-preview-doc-limit"), tr!("settings-preview-doc-limit-desc"), "max size", |ui| {
             number(ui, &mut d.preview.max_document_mib, 1..=4096, " MiB");
         });
         r.row_kw(tr!("settings-preview-fonts"), tr!("settings-preview-fonts-desc"), "typeface specimen", |ui| {
@@ -2160,28 +2223,43 @@ pub fn preview(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-preview-models"), tr!("settings-preview-models-desc"), "stl gltf obj 3d", |ui| {
             switch(ui, &mut d.preview.models);
         });
-        r.row_kw(tr!("settings-preview-spin"), tr!("settings-preview-spin-desc"), "turntable rotate", |ui| {
+        r.adv().row_kw(tr!("settings-preview-spin"), tr!("settings-preview-spin-desc"), "turntable rotate", |ui| {
             switch(ui, &mut d.preview.model_turntable);
         });
-        r.row_kw(tr!("settings-preview-model-limit"), tr!("settings-preview-model-limit-desc"), "max size", |ui| {
-            number(ui, &mut d.preview.max_model_mib, 1..=4096, " MiB");
-        });
-        r.row_kw(tr!("settings-preview-waveform"), tr!("settings-preview-waveform-desc"), "wave sound music", |ui| {
-            switch(ui, &mut d.preview.audio_waveform);
-        });
-        r.row_kw(tr!("settings-preview-audio-limit"), tr!("settings-preview-audio-limit-desc"), "max size", |ui| {
-            number(ui, &mut d.preview.max_audio_mib, 1..=16_384, " MiB");
-        });
+        r.adv().row_kw(
+            tr!("settings-preview-model-limit"),
+            tr!("settings-preview-model-limit-desc"),
+            "max size",
+            |ui| {
+                number(ui, &mut d.preview.max_model_mib, 1..=4096, " MiB");
+            },
+        );
+        r.adv().row_kw(
+            tr!("settings-preview-waveform"),
+            tr!("settings-preview-waveform-desc"),
+            "wave sound music",
+            |ui| {
+                switch(ui, &mut d.preview.audio_waveform);
+            },
+        );
+        r.adv().row_kw(
+            tr!("settings-preview-audio-limit"),
+            tr!("settings-preview-audio-limit-desc"),
+            "max size",
+            |ui| {
+                number(ui, &mut d.preview.max_audio_mib, 1..=16_384, " MiB");
+            },
+        );
         r.row_kw(tr!("settings-preview-playback"), tr!("settings-preview-playback-desc"), "play music sound", |ui| {
             switch(ui, &mut d.preview.audio_playback);
         });
         r.row_kw(tr!("settings-preview-video"), tr!("settings-preview-video-desc"), "ffmpeg video poster", |ui| {
             switch(ui, &mut d.preview.video);
         });
-        r.row_kw(tr!("settings-preview-diff"), tr!("settings-preview-diff-desc"), "diff compare", |ui| {
+        r.adv().row_kw(tr!("settings-preview-diff"), tr!("settings-preview-diff-desc"), "diff compare", |ui| {
             switch(ui, &mut d.preview.diff);
         });
-        r.row_kw(tr!("settings-preview-diff-limit"), tr!("settings-preview-diff-limit-desc"), "max size", |ui| {
+        r.adv().row_kw(tr!("settings-preview-diff-limit"), tr!("settings-preview-diff-limit-desc"), "max size", |ui| {
             number(ui, &mut d.preview.max_diff_kib, 16..=65_536, " KiB");
         });
         r.row_kw(
@@ -2193,15 +2271,24 @@ pub fn preview(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
         let notes_on = d.preview.folder_notes;
-        r.block(tr!("settings-preview-folder-notes-files"), tr!("settings-preview-folder-notes-files-desc"), |ui| {
-            ui.add_enabled_ui(notes_on, |ui| {
-                lines_editor(ui, "folder_notes_files", &mut d.preview.folder_notes_files, 3)
-            });
-        });
-        r.row_kw(tr!("settings-preview-thumb-mem"), tr!("settings-preview-thumb-mem-desc"), "cache ram budget", |ui| {
-            number(ui, &mut d.preview.thumb_cache_mib, 8..=4096, " MiB");
-        });
-        r.row_kw(
+        r.adv().block(
+            tr!("settings-preview-folder-notes-files"),
+            tr!("settings-preview-folder-notes-files-desc"),
+            |ui| {
+                ui.add_enabled_ui(notes_on, |ui| {
+                    lines_editor(ui, "folder_notes_files", &mut d.preview.folder_notes_files, 3)
+                });
+            },
+        );
+        r.adv().row_kw(
+            tr!("settings-preview-thumb-mem"),
+            tr!("settings-preview-thumb-mem-desc"),
+            "cache ram budget",
+            |ui| {
+                number(ui, &mut d.preview.thumb_cache_mib, 8..=4096, " MiB");
+            },
+        );
+        r.adv().row_kw(
             tr!("settings-preview-thumb-idle"),
             tr!("settings-preview-thumb-idle-desc"),
             "cache ram memory free idle trim",
@@ -2209,7 +2296,7 @@ pub fn preview(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.preview.thumb_idle_trim_secs, 0..=86_400, " s");
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-preview-preview-mem"),
             tr!("settings-preview-preview-mem-desc"),
             "cache ram budget",
@@ -2224,13 +2311,13 @@ pub fn preview(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
     any |= super::media::media(ui, app, q);
     let d = &mut app.gui.settings.draft;
     any |= group(ui, q, ctx, tr!("settings-search"), |r| {
-        r.row_kw(tr!("settings-search-threads"), tr!("settings-search-threads-desc"), "parallel", |ui| {
+        r.adv().row_kw(tr!("settings-search-threads"), tr!("settings-search-threads-desc"), "parallel", |ui| {
             number(ui, &mut d.search.threads, 0..=64, "");
         });
         r.row_kw(tr!("settings-search-gitignore"), tr!("settings-search-gitignore-desc"), "ignore", |ui| {
             switch(ui, &mut d.search.respect_gitignore);
         });
-        r.row_kw(tr!("settings-search-content-limit"), tr!("settings-search-content-limit-desc"), "grep", |ui| {
+        r.adv().row_kw(tr!("settings-search-content-limit"), tr!("settings-search-content-limit-desc"), "grep", |ui| {
             number(ui, &mut d.search.content_max_mib, 1..=1024, " MiB");
         });
         r.row_kw(tr!("settings-search-document-text"), tr!("settings-search-document-text-desc"), "pdf", |ui| {
@@ -2261,7 +2348,7 @@ pub fn preview(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row_kw(tr!("settings-git-status-column"), tr!("settings-git-status-column-desc"), "vcs", |ui| {
             switch(ui, &mut d.git.status_column);
         });
-        r.row(tr!("settings-git-refresh"), "", |ui| {
+        r.adv().row(tr!("settings-git-refresh"), "", |ui| {
             number(ui, &mut d.git.refresh_secs, 1..=120, " s");
         });
     });
@@ -2304,10 +2391,10 @@ fn pdf_viewer_group(ui: &mut Ui, q: &str, ctx: &str, d: &mut soyuz_core::config:
                 );
             },
         );
-        r.row_kw(tr!("settings-pdf-sidebar-width"), "", "pdf viewer sidebar width size", |ui| {
+        r.adv().row_kw(tr!("settings-pdf-sidebar-width"), "", "pdf viewer sidebar width size", |ui| {
             number(ui, &mut p.sidebar_width, Pdf::SIDEBAR_WIDTH_MIN..=Pdf::SIDEBAR_WIDTH_MAX, " px");
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-pdf-page-gap"),
             tr!("settings-pdf-page-gap-desc"),
             "pdf viewer page gap spacing",
@@ -2339,7 +2426,7 @@ fn pdf_viewer_group(ui: &mut Ui, q: &str, ctx: &str, d: &mut soyuz_core::config:
                 switch(ui, &mut p.annotations);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-pdf-system-fonts"),
             tr!("settings-pdf-system-fonts-desc"),
             "pdf viewer fonts cjk chinese japanese korean embedded missing",
@@ -2347,7 +2434,7 @@ fn pdf_viewer_group(ui: &mut Ui, q: &str, ctx: &str, d: &mut soyuz_core::config:
                 switch(ui, &mut p.system_fonts);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-pdf-cache"),
             tr!("settings-pdf-cache-desc"),
             "pdf viewer cache ram memory budget",
@@ -2355,7 +2442,7 @@ fn pdf_viewer_group(ui: &mut Ui, q: &str, ctx: &str, d: &mut soyuz_core::config:
                 number(ui, &mut p.cache_mib, Pdf::CACHE_MIB_MIN..=Pdf::CACHE_MIB_MAX, " MiB");
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-pdf-timeout"),
             tr!("settings-pdf-timeout-desc"),
             "pdf viewer render timeout time limit slow",
@@ -2363,7 +2450,7 @@ fn pdf_viewer_group(ui: &mut Ui, q: &str, ctx: &str, d: &mut soyuz_core::config:
                 number(ui, &mut p.render_timeout_secs, Pdf::RENDER_TIMEOUT_MIN..=Pdf::RENDER_TIMEOUT_MAX, " s");
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-pdf-max-file"),
             tr!("settings-pdf-max-file-desc"),
             "pdf viewer file size limit large big book scanned",

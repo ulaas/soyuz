@@ -19,6 +19,7 @@ pub(crate) mod lnk;
 mod macos;
 mod store_apps;
 mod system_tools;
+mod terminals;
 mod windows;
 
 use std::path::{Path, PathBuf};
@@ -34,6 +35,7 @@ pub use system_tools::{
     PowerAction, RunOutcome, SystemTool, ToolGroup, known_tool_ids, launch_tool, power, power_actions, run_line,
     system_tools,
 };
+pub use terminals::{DIR_PLACEHOLDER, ExternalTerminal, expand_args, external_terminals};
 
 /// An application that can open a file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -379,14 +381,43 @@ pub(crate) fn spawn_detached(mut cmd: Command, op: &'static str, path: &Path) ->
     }
 }
 
-/// Open an external terminal in `dir` (`preferred` = executable name / path, may carry
-/// arguments on Linux). Linux / BSD: `xdg-terminal-exec`, `$TERMINAL`, then the known
-/// emulators (ptyxis, kgx, gnome-terminal, konsole, …) with their working-directory flag.
-/// macOS: `preferred` as an app bundle (path or name) or program, else Terminal.app, via
-/// LaunchServices.
-pub fn open_terminal_at(dir: &Path, preferred: Option<&str>) -> FsResult<()> {
+/// Open an external terminal in `dir`: `preferred` (`[terminal] external`: an executable
+/// name / path, may carry arguments on Linux; empty or `auto` = the system's own) with
+/// `args` (`[terminal] external_args`, `{dir}` = the folder; empty = the terminal's own
+/// working-directory flag when it is a known one, else it is started in the folder).
+/// * Windows: `preferred` alone (its failure is reported); automatic: Windows Terminal,
+///   then PowerShell 7, Windows PowerShell, Command Prompt.
+/// * Linux / BSD: `preferred`, `xdg-terminal-exec`, `$TERMINAL`, then the known emulators
+///   (ptyxis, kgx, gnome-terminal, konsole, …) with their working-directory flag.
+/// * macOS: `preferred` as an app bundle (path or name) or program, else Terminal.app, via
+///   LaunchServices.
+pub fn open_terminal_at(dir: &Path, preferred: Option<&str>, args: &[String]) -> FsResult<()> {
     let dir_plain = crate::path::strip_verbatim(dir);
     let dir = dir_plain.as_path();
+    let preferred = preferred.map(str::trim).filter(|p| !p.is_empty() && !p.eq_ignore_ascii_case("auto"));
+    // The user's own arguments: that program with exactly those, on every OS.
+    if let Some(program) = preferred
+        && !args.is_empty()
+    {
+        let expanded = expand_args(args, dir);
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            let mut argv: Vec<std::ffi::OsString> = program.split_whitespace().map(Into::into).collect();
+            argv.extend(expanded.into_iter().map(Into::into));
+            return linux::spawn_terminal(&argv, dir);
+        }
+        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        {
+            let mut c = Command::new(program);
+            c.args(expanded).current_dir(dir);
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                c.creation_flags(CREATE_NEW_CONSOLE);
+            }
+            return spawn_detached(c, "open_terminal", dir);
+        }
+    }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         linux::open_terminal_at(dir, preferred)
@@ -398,7 +429,18 @@ pub fn open_terminal_at(dir: &Path, preferred: Option<&str>) -> FsResult<()> {
     #[cfg(not(unix))]
     {
         let mut candidates: Vec<Command> = Vec::new();
-        if let Some(p) = preferred.filter(|p| !p.trim().is_empty()) {
+        #[cfg(windows)]
+        if let Some(p) = preferred {
+            use std::os::windows::process::CommandExt;
+            // The chosen terminal, with its own working-directory flag when it has one. A
+            // console program (pwsh, cmd) gets a window of its own.
+            let mut c = Command::new(p);
+            c.args(expand_args(terminals::windows_dir_args(p).unwrap_or_default(), dir));
+            c.current_dir(dir).creation_flags(CREATE_NEW_CONSOLE);
+            return spawn_detached(c, "open_terminal", dir);
+        }
+        #[cfg(not(windows))]
+        if let Some(p) = preferred {
             let mut c = Command::new(p);
             c.current_dir(dir);
             candidates.push(c);
@@ -406,7 +448,6 @@ pub fn open_terminal_at(dir: &Path, preferred: Option<&str>) -> FsResult<()> {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
             let mut wt = Command::new("wt.exe");
             wt.arg("-d").arg(dir).current_dir(dir);
             candidates.push(wt);
@@ -426,6 +467,10 @@ pub fn open_terminal_at(dir: &Path, preferred: Option<&str>) -> FsResult<()> {
         Err(last_err.unwrap_or_else(|| FsError::unsupported("open_terminal", Some(dir))))
     }
 }
+
+/// A console program started with this flag gets a console window of its own.
+#[cfg(windows)]
+const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 
 /// Quote `s` as a PowerShell single-quoted string literal. PowerShell treats the
 /// typographic quotes `‘ ’ ‚ ‛` exactly like `'`, so every one of them is doubled too;

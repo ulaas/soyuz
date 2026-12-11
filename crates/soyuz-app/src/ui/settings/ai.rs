@@ -15,7 +15,7 @@ use soyuz_core::config::{
 };
 
 use super::widgets::{
-    code, dd, dropdown, group, matches, number, segmented, small_button, subheading, switch, text_choice,
+    code, dd, dropdown, group, group_adv, matches, number, segmented, small_button, subheading, switch, text_choice,
 };
 use crate::app::SoyuzApp;
 use crate::services::ai_service::{self, KeyStatus, Wake};
@@ -344,7 +344,7 @@ fn general(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             (tr!("settings-ai-fast-model"), tr!("settings-ai-fast-model-desc"), "fast", &mut d.tasks.fast),
             (tr!("settings-ai-strong-model"), tr!("settings-ai-strong-model-desc"), "strong", &mut d.tasks.strong),
         ] {
-            r.row_kw(label, desc, "per task routing", |ui| {
+            r.adv().row_kw(label, desc, "per task routing", |ui| {
                 task_model(ui, id, task, &names, &kinds, default_kind);
             });
         }
@@ -367,7 +367,7 @@ fn general(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     t.lines().map(str::trim).filter(|l| !l.is_empty()).map(std::path::PathBuf::from).collect();
             }
         });
-        r.block(tr!("settings-ai-blocked"), tr!("settings-ai-blocked-desc"), |ui| {
+        r.adv().block(tr!("settings-ai-blocked"), tr!("settings-ai-blocked-desc"), |ui| {
             let t = s.ai.blocked_text.get_or_insert_with(|| d.scope.blocked.join("\n"));
             if ui
                 .add(
@@ -381,14 +381,19 @@ fn general(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 d.scope.blocked = t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect();
             }
         });
-        r.row_kw(tr!("settings-ai-sensitive"), tr!("settings-ai-sensitive-desc"), "security secrets override", |ui| {
-            switch(ui, &mut d.scope.allow_sensitive);
-        });
-        r.row(tr!("settings-ai-read-limit"), tr!("settings-ai-read-limit-desc"), |ui| {
+        r.adv().row_kw(
+            tr!("settings-ai-sensitive"),
+            tr!("settings-ai-sensitive-desc"),
+            "security secrets override",
+            |ui| {
+                switch(ui, &mut d.scope.allow_sensitive);
+            },
+        );
+        r.adv().row(tr!("settings-ai-read-limit"), tr!("settings-ai-read-limit-desc"), |ui| {
             number(ui, &mut d.scope.max_read_kib, 16..=4096, " KiB");
         });
     });
-    any |= group(ui, q, CTX, tr!("settings-ai-network"), |r| {
+    any |= group_adv(ui, q, CTX, tr!("settings-ai-network"), |r| {
         r.row(tr!("settings-ai-timeout"), tr!("settings-ai-timeout-desc"), |ui| {
             number(ui, &mut d.request_timeout_secs, 5..=600, " s");
         });
@@ -432,38 +437,43 @@ fn agent_settings(ui: &mut Ui, d: &mut Ai, q: &str) -> bool {
                 ],
             );
         });
-        r.row_kw(tr!("settings-ai-steps"), tr!("settings-ai-steps-desc"), "limit", |ui| {
+        r.adv().row_kw(tr!("settings-ai-steps"), tr!("settings-ai-steps-desc"), "limit", |ui| {
             number(ui, &mut a.max_steps, 1..=200, "");
         });
-        r.row_kw(tr!("settings-ai-token-budget"), tr!("settings-ai-token-budget-desc"), "limit tokens", |ui| {
+        r.adv().row_kw(tr!("settings-ai-token-budget"), tr!("settings-ai-token-budget-desc"), "limit tokens", |ui| {
             number(ui, &mut a.token_budget, 0..=50_000_000, "");
         });
-        r.row_kw(tr!("settings-ai-time-limit"), tr!("settings-ai-time-limit-desc"), "limit timeout", |ui| {
+        r.adv().row_kw(tr!("settings-ai-time-limit"), tr!("settings-ai-time-limit-desc"), "limit timeout", |ui| {
             number(ui, &mut a.time_limit_secs, 10..=86_400, " s");
         });
-        r.row_kw(tr!("settings-ai-auto-reads"), tr!("settings-ai-auto-reads-desc"), "limit list search", |ui| {
+        r.adv().row_kw(tr!("settings-ai-auto-reads"), tr!("settings-ai-auto-reads-desc"), "limit list search", |ui| {
             number(ui, &mut a.max_auto_reads, 1..=1000, "");
         });
-        r.row_kw(tr!("settings-ai-compact"), tr!("settings-ai-compact-desc"), "context window", |ui| {
+        r.adv().row_kw(tr!("settings-ai-compact"), tr!("settings-ai-compact-desc"), "context window", |ui| {
             number(ui, &mut a.compact_after_kib, 8..=4096, " KiB");
         });
-        r.row_kw(tr!("settings-ai-keep-recent"), tr!("settings-ai-keep-recent-desc"), "context", |ui| {
+        r.adv().row_kw(tr!("settings-ai-keep-recent"), tr!("settings-ai-keep-recent-desc"), "context", |ui| {
             number(ui, &mut a.keep_recent_results, 0..=100, "");
         });
-        r.row_kw(tr!("settings-ai-listing"), tr!("settings-ai-listing-desc"), "listing context", |ui| {
+        r.adv().row_kw(tr!("settings-ai-listing"), tr!("settings-ai-listing-desc"), "listing context", |ui| {
             number(ui, &mut a.listing_entries, 0..=2000, "");
         });
-        r.row_kw(tr!("settings-ai-confirm-cost"), tr!("settings-ai-confirm-cost-desc"), "cost estimate price", |ui| {
-            let name = super::widgets::row_label(ui);
-            let dv = ui.add(
-                egui::DragValue::new(&mut a.confirm_cost_usd)
-                    .range(0.0..=1000.0)
-                    .speed(0.05)
-                    .prefix("$ ")
-                    .max_decimals(2),
-            );
-            super::widgets::named(&dv, &name);
-        });
+        r.adv().row_kw(
+            tr!("settings-ai-confirm-cost"),
+            tr!("settings-ai-confirm-cost-desc"),
+            "cost estimate price",
+            |ui| {
+                let name = super::widgets::row_label(ui);
+                let dv = ui.add(
+                    egui::DragValue::new(&mut a.confirm_cost_usd)
+                        .range(0.0..=1000.0)
+                        .speed(0.05)
+                        .prefix("$ ")
+                        .max_decimals(2),
+                );
+                super::widgets::named(&dv, &name);
+            },
+        );
         r.row_kw(
             tr!("settings-ai-redact"),
             tr!("settings-ai-redact-desc"),
@@ -472,7 +482,7 @@ fn agent_settings(ui: &mut Ui, d: &mut Ai, q: &str) -> bool {
                 switch(ui, &mut a.redact_cloud);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-ai-name-excerpt"),
             tr!("settings-ai-name-excerpt-desc"),
             "rename suggest names contents excerpt",
@@ -480,7 +490,7 @@ fn agent_settings(ui: &mut Ui, d: &mut Ai, q: &str) -> bool {
                 number(ui, &mut a.name_excerpt_chars, 0..=20_000, &format!(" {}", tr!("settings-unit-chars")));
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-ai-vision-px"),
             tr!("settings-ai-vision-px-desc"),
             "rename suggest names vision image photo",
@@ -488,9 +498,14 @@ fn agent_settings(ui: &mut Ui, d: &mut Ai, q: &str) -> bool {
                 number(ui, &mut a.vision_max_px, 0..=2048, " px");
             },
         );
-        r.row_kw(tr!("settings-ai-name-files"), tr!("settings-ai-name-files-desc"), "rename suggest names", |ui| {
-            number(ui, &mut a.name_max_files, 1..=500, "");
-        });
+        r.adv().row_kw(
+            tr!("settings-ai-name-files"),
+            tr!("settings-ai-name-files-desc"),
+            "rename suggest names",
+            |ui| {
+                number(ui, &mut a.name_max_files, 1..=500, "");
+            },
+        );
     });
     any |= group(ui, q, CTX, tr!("settings-ai-folders"), |r| {
         r.block(tr!("settings-ai-per-folder"), tr!("settings-ai-per-folder-desc"), |ui| {
@@ -1029,7 +1044,7 @@ fn prices(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
     let mut remove = None;
     let mut add = false;
     let mut reset = false;
-    let drawn = group(ui, q, CTX, tr!("settings-ai-prices"), |r| {
+    let drawn = group_adv(ui, q, CTX, tr!("settings-ai-prices"), |r| {
         r.block(tr!("settings-ai-price-table"), tr!("settings-ai-price-table-desc"), |ui| {
             egui::Grid::new("ai_prices").num_columns(6).spacing([8.0, 4.0]).show(ui, |ui| {
                 for h in [

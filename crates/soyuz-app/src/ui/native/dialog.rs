@@ -15,6 +15,8 @@ use crate::theme::{icons, palette};
 
 /// Height of the dialog title bar (points).
 pub const TITLE_H: f32 = 40.0;
+/// Smallest gap between the window edge and the title bar's icon / title (points).
+const TITLE_INSET: f32 = 16.0;
 
 /// Remembered per dialog kind for this session.
 #[derive(Clone, Copy, Default)]
@@ -63,6 +65,9 @@ pub struct DialogWindow<'a> {
     /// Body margin (points).
     pub margin: f32,
     pub fill: Color32,
+    /// Draw the icon and the title in the title bar (`false`: the body shows them itself,
+    /// e.g. Settings; the window still carries the title for the OS and screen readers).
+    pub show_title: bool,
 }
 
 impl<'a> DialogWindow<'a> {
@@ -77,6 +82,7 @@ impl<'a> DialogWindow<'a> {
             resizable: None,
             margin: 20.0,
             fill: Color32::TRANSPARENT,
+            show_title: true,
         }
     }
 
@@ -122,6 +128,7 @@ impl<'a> DialogWindow<'a> {
 
         let (title, icon, alert, margin, width, resizable, kind) =
             (self.title, self.icon, self.alert, self.margin, self.width, self.resizable.is_some(), self.kind);
+        let show_title = self.show_title;
         let out = super::show(ctx, vp, &place, |ui| {
             let ctx = ui.ctx().clone();
             let full = ctx.content_rect();
@@ -140,20 +147,24 @@ impl<'a> DialogWindow<'a> {
             if drag.drag_started_by(egui::PointerButton::Primary) {
                 ctx.send_viewport_cmd(ViewportCommand::StartDrag);
             }
-            let mut x = bar.left() + margin;
-            if let Some(g) = icon {
-                ui.painter().text(pos2(x, bar.center().y), Align2::LEFT_CENTER, g, icons::font(17.0), p.accent);
-                x += 26.0;
+            if show_title {
+                // A body without a margin of its own (edge-to-edge content) still gets an
+                // inset here: the icon must not touch the window edge.
+                let mut x = bar.left() + margin.max(TITLE_INSET);
+                if let Some(g) = icon {
+                    ui.painter().text(pos2(x, bar.center().y), Align2::LEFT_CENTER, g, icons::font(17.0), p.accent);
+                    x += 26.0;
+                }
+                let fg = if focused { p.text_primary } else { p.text_secondary };
+                let galley = crate::ui::widgets::trunc_galley(
+                    ui.painter(),
+                    title,
+                    crate::theme::font::semibold(15.0),
+                    fg,
+                    (close_r.left() - x - 8.0).max(20.0),
+                );
+                ui.painter().galley(pos2(x, bar.center().y - galley.size().y / 2.0), galley, fg);
             }
-            let fg = if focused { p.text_primary } else { p.text_secondary };
-            let galley = crate::ui::widgets::trunc_galley(
-                ui.painter(),
-                title,
-                crate::theme::font::semibold(15.0),
-                fg,
-                (close_r.left() - x - 8.0).max(20.0),
-            );
-            ui.painter().galley(pos2(x, bar.center().y - galley.size().y / 2.0), galley, fg);
             let mut close =
                 crate::ui::titlebar::caption_close(ui, close_r, Id::unique("soyuz.dialog.close"), focused, true)
                     .clicked();

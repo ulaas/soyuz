@@ -5,7 +5,7 @@ use egui::{Align2, Color32, CornerRadius, Rect, RichText, Sense, Stroke, StrokeK
 use soyuz_core::SizeStyle;
 use soyuz_core::config::{Backdrop, FallbackFonts, IconStyle, NameTruncation};
 
-use super::widgets::{color_swatch, group, number, segmented, small_button, switch, to_hex};
+use super::widgets::{color_swatch, group, group_adv, number, segmented, small_button, switch, to_hex};
 use crate::app::SoyuzApp;
 use crate::theme::icons::ph;
 use crate::theme::tokens::parse_hex;
@@ -115,7 +115,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.appearance.reduced_motion);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-kinetic"),
             tr!("settings-appearance-kinetic-desc"),
             "scroll momentum inertia coast flick touch trackpad",
@@ -123,7 +123,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.appearance.kinetic_scrolling);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-rubber-band"),
             tr!("settings-appearance-rubber-band-desc"),
             "scroll bounce overscroll elastic edge trackpad touch",
@@ -131,7 +131,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.appearance.rubber_band);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-toast-time"),
             tr!("settings-appearance-toast-time-desc"),
             "notification toast duration timeout",
@@ -139,7 +139,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.appearance.toast_time_scale, 0.1..=5.0, "×");
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-merge-toasts"),
             tr!("settings-appearance-merge-toasts-desc"),
             "notification toast merge group combine progress undo",
@@ -168,7 +168,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.block(tr!("settings-appearance-density"), tr!("settings-appearance-density-desc"), |ui| {
             super::density_gallery::gallery(ui, &mut d.appearance.density);
         });
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-list-end-space"),
             tr!("settings-appearance-list-end-space-desc"),
             "blank empty padding bottom right-click context menu new folder",
@@ -176,7 +176,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.appearance.list_end_space, 0..=400, " px");
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-name-truncation"),
             tr!("settings-appearance-name-truncation-desc"),
             "truncate ellipsis long name extension cut middle",
@@ -192,7 +192,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 );
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-name-tooltips"),
             tr!("settings-appearance-name-tooltips-desc"),
             "tooltip hover full name truncated",
@@ -225,7 +225,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 }
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-fallback"),
             tr!("settings-appearance-fallback-desc"),
             "cjk chinese japanese korean emoji tofu glyph unicode font fallback",
@@ -241,7 +241,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 );
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-color-emoji"),
             tr!("settings-appearance-color-emoji-desc"),
             "emoji colour color monochrome symbol segoe noto",
@@ -309,7 +309,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.appearance.pdf_thumbnails);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-model-thumbs"),
             tr!("settings-appearance-model-thumbs-desc"),
             "3d model mesh stl obj ply 3mf gltf glb off render",
@@ -317,7 +317,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.appearance.model_thumbnails);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-drawing-thumbs"),
             tr!("settings-appearance-drawing-thumbs-desc"),
             "cad dxf dwg drawing autocad plan",
@@ -325,7 +325,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.appearance.drawing_thumbnails);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-program-icons"),
             tr!("settings-appearance-program-icons-desc"),
             "exe program application icon executable",
@@ -334,7 +334,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
         if cfg!(windows) {
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-appearance-os-thumbs"),
                 tr!("settings-appearance-os-thumbs-desc"),
                 "thumbcache explorer windows cache video",
@@ -343,7 +343,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 },
             );
         } else if cfg!(target_os = "linux") {
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-appearance-os-thumbs-linux"),
                 tr!("settings-appearance-os-thumbs-desc-linux"),
                 "thumbcache freedesktop thumbnails cache video",
@@ -351,7 +351,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     switch(ui, &mut d.appearance.os_thumbnail_cache);
                 },
             );
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-appearance-write-os-thumbs"),
                 tr!("settings-appearance-write-os-thumbs-desc"),
                 "thumbcache freedesktop thumbnails cache write share nautilus dolphin",
@@ -360,7 +360,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 },
             );
         }
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-gpu-backend"),
             tr!("settings-appearance-gpu-backend-desc"),
             "renderer graphics gpu direct3d dx12 vulkan opengl wgpu driver",
@@ -386,7 +386,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 super::widgets::choice(ui, "gpu_backend", &mut d.performance.gpu_backend, &items, 190.0);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-gpu-memory"),
             tr!("settings-appearance-gpu-memory-desc"),
             "ram memory vram gpu graphics allocator low performance",
@@ -404,7 +404,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 super::widgets::choice(ui, "gpu_memory", &mut d.performance.gpu_memory, &items, 190.0);
             },
         );
-        r.row_kw(
+        r.adv().row_kw(
             tr!("settings-appearance-thumb-cache"),
             tr!("settings-appearance-thumb-cache-desc"),
             "cache thumbs disk storage",
@@ -423,7 +423,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.appearance.thumbnail_size, 32..=256, " px");
             },
         );
-        r.row(tr!("settings-appearance-sidebar-width"), "", |ui| {
+        r.adv().row(tr!("settings-appearance-sidebar-width"), "", |ui| {
             number(ui, &mut d.appearance.sidebar_width, 160.0..=420.0, " px");
         });
     });
@@ -455,7 +455,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     );
                 },
             );
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-appearance-snap"),
                 tr!("settings-appearance-snap-desc"),
                 "snap maximize layouts flyout",
@@ -463,7 +463,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     switch(ui, &mut d.appearance.snap_layouts);
                 },
             );
-            r.row_kw(
+            r.adv().row_kw(
                 tr!("settings-appearance-native-dialogs"),
                 tr!("settings-appearance-native-dialogs-desc"),
                 "native dialogs windows popup menus monitor outside clipped",
@@ -473,7 +473,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             );
         }
     });
-    any |= group(ui, q, ctx, tr!("settings-appearance-theme-colors"), |r| {
+    any |= group_adv(ui, q, ctx, tr!("settings-appearance-theme-colors"), |r| {
         r.block("", tr!("settings-appearance-theme-colors-desc"), |ui| {
             let mut reset_all = false;
             ui.horizontal(|ui| {
