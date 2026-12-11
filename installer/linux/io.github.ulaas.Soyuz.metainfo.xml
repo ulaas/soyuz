@@ -87,6 +87,14 @@
   </requires>
 
   <releases>
+    <release version="0.8.15" date="2026-12-11" type="development">
+      <description>
+        <p>Settings, Terminal, External terminal: pick the terminal program that "Open
+          terminal here" starts, from the ones found on this computer or a custom one. The
+          Settings window has a Simple / Advanced switch: Simple shows the everyday
+          settings, and a search still finds the rest.</p>
+      </description>
+    </release>
     <release version="0.8.14" date="2026-12-11" type="development">
       <description>
         <p>A failing or hung drive no longer stalls This PC: drives are read in the background
