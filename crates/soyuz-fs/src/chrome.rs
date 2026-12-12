@@ -107,10 +107,11 @@ pub fn set_backdrop(hwnd: isize, kind: Backdrop) -> bool {
     }
 }
 
-/// Install the window subclass (call on the window thread): the Snap Layouts hit test
-/// (active once [`set_max_button_rect`] publishes a rect) and, with `backdrop`, a black
-/// GDI background so an extended frame shows the system backdrop. `wake` runs when the
-/// OS-level maximize button changes state.
+/// Install the window subclass on `hwnd` (call on the window thread; once per window, a
+/// repeated call keeps the first): the Snap Layouts hit test (active once
+/// [`set_max_button_rect`] publishes a rect) and, with `backdrop`, a black GDI background
+/// so an extended frame shows the system backdrop. `wake` runs when the window's
+/// OS-level maximize button changes state. Each window has its own state.
 pub fn install_window_hooks(hwnd: isize, backdrop: bool, wake: Box<dyn Fn() + Send + Sync>) -> bool {
     #[cfg(windows)]
     {
@@ -123,23 +124,26 @@ pub fn install_window_hooks(hwnd: isize, backdrop: bool, wake: Box<dyn Fn() + Se
     }
 }
 
-/// The maximize button rect in client pixels `[left, top, right, bottom]`; `None` turns
-/// the hit test off (e.g. while a different chrome is active).
-pub fn set_max_button_rect(rect: Option<[i32; 4]>) {
+/// The maximize button rect of window `hwnd` in client pixels `[left, top, right,
+/// bottom]`; `None` turns the hit test off (e.g. while a different chrome is active).
+/// No-op for a window without [`install_window_hooks`].
+pub fn set_max_button_rect(hwnd: isize, rect: Option<[i32; 4]>) {
     #[cfg(windows)]
-    crate::sys::windows::chrome::set_max_button_rect(rect);
+    crate::sys::windows::chrome::set_max_button_rect(hwnd, rect);
     #[cfg(not(windows))]
-    let _ = rect;
+    let _ = (hwnd, rect);
 }
 
-/// State of the OS-level maximize button: `(hovered, pressed, clicked since last call)`.
-pub fn max_button_state() -> (bool, bool, bool) {
+/// State of the OS-level maximize button of window `hwnd`: `(hovered, pressed, clicked
+/// since last call)`.
+pub fn max_button_state(hwnd: isize) -> (bool, bool, bool) {
     #[cfg(windows)]
     {
-        crate::sys::windows::chrome::max_button_state()
+        crate::sys::windows::chrome::max_button_state(hwnd)
     }
     #[cfg(not(windows))]
     {
+        let _ = hwnd;
         (false, false, false)
     }
 }

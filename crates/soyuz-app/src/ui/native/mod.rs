@@ -223,10 +223,17 @@ pub fn hwnd_of(ctx: &Context, vp: ViewportId) -> Option<isize> {
     let (outer, ppp) = ctx.input_for(vp, |i| (i.viewport().outer_rect, i.pixels_per_point));
     let outer = outer?;
     let want = [outer.left() * ppp, outer.top() * ppp, outer.right() * ppp, outer.bottom() * ppp];
+    let main = crate::ui::native_chrome::main_hwnd();
     let ours: Vec<isize> = with_reg(|r| r.slots.values().map(|s| s.hwnd).chain(r.known.values().copied()).collect());
-    let h = owned::thread_windows().into_iter().filter(|h| !ours.contains(h) && owned::is_visible(*h)).find(|h| {
-        owned::window_rect(*h).is_some_and(|r| r.iter().zip(want).all(|(a, b)| (*a as f32 - b).abs() <= 3.0))
-    })?;
+    let mut found = owned::thread_windows().into_iter().filter(|h| {
+        *h != main
+            && !ours.contains(h)
+            && owned::is_visible(*h)
+            && owned::window_rect(*h).is_some_and(|r| r.iter().zip(want).all(|(a, b)| (*a as f32 - b).abs() <= 3.0))
+    });
+    // Two windows on the same rect (both maximized on one monitor): don't guess; a later
+    // call, once they differ, settles it.
+    let (Some(h), None) = (found.next(), found.next()) else { return None };
     with_reg(|r| r.known.insert(vp, h));
     Some(h)
 }

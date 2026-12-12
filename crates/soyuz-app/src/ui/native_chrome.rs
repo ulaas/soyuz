@@ -21,6 +21,8 @@ pub const DWM_CORNER_RADIUS: u8 = 8;
 static HWND: AtomicIsize = AtomicIsize::new(0);
 static BACKDROP_ACTIVE: AtomicBool = AtomicBool::new(false);
 static SNAP_ACTIVE: AtomicBool = AtomicBool::new(false);
+/// `[appearance] snap_layouts` applies (custom title bar on Windows 11), read at startup.
+static SNAP_WANTED: AtomicBool = AtomicBool::new(false);
 static RESTORE_MAXIMIZED: AtomicBool = AtomicBool::new(false);
 static WIN11: OnceLock<bool> = OnceLock::new();
 
@@ -44,7 +46,7 @@ pub fn backdrop_active() -> bool {
     BACKDROP_ACTIVE.load(Ordering::Relaxed)
 }
 
-/// The OS draws the maximize button state (Snap Layouts subclass installed).
+/// The OS draws the main window's maximize button state (Snap Layouts subclass installed).
 pub fn snap_active() -> bool {
     SNAP_ACTIVE.load(Ordering::Relaxed)
 }
@@ -89,6 +91,7 @@ pub fn init(cc: &eframe::CreationContext<'_>, config: &Config, transparent: bool
         }
     }
     let snap = config.appearance.snap_layouts && config.appearance.custom_titlebar && is_windows_11();
+    SNAP_WANTED.store(snap, Ordering::Relaxed);
     if snap || backdrop_active() {
         let ctx = cc.egui_ctx.clone();
         let ok =
@@ -142,12 +145,11 @@ pub fn sync_theme(ctx: &Context) {
     }
 }
 
-/// Publish the maximize button rect (`None`: no own controls this frame) and return the
-/// OS-side `(hovered, pressed, clicked)` state.
+/// Publish the maximize button rect of the current window (`None`: no own controls this
+/// frame) and return the OS-side `(hovered, pressed, clicked)` state. A secondary window
+/// gets its Snap Layouts subclass here, the first time its native window is found.
 pub fn max_button(ctx: &Context, rect: Option<Rect>, enabled: bool) -> (bool, bool, bool) {
-    if !snap_active() {
-        return (false, false, false);
-    }
+    let Some(hwnd) = snap_hwnd(ctx) else { return (false, false, false) };
     let ppp = ctx.pixels_per_point();
     let px = rect.filter(|_| enabled).map(|r| {
         [
@@ -157,6 +159,30 @@ pub fn max_button(ctx: &Context, rect: Option<Rect>, enabled: bool) -> (bool, bo
             (r.bottom() * ppp).round() as i32,
         ]
     });
-    soyuz_fs::chrome::set_max_button_rect(px);
-    soyuz_fs::chrome::max_button_state()
+    soyuz_fs::chrome::set_max_button_rect(hwnd, px);
+    soyuz_fs::chrome::max_button_state(hwnd)
+}
+
+/// The native window of the current viewport when it has (or now gets) the Snap Layouts
+/// subclass.
+fn snap_hwnd(ctx: &Context) -> Option<isize> {
+    let vp = ctx.viewport_id();
+    if vp == egui::ViewportId::ROOT {
+        return snap_active().then(main_hwnd);
+    }
+    if !SNAP_WANTED.load(Ordering::Relaxed) {
+        return None;
+    }
+    // Only the app's own windows: native dialogs and popup menus have no maximize button.
+    let hwnd = crate::ui::native::hwnd_of(ctx, vp)?;
+    let repaint = ctx.clone();
+    let ok = soyuz_fs::chrome::install_window_hooks(
+        hwnd,
+        false,
+        Box::new(move || {
+            repaint.request_repaint_of(egui::ViewportId::ROOT);
+            repaint.request_repaint_of(vp);
+        }),
+    );
+    ok.then_some(hwnd)
 }

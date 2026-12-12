@@ -273,7 +273,7 @@ pub fn show(root: &mut Ui, app: &mut SoyuzApp) {
         .inner;
     if chrome.own_frame() {
         controls(&ctx, lay.controls, ws);
-    } else if ctx.viewport_id() == egui::ViewportId::ROOT {
+    } else {
         crate::ui::native_chrome::max_button(&ctx, None, false);
     }
 }
@@ -407,12 +407,8 @@ fn controls(ctx: &Context, rect: Rect, ws: WindowState) {
             let [rmin, rmax, rclose] = control_rects(rect);
             // Snap Layouts: the OS owns the maximize button's hit test, so its hover /
             // press / click arrive from the window subclass instead of egui.
-            // (Only the main window has the Snap Layouts window subclass.)
-            let (os_hover, os_pressed, os_click) = if ctx.viewport_id() == egui::ViewportId::ROOT {
-                crate::ui::native_chrome::max_button(ctx, Some(rmax), true)
-            } else {
-                (false, false, false)
-            };
+            // Every app window has its own Snap Layouts window subclass.
+            let (os_hover, os_pressed, os_click) = crate::ui::native_chrome::max_button(ctx, Some(rmax), true);
 
             let floating = !ws.maximized && !ws.fullscreen;
             let close_radius = close_corner(crate::ui::native_chrome::is_windows_11(), floating);

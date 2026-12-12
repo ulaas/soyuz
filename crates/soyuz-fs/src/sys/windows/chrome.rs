@@ -7,10 +7,11 @@
 //! ntdll entry points are resolved at run time with `GetProcAddress`, so a missing export
 //! degrades to "feature unavailable" instead of failing to start.
 
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::mem::{size_of, transmute, zeroed};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute};
@@ -236,31 +237,41 @@ fn comctl() -> Option<&'static Comctl> {
     .as_ref()
 }
 
-/// Maximize button rect in client pixels (left, top, right, bottom); `ENABLED` gates it.
-static RECT: [AtomicI32; 4] = [AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0)];
-static ENABLED: AtomicBool = AtomicBool::new(false);
-/// Erase the GDI surface to black so an extended DWM frame (system backdrop) shows.
-static BLACK_BG: AtomicBool = AtomicBool::new(false);
-static HOVER: AtomicBool = AtomicBool::new(false);
-static PRESSED: AtomicBool = AtomicBool::new(false);
-static CLICKED: AtomicBool = AtomicBool::new(false);
-static WAKE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+/// Per-window state of the subclass. One `Arc` is handed to the subclass as its
+/// reference data (freed on `WM_NCDESTROY`), one sits in [`windows`] for the API side.
+struct WinState {
+    /// Maximize button rect in client pixels (left, top, right, bottom); `enabled` gates it.
+    rect: [AtomicI32; 4],
+    enabled: AtomicBool,
+    /// Erase the GDI surface to black so an extended DWM frame (system backdrop) shows.
+    black_bg: bool,
+    hover: AtomicBool,
+    pressed: AtomicBool,
+    clicked: AtomicBool,
+    wake: Box<dyn Fn() + Send + Sync>,
+}
 
-fn wake() {
-    if let Some(w) = WAKE.get() {
-        w();
+impl WinState {
+    fn set_flag(&self, flag: &AtomicBool, v: bool) {
+        if flag.swap(v, Ordering::Relaxed) != v {
+            (self.wake)();
+        }
+    }
+
+    fn in_rect(&self, x: i32, y: i32) -> bool {
+        let r = |i: usize| self.rect[i].load(Ordering::Relaxed);
+        x >= r(0) && x < r(2) && y >= r(1) && y < r(3)
     }
 }
 
-fn set_flag(flag: &AtomicBool, v: bool) {
-    if flag.swap(v, Ordering::Relaxed) != v {
-        wake();
-    }
+/// Windows with the subclass installed, by `HWND`.
+fn windows() -> &'static Mutex<HashMap<isize, Arc<WinState>>> {
+    static W: OnceLock<Mutex<HashMap<isize, Arc<WinState>>>> = OnceLock::new();
+    W.get_or_init(Default::default)
 }
 
-fn in_rect(x: i32, y: i32) -> bool {
-    let r = |i: usize| RECT[i].load(Ordering::Relaxed);
-    x >= r(0) && x < r(2) && y >= r(1) && y < r(3)
+fn state_of(hwnd: isize) -> Option<Arc<WinState>> {
+    windows().lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&hwnd).cloned()
 }
 
 unsafe extern "system" fn subclass_proc(
@@ -269,13 +280,19 @@ unsafe extern "system" fn subclass_proc(
     wparam: WPARAM,
     lparam: LPARAM,
     _id: usize,
-    _data: usize,
+    data: usize,
 ) -> LRESULT {
     let Some(c) = comctl() else { return 0 };
     // SAFETY: forwarding the message we were given to the next window procedure.
     let next = || unsafe { (c.def)(hwnd, msg, wparam, lparam) };
+    if data == 0 {
+        return next();
+    }
+    // SAFETY: `data` is the `Arc<WinState>` pointer `install_subclass` leaked for this
+    // window; it stays alive until the `WM_NCDESTROY` arm below takes it back.
+    let st = unsafe { &*(data as *const WinState) };
     match msg {
-        WM_ERASEBKGND if BLACK_BG.load(Ordering::Relaxed) => {
+        WM_ERASEBKGND if st.black_bg => {
             // SAFETY: zeroed RECT is valid; `wparam` is the HDC DefWindowProc handed us.
             unsafe {
                 let mut rc = zeroed();
@@ -286,17 +303,17 @@ unsafe extern "system" fn subclass_proc(
         }
         // With the frame extended over the client area DWM would draw its own caption
         // buttons for a WS_SYSMENU window; keep the style off while the backdrop is on.
-        WM_STYLECHANGING if BLACK_BG.load(Ordering::Relaxed) && wparam as i32 == GWL_STYLE => {
+        WM_STYLECHANGING if st.black_bg && wparam as i32 == GWL_STYLE => {
             // SAFETY: for WM_STYLECHANGING, lparam points to a live STYLESTRUCT.
             unsafe { (*(lparam as *mut STYLESTRUCT)).styleNew &= !WS_SYSMENU };
             next()
         }
         WM_NCHITTEST => {
             let r = next();
-            if r == HTCLIENT as LRESULT && ENABLED.load(Ordering::Relaxed) {
+            if r == HTCLIENT as LRESULT && st.enabled.load(Ordering::Relaxed) {
                 let mut pt = POINT { x: (lparam & 0xFFFF) as i16 as i32, y: ((lparam >> 16) & 0xFFFF) as i16 as i32 };
                 // SAFETY: valid window handle and a live POINT.
-                if unsafe { ScreenToClient(hwnd, &mut pt) } != 0 && in_rect(pt.x, pt.y) {
+                if unsafe { ScreenToClient(hwnd, &mut pt) } != 0 && st.in_rect(pt.x, pt.y) {
                     return HTMAXBUTTON as LRESULT;
                 }
             }
@@ -304,9 +321,9 @@ unsafe extern "system" fn subclass_proc(
         }
         WM_NCMOUSEMOVE => {
             let over = wparam == HTMAXBUTTON as WPARAM;
-            set_flag(&HOVER, over);
+            st.set_flag(&st.hover, over);
             if !over {
-                set_flag(&PRESSED, false);
+                st.set_flag(&st.pressed, false);
             } else {
                 let mut tme = TRACKMOUSEEVENT {
                     cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
@@ -320,49 +337,71 @@ unsafe extern "system" fn subclass_proc(
             next()
         }
         WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if wparam == HTMAXBUTTON as WPARAM => {
-            set_flag(&PRESSED, true);
+            st.set_flag(&st.pressed, true);
             0
         }
         WM_NCLBUTTONUP if wparam == HTMAXBUTTON as WPARAM => {
-            if PRESSED.swap(false, Ordering::Relaxed) {
-                CLICKED.store(true, Ordering::Relaxed);
+            if st.pressed.swap(false, Ordering::Relaxed) {
+                st.clicked.store(true, Ordering::Relaxed);
             }
-            wake();
+            (st.wake)();
             0
         }
         WM_NCMOUSELEAVE => {
-            set_flag(&HOVER, false);
-            set_flag(&PRESSED, false);
+            st.set_flag(&st.hover, false);
+            st.set_flag(&st.pressed, false);
             next()
         }
         WM_MOUSEMOVE => {
-            set_flag(&HOVER, false);
+            st.set_flag(&st.hover, false);
             next()
         }
         WM_NCDESTROY => {
-            ENABLED.store(false, Ordering::Relaxed);
+            windows().lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&(hwnd as isize));
             // SAFETY: removing the subclass we installed on this window.
             unsafe { (c.remove)(hwnd, Some(subclass_proc), SUBCLASS_ID) };
-            next()
+            let r = next();
+            // SAFETY: takes back the reference `install_subclass` leaked; the subclass is
+            // gone, so nothing reads `data` after this.
+            drop(unsafe { Arc::from_raw(data as *const WinState) });
+            r
         }
         _ => next(),
     }
 }
 
 /// Install the maximize-button hit-test subclass on `hwnd` (call on the window's
-/// thread). `wake` is called (from the window thread) when the hover / pressed state
-/// changes or the button is clicked. Returns false when comctl32's subclass API is
-/// unavailable.
+/// thread). `wake` is called (from the window thread) when the window's hover / pressed
+/// state changes or its button is clicked. A window that already has it keeps its first
+/// one. Returns false when comctl32's subclass API is unavailable.
 pub(crate) fn install_subclass(hwnd: isize, black_bg: bool, wake_fn: Box<dyn Fn() + Send + Sync>) -> bool {
     let Some(c) = comctl() else { return false };
     if hwnd == 0 {
         return false;
     }
-    BLACK_BG.store(black_bg, Ordering::Relaxed);
-    let _ = WAKE.set(wake_fn);
-    // SAFETY: valid window handle of this thread; `subclass_proc` lives for the program.
-    let ok = unsafe { (c.set)(hwnd as HWND, Some(subclass_proc), SUBCLASS_ID, 0) != 0 };
-    if ok && black_bg {
+    if state_of(hwnd).is_some() {
+        return true;
+    }
+    let st = Arc::new(WinState {
+        rect: [AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0)],
+        enabled: AtomicBool::new(false),
+        black_bg,
+        hover: AtomicBool::new(false),
+        pressed: AtomicBool::new(false),
+        clicked: AtomicBool::new(false),
+        wake: wake_fn,
+    });
+    let data = Arc::into_raw(st.clone()) as usize;
+    // SAFETY: valid window handle of this thread; `subclass_proc` lives for the program
+    // and `data` stays valid until its WM_NCDESTROY.
+    let ok = unsafe { (c.set)(hwnd as HWND, Some(subclass_proc), SUBCLASS_ID, data) != 0 };
+    if !ok {
+        // SAFETY: the subclass was not installed, so this is the only owner of `data`.
+        drop(unsafe { Arc::from_raw(data as *const WinState) });
+        return false;
+    }
+    windows().lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(hwnd, st);
+    if black_bg {
         let hwnd = hwnd as HWND;
         // SAFETY: valid window handle of this thread; the style change goes through our
         // WM_STYLECHANGING filter; a null rect invalidates the whole client area.
@@ -381,29 +420,33 @@ pub(crate) fn install_subclass(hwnd: isize, black_bg: bool, wake_fn: Box<dyn Fn(
             InvalidateRect(hwnd, std::ptr::null(), 1);
         }
     }
-    ok
+    true
 }
 
-/// Update the maximize button rect in client pixels (`None` disables the hit test).
-pub(crate) fn set_max_button_rect(rect: Option<[i32; 4]>) {
+/// Update the maximize button rect of `hwnd` in client pixels (`None` disables the hit
+/// test). No-op for a window without the subclass.
+pub(crate) fn set_max_button_rect(hwnd: isize, rect: Option<[i32; 4]>) {
+    let Some(st) = state_of(hwnd) else { return };
     match rect {
         Some(r) => {
-            for (slot, v) in RECT.iter().zip(r) {
+            for (slot, v) in st.rect.iter().zip(r) {
                 slot.store(v, Ordering::Relaxed);
             }
-            ENABLED.store(true, Ordering::Relaxed);
+            st.enabled.store(true, Ordering::Relaxed);
         }
         None => {
-            ENABLED.store(false, Ordering::Relaxed);
-            HOVER.store(false, Ordering::Relaxed);
-            PRESSED.store(false, Ordering::Relaxed);
+            st.enabled.store(false, Ordering::Relaxed);
+            st.hover.store(false, Ordering::Relaxed);
+            st.pressed.store(false, Ordering::Relaxed);
         }
     }
 }
 
-/// `(hovered, pressed, clicked since the last call)` of the OS-level maximize button.
-pub(crate) fn max_button_state() -> (bool, bool, bool) {
-    (HOVER.load(Ordering::Relaxed), PRESSED.load(Ordering::Relaxed), CLICKED.swap(false, Ordering::Relaxed))
+/// `(hovered, pressed, clicked since the last call)` of the OS-level maximize button of
+/// `hwnd` (all false without the subclass).
+pub(crate) fn max_button_state(hwnd: isize) -> (bool, bool, bool) {
+    let Some(st) = state_of(hwnd) else { return (false, false, false) };
+    (st.hover.load(Ordering::Relaxed), st.pressed.load(Ordering::Relaxed), st.clicked.swap(false, Ordering::Relaxed))
 }
 
 #[cfg(test)]
