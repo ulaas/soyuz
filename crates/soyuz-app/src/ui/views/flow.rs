@@ -3,6 +3,7 @@
 //! cell) and a single interaction surface handles clicks, double-clicks, the context
 //! menu, rubber-band selection with auto-scroll and middle-click.
 
+use crate::theme::WindowAnim as _;
 use egui::{
     Align2, Color32, CornerRadius, CursorIcon, Id, Painter, PointerButton, Pos2, Rect, Response, ScrollArea, Sense,
     Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
@@ -120,7 +121,7 @@ pub fn show(ui: &mut Ui, rect: Rect, pane: &mut Pane, v: &mut ViewCtx<'_>, style
     let row_h = crate::theme::font::height(v.config.appearance.density.row_height(), 13.0);
     // Icon sizes glide between zoom levels; the layout follows the animated size.
     let zoom = if matches!(style, Style::Grid | Style::Gallery) {
-        ui.ctx().animate_value_with_time(
+        ui.ctx().anim_value(
             Id::unique(("soyuz.flow.zoom", pane.id.0)),
             f32::from(pane.view.zoom),
             crate::theme::anim(ui.ctx(), 0.16),

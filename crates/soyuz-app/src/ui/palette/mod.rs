@@ -4,6 +4,7 @@
 
 pub mod widgets;
 
+use crate::theme::WindowAnim as _;
 use egui::emath::TSTransform;
 use egui::{
     Align2, Color32, CornerRadius, Frame, Id, Key, LayerId, Margin, Modal, Modifiers, Order, Rect, RichText, Sense,
@@ -332,7 +333,7 @@ fn list(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette, width: f32) -> Option<(Exe
                 if !ui.is_rect_visible(outer) {
                     continue;
                 }
-                let sel_t = ui.ctx().animate_bool_with_time(
+                let sel_t = ui.ctx().anim_bool(
                     Id::unique(("soyuz.palette.row", i)),
                     is_sel,
                     crate::theme::anim(ui.ctx(), 0.08),

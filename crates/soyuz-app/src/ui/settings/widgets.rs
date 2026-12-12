@@ -2,6 +2,7 @@
 //! controls used in rows (switch, text segmented control, dropdown, number slider,
 //! text field, color swatch).
 
+use crate::theme::WindowAnim as _;
 use egui::{
     Align, Align2, Color32, Frame, Layout, Margin, Response, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2,
     vec2,
@@ -288,7 +289,7 @@ pub fn switch(ui: &mut Ui, on: &mut bool) -> Response {
     }
     let (label, state) = (row_label(ui), *on);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, state, &label));
-    let t = ui.ctx().animate_bool_with_time(resp.id, *on, crate::theme::anim(ui.ctx(), 0.12));
+    let t = ui.ctx().anim_bool(resp.id, *on, crate::theme::anim(ui.ctx(), 0.12));
     let bg = lerp_color(p.border_strong, p.accent, t);
     let r = crate::theme::tokens::radius::same(10);
     ui.painter().rect_filled(rect, r, bg);
@@ -334,8 +335,8 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T,
     let sel = options.iter().position(|(v, _)| v == value).unwrap_or(0);
     let id = ui.scope_id().with(("seg", rect.min.x as i32, rect.min.y as i32));
     let target_x: f32 = widths[..sel].iter().sum();
-    let x = ui.ctx().animate_value_with_time(id, target_x, crate::theme::anim(ui.ctx(), 0.14));
-    let w = ui.ctx().animate_value_with_time(id.with("w"), widths[sel], crate::theme::anim(ui.ctx(), 0.14));
+    let x = ui.ctx().anim_value(id, target_x, crate::theme::anim(ui.ctx(), 0.14));
+    let w = ui.ctx().anim_value(id.with("w"), widths[sel], crate::theme::anim(ui.ctx(), 0.14));
     let thumb = egui::Rect::from_min_size(pos2(rect.left() + 2.0 + x, rect.top() + 2.0), vec2(w, 24.0));
     ui.painter().rect_filled(thumb, crate::theme::tokens::radius::same(5), p.accent);
     let mut changed = false;

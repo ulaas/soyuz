@@ -2,6 +2,7 @@
 //! item / background context menus, the sidebar Tags section (drop files on a tag to
 //! tag them) and the Recent row.
 
+use crate::theme::WindowAnim as _;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -147,11 +148,7 @@ pub fn sidebar_section(
         if ui.is_rect_visible(rect) {
             let painter = ui.painter_at(rect.expand(3.0));
             let cr = crate::theme::tokens::radius::same(radius::ROW);
-            let hover = ui.ctx().animate_bool_with_time(
-                resp.id.with("hover"),
-                resp.hovered(),
-                crate::theme::anim(ui.ctx(), 0.10),
-            );
+            let hover = ui.ctx().anim_bool(resp.id.with("hover"), resp.hovered(), crate::theme::anim(ui.ctx(), 0.10));
             if active {
                 painter.rect_filled(rect, cr, p.accent_subtle);
             } else if hover > 0.0 {

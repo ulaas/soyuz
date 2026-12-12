@@ -8,6 +8,7 @@
 //! The filtering / ordering / navigation logic is the pure [`filter_rows`] /
 //! [`navigate`] / [`type_ahead`] model below, unit-tested without egui.
 
+use crate::theme::WindowAnim as _;
 use egui::accesskit::Role;
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
@@ -730,11 +731,8 @@ fn paint_button<T>(
     }
     let p = palette(ui.ctx());
     let painter = ui.painter();
-    let hover = ui.ctx().animate_bool_with_time(
-        resp.id.with("hover"),
-        resp.hovered() && enabled,
-        crate::theme::anim(ui.ctx(), 0.10),
-    );
+    let hover =
+        ui.ctx().anim_bool(resp.id.with("hover"), resp.hovered() && enabled, crate::theme::anim(ui.ctx(), 0.10));
     let cr = crate::theme::tokens::radius::same(7);
     let fill = super::super::settings::widgets::lerp_color(
         p.bg_surface1.gamma_multiply(if p.dark { 0.8 } else { 1.0 }),
@@ -863,7 +861,7 @@ fn popup<T: PartialEq>(
     let w = st.width.max(button.width()).min(screen.width() - 16.0);
     let x = button.left().clamp(screen.left() + 8.0, (screen.right() - 8.0 - w).max(screen.left() + 8.0));
     let y = if place_below { button.bottom() + 4.0 } else { button.top() - 4.0 - h };
-    let t = ctx.animate_bool_with_time(id.with("anim"), true, crate::theme::anim(&ctx, 0.12));
+    let t = ctx.anim_bool(id.with("anim"), true, crate::theme::anim(&ctx, 0.12));
     let slide = (1.0 - t) * if place_below { -6.0 } else { 6.0 };
     if t < 1.0 {
         ctx.request_repaint();

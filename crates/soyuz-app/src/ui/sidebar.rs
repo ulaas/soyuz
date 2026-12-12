@@ -5,6 +5,7 @@
 //! Trash), Network, Cloud folders and Smart folders, in collapsible sections ordered by
 //! `[sidebar] sections`.
 
+use crate::theme::WindowAnim as _;
 use std::path::{Path, PathBuf};
 
 use egui::{Align2, CursorIcon, Frame, Margin, Panel, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2};
@@ -192,8 +193,7 @@ fn view_button(ui: &mut Ui, glyph: &str, name: &str, tip: &str, on: bool) -> egu
     crate::ui::a11y::toggle(&resp, name, on);
     if ui.is_rect_visible(rect) {
         let rounding = crate::theme::tokens::radius::same(crate::theme::tokens::radius::CONTROL);
-        let hover =
-            ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), crate::theme::anim(ui.ctx(), 0.10));
+        let hover = ui.ctx().anim_bool(resp.id.with("h"), resp.hovered(), crate::theme::anim(ui.ctx(), 0.10));
         if on {
             ui.painter().rect_filled(rect, rounding, p.accent_subtle);
         } else if hover > 0.0 {
@@ -437,11 +437,7 @@ fn system_divider(ui: &mut Ui, cmds: &mut Vec<Cmd>) {
     let tip = tr!("app-sysfolders-hide-tip");
     crate::ui::a11y::button(&btn, tip);
     let hot = row.hovered() || btn.hovered() || btn.has_focus();
-    let a = ui.ctx().animate_value_with_time(
-        id.with("hover"),
-        if hot { 1.0 } else { 0.0 },
-        crate::theme::anim(ui.ctx(), 0.12),
-    );
+    let a = ui.ctx().anim_value(id.with("hover"), if hot { 1.0 } else { 0.0 }, crate::theme::anim(ui.ctx(), 0.12));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         let y = rect.center().y;
@@ -706,7 +702,7 @@ fn candidate_row(
     if ui.is_rect_visible(rect) {
         let painter = ui.painter_at(rect.expand(3.0));
         let rounding = crate::theme::tokens::radius::same(crate::theme::tokens::radius::ROW);
-        let hover = ui.ctx().animate_bool_with_time(resp.id.with("hover"), hovered, crate::theme::anim(ui.ctx(), 0.10));
+        let hover = ui.ctx().anim_bool(resp.id.with("hover"), hovered, crate::theme::anim(ui.ctx(), 0.10));
         if hover > 0.0 && cand.state != S::Unsupported {
             painter.rect_filled(rect, rounding, p.bg_surface2.gamma_multiply(hover));
         }

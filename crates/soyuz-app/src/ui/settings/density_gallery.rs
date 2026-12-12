@@ -1,6 +1,7 @@
 //! Density preview gallery (Settings → Appearance): one mini file list per density,
 //! drawn at the real relative row heights; clicking a card selects that density.
 
+use crate::theme::WindowAnim as _;
 use egui::accesskit::Role;
 use egui::{Align2, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use soyuz_core::config::Density;
@@ -62,11 +63,8 @@ pub fn gallery(ui: &mut Ui, density: &mut Density) -> bool {
                 }
                 let painter = ui.painter();
                 let rc = crate::theme::tokens::radius::same(radius::CARD);
-                let hover = ui.ctx().animate_bool_with_time(
-                    resp.id.with("hover"),
-                    resp.hovered(),
-                    crate::theme::anim(ui.ctx(), 0.12),
-                );
+                let hover =
+                    ui.ctx().anim_bool(resp.id.with("hover"), resp.hovered(), crate::theme::anim(ui.ctx(), 0.12));
                 painter.rect_filled(rect, rc, p.bg_surface2);
                 let border = if selected {
                     Stroke::new(2.0, p.accent)

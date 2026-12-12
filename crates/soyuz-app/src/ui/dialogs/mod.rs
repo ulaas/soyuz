@@ -35,6 +35,7 @@ pub mod run;
 pub mod unlock_volume;
 
 use crate::models::requests::{columns, pattern};
+use crate::theme::WindowAnim as _;
 use egui::{Align, Color32, Frame, Id, Key, Layout, Margin, RichText, Stroke, TextEdit, Ui};
 use soyuz_core::config::{ActionCategory, Keymap};
 
@@ -252,11 +253,7 @@ impl Dialogs {
         // one doesn't inherit the remembered size of the previous modal.
         let id = Id::unique("soyuz.dialog").with(depth).with((top.icon(), top.width() as i32));
         let p = palette(ctx);
-        let t = ctx.animate_bool_with_time(
-            id.with("anim"),
-            true,
-            crate::theme::anim(ctx, crate::theme::tokens::motion::MODAL),
-        );
+        let t = ctx.anim_bool(id.with("anim"), true, crate::theme::anim(ctx, crate::theme::tokens::motion::MODAL));
         let frame = Frame::new()
             .fill(p.bg_surface3)
             .stroke(Stroke::new(1.0, p.border_strong))

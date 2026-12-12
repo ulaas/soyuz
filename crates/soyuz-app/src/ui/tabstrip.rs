@@ -9,6 +9,7 @@
 //! tab between two tabs of a group (or on its chip) to add it. Drag a tab away from the
 //! strip to tear it off into a new window, or onto another window to move it there.
 
+use crate::theme::WindowAnim as _;
 use egui::{
     Align2, Color32, CursorIcon, Frame, Id, LayerId, Margin, Order, Panel, Pos2, Rect, Sense, Stroke, StrokeKind, Ui,
     Vec2, pos2, vec2,
@@ -346,7 +347,7 @@ pub fn strip(ui: &mut Ui, full: Rect, app: &mut SoyuzApp, in_titlebar: bool) {
         // the tab takes the hover, so with `hovered` an inactive tab dropped its button on
         // some frames under the pointer and the button's click never landed.
         let hovered = resp.hovered() || (drag.is_none() && ui.rect_contains_pointer(rects[i])) || dragging;
-        let hover_t = ctx.animate_bool_with_time(resp.id.with("h"), hovered, crate::theme::anim(&ctx, 0.1));
+        let hover_t = ctx.anim_bool(resp.id.with("h"), hovered, crate::theme::anim(&ctx, 0.1));
         let tab_painter = if ghosted { faded(painter.clone()) } else { painter.clone() };
         paint_tab(ui, &tab_painter, app, i, r, active, dragging, hover_t);
         drawn[i] = Some((r, if active || dragging { 1.0 } else { hover_t }));

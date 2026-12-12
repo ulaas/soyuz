@@ -12,6 +12,7 @@
 //! its controls has focus ([`owns_keyboard`]). The audio card (`rich.rs`) shares the
 //! volume / mute cluster and sends its changes through [`push_audio_cmd`].
 
+use crate::theme::WindowAnim as _;
 use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
@@ -329,8 +330,7 @@ pub fn show(ui: &mut Ui, rect: Rect, core: &mut AppCore, m: Media<'_>, big: bool
         ctx.request_repaint_after(Duration::from_millis(60));
     } else if !playing {
         // Play overlay: a big disc, lit on hover.
-        let hover =
-            ctx.animate_bool_with_time(id.with("ov"), surface.hovered(), crate::theme::anim(&ctx, motion::HOVER));
+        let hover = ctx.anim_bool(id.with("ov"), surface.hovered(), crate::theme::anim(&ctx, motion::HOVER));
         let r = if big { 34.0 } else { 26.0 };
         let c = video_r.center();
         painter.circle_filled(c, r + 2.0, Color32::from_black_alpha(90));

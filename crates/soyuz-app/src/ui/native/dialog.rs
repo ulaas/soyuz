@@ -5,6 +5,7 @@
 //!
 //! Callers keep their in-window [`egui::Modal`] path for when [`super::active`] is false.
 
+use crate::theme::WindowAnim as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -230,8 +231,7 @@ impl<'a> DialogWindow<'a> {
 /// Dim the owner window and send clicks on it to the dialog.
 fn dim_owner(ctx: &Context, id: Id, vp: egui::ViewportId) {
     let p = palette(ctx);
-    let t =
-        ctx.animate_bool_with_time(id.with("dim"), true, crate::theme::anim(ctx, crate::theme::tokens::motion::MODAL));
+    let t = ctx.anim_bool(id.with("dim"), true, crate::theme::anim(ctx, crate::theme::tokens::motion::MODAL));
     let screen = ctx.content_rect();
     egui::Area::new(id.with("native.dim")).order(Order::Foreground).fixed_pos(screen.min).constrain(false).show(
         ctx,

@@ -7,6 +7,7 @@
 //! Every in-process window has its own Quick Look, drawn in that window; the media
 //! player plays in one window only (`models::windows::player_here`).
 
+use crate::theme::WindowAnim as _;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -202,11 +203,8 @@ fn show_open(ctx: &egui::Context, app: &mut SoyuzApp, v: &mut View, player: bool
         video::set_audio_play_request(app.core.ui.player.take_play_request());
     }
 
-    let t = ctx.animate_bool_with_time(
-        Id::unique("soyuz.ql.anim"),
-        true,
-        crate::theme::anim(ctx, crate::theme::tokens::motion::MODAL),
-    );
+    let t =
+        ctx.anim_bool(Id::unique("soyuz.ql.anim"), true, crate::theme::anim(ctx, crate::theme::tokens::motion::MODAL));
     let screen = ctx.content_rect();
     let dim = Color32::from_black_alpha((if p.dark { 150.0 } else { 90.0 } * t) as u8);
 

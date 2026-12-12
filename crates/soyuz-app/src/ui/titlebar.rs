@@ -11,6 +11,7 @@
 //!
 //! The layout math ([`layout`], [`control_rects`], [`resize_hit`]) is pure and tested.
 
+use crate::theme::WindowAnim as _;
 use egui::accesskit::Role;
 use egui::viewport::ResizeDirection;
 use egui::{
@@ -305,7 +306,7 @@ fn brand(ui: &mut Ui, col: Rect, compact_pad: bool, focused: bool, app: &mut Soy
     }
     let resp = ui.interact(btn, Id::unique("soyuz.titlebar.brand"), Sense::click());
     crate::ui::a11y::button(&resp, tr!("app-titlebar-menu"));
-    let hover = ctx.animate_bool_with_time(resp.id.with("h"), resp.hovered(), crate::theme::anim(&ctx, 0.10));
+    let hover = ctx.anim_bool(resp.id.with("h"), resp.hovered(), crate::theme::anim(&ctx, 0.10));
     let open = Popup::is_id_open(&ctx, Popup::default_response_id(&resp));
     let painter = ui.painter();
     if open || resp.is_pointer_button_down_on() {
@@ -431,7 +432,7 @@ fn controls(ctx: &Context, rect: Rect, ws: WindowState) {
                 crate::ui::a11y::button(&resp, label);
                 let is_max = matches!(glyph, Glyph::Maximize | Glyph::Restore);
                 let hovered = resp.hovered() || (is_max && os_hover);
-                let hover = ctx.animate_bool_with_time(resp.id.with("h"), hovered, crate::theme::anim(ctx, 0.10));
+                let hover = ctx.anim_bool(resp.id.with("h"), hovered, crate::theme::anim(ctx, 0.10));
                 let pressed = resp.is_pointer_button_down_on() || (is_max && os_pressed);
                 let painter = ui.painter();
                 let close = glyph == Glyph::Close;
@@ -474,7 +475,7 @@ pub fn caption_close(ui: &mut Ui, r: Rect, id: Id, focused: bool, round_corner: 
     let p = palette(&ctx);
     let resp = ui.interact(r, id, Sense::click());
     crate::ui::a11y::button(&resp, tr!("app-titlebar-close"));
-    let hover = ctx.animate_bool_with_time(resp.id.with("h"), resp.hovered(), crate::theme::anim(&ctx, 0.10));
+    let hover = ctx.anim_bool(resp.id.with("h"), resp.hovered(), crate::theme::anim(&ctx, 0.10));
     let radius = close_corner(crate::ui::native_chrome::is_windows_11(), round_corner);
     let red = Color32::from_rgb(0xC4, 0x2B, 0x1C);
     let mut fg = if focused { p.text_primary } else { p.text_tertiary };

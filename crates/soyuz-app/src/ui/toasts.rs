@@ -2,6 +2,7 @@
 //! while hovered) and may carry one button whose command ([`Toast::command`]) runs through
 //! the normal pipeline — e.g. undoing the entry a "Moved 3 items · Undo" names.
 
+use crate::theme::WindowAnim as _;
 use egui::{Align2, Area, Id, Order, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
 
 use crate::cmd::Cmd;
@@ -95,8 +96,7 @@ pub fn show(toasts: &mut Toasts, ctx: &egui::Context, area: Rect, reduced_motion
                 n.set_live(egui::accesskit::Live::Polite);
             });
             let hovered = ui.rect_contains_pointer(r);
-            let hover_t =
-                ui.ctx().animate_bool_with_time(id.with("hover"), hovered, if reduced_motion { 0.0 } else { 0.12 });
+            let hover_t = ui.ctx().anim_bool(id.with("hover"), hovered, if reduced_motion { 0.0 } else { 0.12 });
             let (glyph, color) = match l.toast.kind {
                 ToastKind::Info => (ph::INFO, p.info),
                 ToastKind::Success => (ph::CHECK_CIRCLE, p.success),

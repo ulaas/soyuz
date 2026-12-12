@@ -11,6 +11,7 @@
 pub use crate::models::tree::model;
 pub use crate::models::tree::{TreeArgs, TreeCmd, TreeIo, TreeState};
 
+use crate::theme::WindowAnim as _;
 use std::path::Path;
 use std::time::Duration;
 
@@ -152,7 +153,7 @@ pub fn show(ui: &mut Ui, a: &mut TreeArgs<'_>, io: &mut TreeIo<'_>) {
     let max_depth = s.rows()[first..last].iter().map(|r| r.depth).max().unwrap_or(0);
     let target = indent_for(width, max_depth);
     // Ease the indentation change when deeper rows scroll in or out.
-    let indent = ctx.animate_value_with_time(container.with("indent"), target, crate::theme::anim(&ctx, 0.15));
+    let indent = ctx.anim_value(container.with("indent"), target, crate::theme::anim(&ctx, 0.15));
     for i in first..last {
         let rect = Rect::from_min_size(pos2(all.left(), all.top() + i as f32 * h), vec2(width, h));
         let row = s.rows()[i].clone();
@@ -283,7 +284,7 @@ fn row_ui(
     }
     let painter = ui.painter_at(rect.expand(3.0));
     let rounding = crate::theme::tokens::radius::same(radius::ROW);
-    let hover = ctx.animate_bool_with_time(id.with("hover"), resp.hovered(), crate::theme::anim(&ctx, 0.10));
+    let hover = ctx.anim_bool(id.with("hover"), resp.hovered(), crate::theme::anim(&ctx, 0.10));
     if current {
         painter.rect_filled(rect, rounding, p.accent_subtle);
     } else if cursor {
@@ -310,7 +311,7 @@ fn row_ui(
         spinner(&painter, cc, 4.5, p.text_tertiary, ctx.input(|i| i.time) as f32);
         ctx.request_repaint_after(Duration::from_millis(33));
     } else if row.expandable {
-        let t = ctx.animate_bool_with_time(id.with("open"), row.expanded, crate::theme::anim(&ctx, 0.14));
+        let t = ctx.anim_bool(id.with("open"), row.expanded, crate::theme::anim(&ctx, 0.14));
         let color = if hover > 0.5 { p.text_secondary } else { p.text_tertiary };
         chevron(&painter, cc, 3.5, t * std::f32::consts::FRAC_PI_2, color);
     }

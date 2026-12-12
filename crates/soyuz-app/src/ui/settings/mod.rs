@@ -20,6 +20,7 @@ mod themes_ui;
 mod viewers;
 pub mod widgets;
 
+use crate::theme::WindowAnim as _;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -532,11 +533,7 @@ fn sidebar(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette) -> bool {
                 if resp.has_focus() {
                     crate::ui::widgets::focus_ring(ui, r);
                 }
-                let hover = ui.ctx().animate_bool_with_time(
-                    resp.id.with("h"),
-                    resp.hovered(),
-                    crate::theme::anim(ui.ctx(), 0.1),
-                );
+                let hover = ui.ctx().anim_bool(resp.id.with("h"), resp.hovered(), crate::theme::anim(ui.ctx(), 0.1));
                 if active {
                     ui.painter().rect_filled(r, crate::theme::tokens::radius::same(7), p.accent_subtle);
                     ui.painter().rect_filled(
@@ -640,11 +637,7 @@ fn mode_toggle(ui: &mut Ui, p: &Palette, advanced: &mut bool) -> bool {
     ui.painter().rect_filled(rect, round, p.bg_surface2);
     ui.painter().rect_stroke(rect, round, Stroke::new(1.0, p.border_subtle), StrokeKind::Inside);
     let half = (rect.width() - 4.0) / 2.0;
-    let t = ui.ctx().animate_bool_with_time(
-        Id::unique("soyuz.settings.mode.t"),
-        *advanced,
-        crate::theme::anim(ui.ctx(), 0.14),
-    );
+    let t = ui.ctx().anim_bool(Id::unique("soyuz.settings.mode.t"), *advanced, crate::theme::anim(ui.ctx(), 0.14));
     let thumb =
         Rect::from_min_size(pos2(rect.left() + 2.0 + half * t, rect.top() + 2.0), vec2(half, rect.height() - 4.0));
     ui.painter().rect_filled(thumb, crate::theme::tokens::radius::same(6), p.bg_surface3);

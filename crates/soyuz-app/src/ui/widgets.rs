@@ -2,6 +2,7 @@
 //! section headers, keyboard badges, the focus ring, usage bars, menu items, segmented
 //! controls, a compact slider, spinners and truncated text.
 
+use crate::theme::WindowAnim as _;
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextWrapping};
@@ -82,9 +83,9 @@ pub fn collapsible_header(ui: &mut Ui, text: &str, open: &mut bool) -> Response 
             crate::theme::font::ui(11.0),
             color,
         );
-        let t = ui.ctx().animate_bool(resp.id.with("open"), *open);
+        let t = ui.ctx().anim_bool(resp.id.with("open"), *open, ui.style().animation_time);
         let alpha = if hovered { 1.0 } else { 0.0 };
-        let a = ui.ctx().animate_value_with_time(resp.id.with("hover"), alpha, crate::theme::anim(ui.ctx(), 0.12));
+        let a = ui.ctx().anim_value(resp.id.with("hover"), alpha, crate::theme::anim(ui.ctx(), 0.12));
         if a > 0.01 {
             let glyph = icons::ph::CARET_RIGHT;
             let c = pos2(rect.right() - 12.0, rect.center().y);
@@ -117,11 +118,8 @@ impl NavRow<'_> {
         if ui.is_rect_visible(rect) {
             let painter = ui.painter_at(rect.expand(3.0));
             let rounding = crate::theme::tokens::radius::same(radius::ROW);
-            let hover = ui.ctx().animate_bool_with_time(
-                response.id.with("hover"),
-                response.hovered(),
-                crate::theme::anim(ui.ctx(), 0.10),
-            );
+            let hover =
+                ui.ctx().anim_bool(response.id.with("hover"), response.hovered(), crate::theme::anim(ui.ctx(), 0.10));
             if self.active {
                 painter.rect_filled(rect, rounding, p.accent_subtle);
             } else if hover > 0.0 {
@@ -194,11 +192,8 @@ fn icon_toggle_styled(ui: &mut Ui, glyph: &str, tooltip: &str, enabled: bool, on
         crate::ui::a11y::button(&resp, tooltip);
     }
     if ui.is_rect_visible(rect) {
-        let hover = ui.ctx().animate_bool_with_time(
-            resp.id.with("h"),
-            enabled && resp.hovered(),
-            crate::theme::anim(ui.ctx(), 0.10),
-        );
+        let hover =
+            ui.ctx().anim_bool(resp.id.with("h"), enabled && resp.hovered(), crate::theme::anim(ui.ctx(), 0.10));
         let rounding = crate::theme::tokens::radius::same(radius::ROW);
         let ring = resp.has_focus() && (!rail || p.high_contrast());
         let focus_fill = resp.has_focus() && rail && !ring;
@@ -474,7 +469,7 @@ pub fn segmented(ui: &mut Ui, items: &[(&str, &str)], selected: usize, cell: egu
     // Animated selection thumb.
     let target = selected as f32;
     let id = ui.scope_id().with(("segmented", rect.min.x as i32, rect.min.y as i32));
-    let pos = ui.ctx().animate_value_with_time(id, target, crate::theme::anim(ui.ctx(), 0.14));
+    let pos = ui.ctx().anim_value(id, target, crate::theme::anim(ui.ctx(), 0.14));
     let thumb = Rect::from_min_size(pos2(rect.left() + 2.0 + pos * cell.x, rect.top() + 2.0), cell);
     ui.painter().rect_filled(thumb, crate::theme::tokens::radius::same(radius::CONTROL + 1), p.bg_surface1);
     ui.painter().rect_stroke(
@@ -620,7 +615,7 @@ fn pill_paint(ui: &Ui, rect: Rect, resp: &Response, icon: Option<&str>, galley: 
         return;
     }
     let p = palette(ui.ctx());
-    let hover = ui.ctx().animate_bool_with_time(
+    let hover = ui.ctx().anim_bool(
         resp.id.with("pill"),
         enabled && resp.hovered(),
         crate::theme::anim(ui.ctx(), crate::theme::tokens::motion::HOVER),
@@ -710,7 +705,7 @@ pub fn chip(ui: &mut Ui, icon: Option<&str>, label: &str, on: bool) -> Response 
     let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 20.0 + icon_w, height), Sense::click());
     crate::ui::a11y::toggle(&resp, label, on);
     if ui.is_rect_visible(rect) {
-        let hover = ui.ctx().animate_bool_with_time(
+        let hover = ui.ctx().anim_bool(
             resp.id.with("chip"),
             resp.hovered(),
             crate::theme::anim(ui.ctx(), crate::theme::tokens::motion::HOVER),

@@ -23,6 +23,7 @@ mod processes;
 mod sensors;
 mod snapshots;
 
+use crate::theme::WindowAnim as _;
 use std::sync::Arc;
 
 use egui::{Align2, Color32, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
@@ -265,8 +266,7 @@ fn draw_rail(ui: &mut Ui, rail: Rect, c: &mut PageCtx<'_>, page: MonitorPage, wi
             if a11y {
                 crate::ui::a11y::tab(&resp, title, active);
             }
-            let hover =
-                ui.ctx().animate_bool_with_time(resp.id.with("h"), resp.hovered(), crate::theme::anim(ui.ctx(), 0.10));
+            let hover = ui.ctx().anim_bool(resp.id.with("h"), resp.hovered(), crate::theme::anim(ui.ctx(), 0.10));
             let cr = crate::theme::tokens::radius::same(radius::ROW);
             if active {
                 painter.rect_filled(r, cr, p.accent_subtle);
@@ -550,8 +550,8 @@ pub fn segmented_text(ui: &mut Ui, rect: Rect, id: Id, items: &[&str], selected:
     let mut clicked = None;
     let mut x = r.left() + 2.0;
     let sel_x: f32 = widths[..selected.min(widths.len())].iter().sum();
-    let ax = ui.ctx().animate_value_with_time(id.with("x"), sel_x, crate::theme::anim(ui.ctx(), 0.14));
-    let aw = ui.ctx().animate_value_with_time(
+    let ax = ui.ctx().anim_value(id.with("x"), sel_x, crate::theme::anim(ui.ctx(), 0.14));
+    let aw = ui.ctx().anim_value(
         id.with("w"),
         widths.get(selected).copied().unwrap_or(20.0),
         crate::theme::anim(ui.ctx(), 0.14),

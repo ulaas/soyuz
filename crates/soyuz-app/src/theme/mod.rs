@@ -118,3 +118,58 @@ pub fn reduced_motion(ctx: &Context) -> bool {
 pub fn anim(ctx: &Context, secs: f32) -> f32 {
     if reduced_motion(ctx) { 0.0 } else { secs }
 }
+
+/// Animations keyed per window. egui keeps one animation table for all viewports, and
+/// the app's windows draw the same widgets under the same ids (the title bar's caption
+/// buttons, tabs, sidebar rows…), so with `Context::animate_*` directly two windows drive
+/// one entry in turn: a hover in one window lights the other up, or the two targets
+/// cancel and no hover shows at all. These mix the current viewport into the id.
+/// Use them instead of `Context::animate_bool_with_time` / `animate_value_with_time`.
+pub trait WindowAnim {
+    /// [`Context::animate_bool_with_time`] for the current window.
+    fn anim_bool(&self, id: egui::Id, on: bool, secs: f32) -> f32;
+    /// [`Context::animate_value_with_time`] for the current window.
+    fn anim_value(&self, id: egui::Id, target: f32, secs: f32) -> f32;
+}
+
+impl WindowAnim for Context {
+    fn anim_bool(&self, id: egui::Id, on: bool, secs: f32) -> f32 {
+        self.animate_bool_with_time(window_anim_id(self, id), on, secs)
+    }
+
+    fn anim_value(&self, id: egui::Id, target: f32, secs: f32) -> f32 {
+        self.animate_value_with_time(window_anim_id(self, id), target, secs)
+    }
+}
+
+fn window_anim_id(ctx: &Context, id: egui::Id) -> egui::Id {
+    id.with(ctx.viewport_id())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One frame of viewport `vp` returning what `f` computed.
+    fn frame(ctx: &Context, vp: egui::ViewportId, time: f64, f: impl Fn(&Context) -> f32) -> f32 {
+        let mut out = 0.0;
+        let viewports = std::iter::once((vp, egui::ViewportInfo::default())).collect();
+        let input = egui::RawInput { viewport_id: vp, viewports, time: Some(time), ..Default::default() };
+        let mut full = ctx.run_ui(input, |ui| out = f(ui.ctx()));
+        full.textures_delta.clear();
+        out
+    }
+
+    #[test]
+    fn window_animations_do_not_share_state() {
+        let ctx = Context::default();
+        let id = egui::Id::unique("caption.max.h");
+        let other = egui::ViewportId::from_hash_of("window 2");
+        // Hovered in the main window, not in the other one: each starts at its own value
+        // and neither drags the other.
+        assert_eq!(frame(&ctx, egui::ViewportId::ROOT, 0.0, |c| c.anim_bool(id, true, 1.0)), 1.0);
+        assert_eq!(frame(&ctx, other, 0.0, |c| c.anim_bool(id, false, 1.0)), 0.0);
+        assert_eq!(frame(&ctx, egui::ViewportId::ROOT, 0.1, |c| c.anim_bool(id, true, 1.0)), 1.0);
+        assert_eq!(frame(&ctx, other, 0.1, |c| c.anim_value(id, 0.0, 1.0)), 0.0);
+    }
+}
