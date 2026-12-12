@@ -87,6 +87,14 @@
   </requires>
 
   <releases>
+    <release version="0.8.16" date="2026-12-12" type="development">
+      <description>
+        <p>With several windows open, the minimize, maximize and close buttons (and other
+          hover effects) react in the window under the pointer only, instead of lighting up
+          in another window or not at all. On Windows 11, every window's maximize button
+          opens Snap Layouts, not only the first window's.</p>
+      </description>
+    </release>
     <release version="0.8.15" date="2026-12-11" type="development">
       <description>
         <p>Settings, Terminal, External terminal: pick the terminal program that "Open

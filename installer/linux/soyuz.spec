@@ -3,13 +3,13 @@
 #
 #   scripts/package.sh --rpm                       # builds the tarball, then this spec
 #   rpmbuild -bb installer/linux/soyuz.spec \
-#       --define "_sourcedir $PWD/dist" --define "soyuz_version 0.8.15"
+#       --define "_sourcedir $PWD/dist" --define "soyuz_version 0.8.16"
 #
 # The org.freedesktop.FileManager1 D-Bus activation file is deliberately NOT installed:
 # Soyuz writes it to the user's ~/.local/share/dbus-1/services/ only on opt-in
 # (docs/RELEASING.md, "Linux").
 
-%{!?soyuz_version: %global soyuz_version 0.8.15}
+%{!?soyuz_version: %global soyuz_version 0.8.16}
 %{!?soyuz_arch: %global soyuz_arch %{_arch}}
 # 1 when the tarball carries the FFmpeg runtime (scripts/package.sh --ffmpeg-dir sets it):
 # lib/soyuz/lib*.so.* go to %{_libdir}/soyuz/ (private; the exe looks in
@@ -114,6 +114,10 @@ fi
 %endif
 
 %changelog
+* Sat Dec 12 2026 The Soyuz contributors - 0.8.16-1
+- Version 0.8.16: window buttons and hover effects no longer leak between windows, and
+  Snap Layouts works on every window on Windows 11.
+
 * Fri Dec 11 2026 The Soyuz contributors - 0.8.15-1
 - Version 0.8.15: pick the external terminal that "Open terminal here" starts, and a
   tidier Settings window with a Simple / Advanced switch.
