@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "xtask"]
 # cargo-fuzz targets: a separate workspace (nightly only), see fuzz/Cargo.toml.
 exclude = ["fuzz"]
 

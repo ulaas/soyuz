@@ -166,9 +166,17 @@ automatically).
 ```sh
 cargo run --release -p soyuz-app          # build and start
 cargo build --release -p soyuz-app        # binary: target/release/soyuz(.exe)
+cargo xtask install                       # build a release and install it to ~/.local/bin
 cargo test --workspace                    # all tests
 cargo clippy --workspace --all-targets -- -D warnings
 ```
+
+`cargo xtask install` puts `soyuz` and `soyuz-tui` in `~/.local/bin` (on Windows
+`%USERPROFILE%\.local\bin`); on Linux it also installs the desktop entry, icons and
+metainfo under `~/.local/share`, so Soyuz appears in the app launcher. Running it again
+updates the binaries in place, even while Soyuz is open. Options: `--prefix <dir>`,
+`--features <list>`, `--no-default-features`, `--skip-build`, `--no-desktop`, `--dry-run`
+(`cargo xtask help`).
 
 **Windows** — MSVC toolchain. The Windows SDK resource compiler (`rc.exe`) embeds the app
 icon; without it the build still succeeds. Packaging:

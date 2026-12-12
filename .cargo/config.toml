@@ -1,0 +1,3 @@
+# `cargo xtask <task>`: developer tasks (xtask/src/main.rs), e.g. `cargo xtask install`.
+[alias]
+xtask = "run --quiet --package xtask --"
