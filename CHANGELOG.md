@@ -5,6 +5,117 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.0 (2026-12-13)
+
+### Other features
+
+- feat: cargo xtask install (release build into ~/.local/bin) (9067f21)
+- feat: redesign explorer navigation and file views, add quick actions, faster filters and Simple and Advanced settings (7d408d7)
+
+## 0.8.16 (2026-12-12)
+
+### Other features
+
+- feat(app): Snap Layouts on secondary windows too (66794ae)
+
+### Fixes and security
+
+- fix(app): hover animations no longer leak between windows (e498040)
+
+### Other
+
+- release: 0.8.16 (window buttons no longer leak hover between windows; Snap Layouts on every window) (23c9e39)
+
+## 0.8.15 (2026-12-11)
+
+### Other features
+
+- feat(app): external terminal selector; Settings gets Simple / Advanced and a cleaner window (8f2df00)
+
+### Other
+
+- release: 0.8.15 (external terminal selector; Settings Simple / Advanced) (91f1362)
+
+## 0.8.14 (2026-12-11)
+
+### Fixes and security
+
+- fix(app): a failing or hung drive can no longer stall This PC (0fe7cfa)
+
+### Other
+
+- release: 0.8.14 (a failing or hung drive no longer stalls This PC) (b057d90)
+
+## 0.8.13 (2026-12-07)
+
+### Fixes and security
+
+- fix(fs): system tools build on macOS (platform-only launch kinds) and the Windows catalog test passes on every OS; serde_json 1.0.157 (RUSTSEC-2026-0649, -0650) (2c48786)
+
+### Other
+
+- release: 0.8.13 (system tools on This PC, Run box, Shut down or sign out; inactive tab close button) (5b1fc53)
+
+## 0.8.12 (2026-12-07)
+
+### Other features
+
+- feat(app): system tools on This PC (Win+X tools, Run as administrator, Run box, Shut down or sign out) (91d845f)
+
+### Fixes and security
+
+- fix(app): an inactive tab's close button closes it (the button no longer disappears under the pointer) (c23e033)
+
+### Other
+
+- release: 0.8.12 (system tools on This PC, Run box, Shut down or sign out; inactive tab close button) (ae1e13f)
+
+## 0.8.11 (2026-12-07)
+
+### Other features
+
+- feat(fs): drive details and eject API skeleton (This PC details panel) (8d859f2)
+- feat(jobs): elevated-helper API skeleton (soyuz-elevate crate, Retry as administrator prompt fields) (d242b86)
+- feat(fs): drive details (full SMART / NVMe log, identity) and Windows eject (dc1d5f3)
+- feat(jobs): Retry as administrator — elevatable item sites, per-job scope, undo through the helper (174d97c)
+- feat(app): Retry as administrator button (GUI + TUI), [jobs] elevation settings, helper client wiring (f75625f)
+- feat(app): show 'waiting for administrator approval' and the elevated history badge (db0fed1)
+- feat(elevate): on-demand elevated helper — private channel, handshake checks, validated op set, client lifecycle (8e2c68c)
+- feat(app): This PC drive details panel (GUI + TUI), select / double-click open, Eject on the page and in the sidebar (21b8e0a)
+- feat(app): viewer framework (formats routing, viewer tab, [viewers] settings, keys, guard, fuzz stubs) (0dc6467)
+- feat(app): 3D mesh viewer — STL/OBJ/glTF/PLY/3MF/OFF, GPU renderer with depth + MSAA, CPU fallback, stats (a4b2397)
+- feat(app): info viewer — certificates / chains / CSR / SSH keys, torrents, ICS calendars, VCF contacts (17a36c4)
+- feat(app): spreadsheet viewer — XLSX/XLSB/XLS/ODS/CSV grid with sheets, frozen panes, formulas, find, go to (f261f6a)
+- feat(app): document viewer — DOCX/ODT/RTF/Markdown with outline, find, images; TUI shows office text (25b4188)
+- feat(app): CAD viewer — DXF (ASCII/binary) with layers, blocks, splines, hatches, GPU drawing; DWG facts (ff25e3f)
+- feat(app): viewer wave 2 groundwork — formats, [viewers] switches, icons, deps (rusqlite, mail-parser, goblin), fuzz stubs (e831a39)
+- feat(app): GPS track viewer — GPX, KML / KMZ, GeoJSON with distance, elevation profile, speeds (c2ffea1)
+- feat(app): thumbnails for 3D models (STL/OBJ/PLY/OFF/3MF/glTF) and DXF drawings, DWG embedded previews (d37ccba)
+- feat(app): SQLite viewer — read-only immutable tables, views and schema with lazy paging; [viewers.sqlite_view] (68535de)
+- feat(app): mail viewer (.eml, Outlook .msg; no remote content) and Jupyter notebook viewer (aba45da)
+- feat(app): slides (PPTX / ODP) and EPUB reader in the document viewer, with slide / chapter navigation (477fdfa)
+- feat(app): executable viewer (PE / ELF / Mach-O fact card) and MIDI piano roll (87a4f44)
+
+### Fixes and security
+
+- fix(elevate): give up 30 s after an approved launch that never says hello (9501620)
+- fix(app): cap the S.M.A.R.T. table width on wide windows (c9afa38)
+- fix(jobs): in-use tests wait until the command prompt holds the folder before submitting (3a95b64)
+- fix: update curve25519-dalek to 5.1.0 (RUSTSEC-2026-0620) and the yanked pin-project-lite 0.2.17 (264c7c0)
+- fix(core): dedupe encoding_rs after the viewer merges; docs: regenerate CONFIG / KEYBOARD for the viewers (66144cd)
+- fix(app): TUI glyphs for the new viewer icons fit two cells (8f43517)
+- fix(ci): elevated helper refuses trash items off Windows, terminal scroll test waits for the shell, allow-list the fake key in the certificate test (d251441)
+- fix(fs): helper handshake test checks the wrong-nonce refusal on Windows only (Linux checks the nonce in the hello) (1b74377)
+- fix(app): TUI elevate-prompt test checks the platform's own tip (root / polkit on Linux) (9956417)
+
+### Documentation
+
+- docs: changelog for 0.8.10 (b47db36)
+
+### Other
+
+- release: 0.8.11 (new format viewers, This PC drive details and eject, Retry as administrator) (7da0baf)
+
 ## 0.8.10 (2026-12-02)
 
 ### Fixes and security

@@ -87,6 +87,13 @@
   </requires>
 
   <releases>
+    <release version="0.9.0" date="2026-12-13" type="development">
+      <description>
+        <p>The redesigned explorer keeps navigation available in narrow windows and
+          brings common actions next to the folder name. Filter by file type, select
+          all visible results and switch between Simple and Advanced settings.</p>
+      </description>
+    </release>
     <release version="0.8.16" date="2026-12-12" type="development">
       <description>
         <p>With several windows open, the minimize, maximize and close buttons (and other
