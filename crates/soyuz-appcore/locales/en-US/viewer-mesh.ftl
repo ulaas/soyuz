@@ -25,6 +25,7 @@ viewer-mesh-err-off-counts = The OFF header declares more data than the file hol
 viewer-mesh-err-truncated = The file ends early.
 viewer-mesh-err-3mf = Not a readable 3MF package ({ $detail }).
 viewer-mesh-err-gltf = Not a readable glTF file ({ $detail }).
+viewer-mesh-err-fbx = Not a readable FBX file.
 viewer-mesh-warn-nonfinite = { $count } triangles with invalid coordinates were left out.
 viewer-mesh-warn-bad-index = { $count } triangles pointing at missing vertices were left out.
 viewer-mesh-warn-truncated = Only the first { $limit } vertices / triangles were read (Settings → Viewers → Most entities).

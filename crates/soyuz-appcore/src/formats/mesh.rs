@@ -1,9 +1,9 @@
-//! Family **Mesh**: triangle meshes (STL, OBJ, glTF / GLB, PLY, 3MF, OFF).
+//! Family **Mesh**: triangle meshes (STL, OBJ, glTF / GLB, PLY, 3MF, OFF, FBX).
 //!
 //! Owned by the mesh agent (`docs/VIEWERS-CONTRACT.md`).
 //!
 //! * [`load`] parses one file with the format's reader ([`stl`], [`obj`], [`gltf`],
-//!   [`ply`], [`three_mf`], [`off`]) into a [`MeshModel`]: one triangle soup in file units
+//!   [`ply`], [`three_mf`], [`off`], [`fbx`]) into a [`MeshModel`]: one triangle soup in file units
 //!   ([`Geometry`], shared by `Arc` with the GPU upload), the parts (objects / materials)
 //!   with their colours, the [`MeshStats`] of the whole file (welded-edge watertightness,
 //!   area, signed volume, degenerate triangles) and a small decimated display copy
@@ -25,6 +25,7 @@ pub mod camera;
 pub mod raster;
 
 mod build;
+pub mod fbx;
 mod gltf;
 mod obj;
 mod off;
@@ -56,7 +57,7 @@ pub struct MeshStats {
     pub max: [f32; 3],
     /// `max - min`.
     pub extent: [f32; 3],
-    /// The file's unit (`mm`, `in`, …) when it says (3MF); `None`: unitless.
+    /// The file's unit (`mm`, `in`, …) when it says (3MF, FBX); `None`: unitless.
     pub unit: Option<&'static str>,
     /// Surface area (file units²).
     pub area: f64,
@@ -143,13 +144,14 @@ impl MeshModel {
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-/// The format fixes its up axis: glTF is Y-up by specification; the others follow
-/// `[viewers.mesh_view] up_axis` (Z by default, the CAD / 3D-printing convention).
+/// The format fixes its up axis: glTF is Y-up by specification and an FBX file names its
+/// own (the reader turns it to Y); the others follow `[viewers.mesh_view] up_axis` (Z by
+/// default, the CAD / 3D-printing convention).
 pub fn fixed_y_up(format: Format) -> bool {
-    matches!(format, Format::Gltf | Format::Glb)
+    matches!(format, Format::Gltf | Format::Glb | Format::Fbx)
 }
 
-/// The up axis the preview's turntable uses (no config there): Z except for glTF.
+/// The up axis the preview's turntable uses (no config there): Z except for glTF and FBX.
 pub(crate) fn default_z_up(format: Format) -> bool {
     !fixed_y_up(format)
 }
@@ -178,6 +180,7 @@ fn load_bytes(
         Format::Ply => ply::parse(data, &mut b)?,
         Format::ThreeMf => unit = three_mf::parse(data, caps, &mut b)?,
         Format::Off => off::parse(data, &mut b)?,
+        Format::Fbx => unit = fbx::parse(data, caps, &mut b)?,
         other => return Err(LoadError::Unsupported(other)),
     }
     b.finish(format, unit)
@@ -291,6 +294,7 @@ pub fn parse(data: &[u8], ext: &str, dir: Option<&Path>, cap: u64) -> Result<Mod
         "ply" => Format::Ply,
         "3mf" => Format::ThreeMf,
         "off" => Format::Off,
+        "fbx" => Format::Fbx,
         _ => return Err(tr!("services-model-unknown").into()),
     };
     let caps = Caps { max_file_bytes: cap, ..Caps::default() };

@@ -20,7 +20,12 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.block("", tr!("settings-viewers-formats-desc"), |_| {});
         for (on, label, desc, kw) in [
             (&mut v.cad, tr!("settings-viewers-cad"), tr!("settings-viewers-cad-desc"), "dxf dwg autocad drawing"),
-            (&mut v.mesh, tr!("settings-viewers-mesh"), tr!("settings-viewers-mesh-desc"), "stl obj gltf glb ply 3mf"),
+            (
+                &mut v.mesh,
+                tr!("settings-viewers-mesh"),
+                tr!("settings-viewers-mesh-desc"),
+                "stl obj gltf glb ply 3mf off fbx",
+            ),
             (
                 &mut v.documents,
                 tr!("settings-viewers-documents"),

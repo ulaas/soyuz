@@ -55,7 +55,7 @@ extension_badges = true          # extension labels on file icons (grid / galler
 folder_thumbnails = true         # 2x2 mosaic of the first images inside folders
 video_thumbnails = true          # first frame through the FFmpeg libraries ([media])
 pdf_thumbnails = true            # first page, rendered by [preview] pdf_engine
-model_thumbnails = true          # 3D models (STL, OBJ, PLY, OFF, 3MF, glTF) as a rendered 3/4 view
+model_thumbnails = true          # 3D models (STL, OBJ, PLY, OFF, 3MF, glTF, FBX) as a rendered 3/4 view
 drawing_thumbnails = true        # DXF drawings drawn on the [viewers.cad_view] background; DWG preview pictures
 program_icons = true             # .exe / .scr files show their own icon (read from the program's resources)
 os_thumbnail_cache = true        # reuse the system's thumbnails (Windows thumbcache_*.db, Linux ~/.cache/thumbnails; read-only)
@@ -311,7 +311,7 @@ pdfium_dir = ""                  # folder with pdfium.dll; "" = next to soyuz.ex
 office = true                    # docx / xlsx / pptx / odt / ods / odp
 epub = true                      # title, author, cover, table of contents
 fonts = true                     # ttf / otf / ttc / woff specimen
-models = true                    # glTF / GLB / STL / OBJ quick render
+models = true                    # 3D model quick render (glTF / GLB, STL, OBJ, PLY, 3MF, OFF, FBX)
 cad = true                       # DXF drawings (DWG: version facts)
 data = true                      # CSV / TSV tables and the spreadsheet viewer's sheets
 info = true                      # certificates, SSH keys, torrents, calendars, contacts as fact cards
@@ -375,7 +375,7 @@ remember_position = true         # page, zoom and rotation per document for this
 
 [viewers]                        # built-in format viewers (read-only tabs in the editor panel, F4)
 cad = true                       # DXF drawings, DWG version facts
-mesh = true                      # STL / OBJ / glTF / GLB / PLY / 3MF / OFF
+mesh = true                      # STL / OBJ / glTF / GLB / PLY / 3MF / OFF / FBX
 documents = true                 # DOCX / ODT / RTF / Markdown
 spreadsheets = true              # XLSX / XLSM / XLSB / XLS / ODS
 csv_grid = true                  # CSV / TSV as a table (off = the text editor)
@@ -401,7 +401,7 @@ external_links = "ask"           # ask | open | off (http / https / mailto only)
 renderer = "auto"                # auto | gpu | cpu
 display = "shaded"               # shaded | wireframe | both
 gpu_max_triangles = 5000000      # more are drawn decimated on the CPU
-up_axis = "z"                    # z | y, for STL / OBJ / PLY / OFF (glTF is Y-up, 3MF Z-up)
+up_axis = "z"                    # z | y, for STL / OBJ / PLY / OFF (glTF is Y-up, 3MF Z-up, FBX names its own)
 show_axes = true                 # axis gizmo and ground grid
 msaa = 4                         # 1 | 2 | 4 | 8 samples
 

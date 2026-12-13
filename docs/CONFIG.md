@@ -156,7 +156,7 @@ written as a list of quoted values is an enumeration: use one of them.
 | `folder_thumbnails` | boolean | `true` | 2×2 mosaic of the first images inside folders (grid / gallery views). |
 | `video_thumbnails` | boolean | `true` | First-frame video thumbnails through the FFmpeg libraries (`[media]`). |
 | `pdf_thumbnails` | boolean | `true` | First-page PDF thumbnails, rendered by `[preview] pdf_engine` (hayro is built in, so every PDF gets one); off = PDFs keep their icon. |
-| `model_thumbnails` | boolean | `true` | 3D models (STL, OBJ, PLY, OFF, 3MF, glTF / GLB) show a rendered thumbnail: a lit 3/4 view (a 3MF's own picture when it has one); off = they keep their icon. |
+| `model_thumbnails` | boolean | `true` | 3D models (STL, OBJ, PLY, OFF, 3MF, glTF / GLB, FBX) show a rendered thumbnail: a lit 3/4 view (a 3MF's own picture when it has one); off = they keep their icon. |
 | `drawing_thumbnails` | boolean | `true` | CAD drawings show a rendered thumbnail: DXF drawn on the paper of `[viewers.cad_view] background`, DWG only when the file carries a preview picture; off = their icon. |
 | `program_icons` | boolean | `true` | Programs (`.exe`, `.scr`) show the icon stored in their own resources instead of the generic program glyph, in every file view. |
 | `os_thumbnail_cache` | boolean | `true` | Reuse the thumbnails the system already made (Windows: Explorer's `thumbcache_*.db`; Linux: the shared freedesktop cache in `~/.cache/thumbnails`; read-only) before decoding a file ourselves. |
@@ -530,7 +530,7 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `office` | boolean | `true` | docx / xlsx / pptx / odt / ods / odp structure and text. |
 | `epub` | boolean | `true` | EPUB title, author, cover and table of contents. |
 | `fonts` | boolean | `true` | Font specimens (ttf / otf / ttc / woff). |
-| `models` | boolean | `true` | glTF / GLB / STL / OBJ quick render. |
+| `models` | boolean | `true` | 3D model quick render (glTF / GLB, STL, OBJ, PLY, 3MF, OFF, FBX). |
 | `cad` | boolean | `true` | CAD drawings (DXF, and the version facts of DWG files) in the preview pane and Quick Look. |
 | `data` | boolean | `true` | Tables in the preview pane and Quick Look: CSV / TSV files and the built-in spreadsheet viewer's sheets. |
 | `info` | boolean | `true` | Certificates, SSH public keys, torrents, calendars and contacts as fact cards in the preview pane and Quick Look. |
@@ -612,7 +612,7 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `cad` | boolean | `true` | DXF drawings (and the version facts of DWG files) open in the CAD viewer; off = as text / hex. |
-| `mesh` | boolean | `true` | STL, OBJ, glTF / GLB, PLY, 3MF and OFF models open in the 3D viewer; off = as text / hex. |
+| `mesh` | boolean | `true` | STL, OBJ, glTF / GLB, PLY, 3MF, OFF and FBX models open in the 3D viewer; off = as text / hex. |
 | `documents` | boolean | `true` | DOCX, ODT, RTF and Markdown open in the document viewer; off = as text / hex. |
 | `spreadsheets` | boolean | `true` | XLSX, XLSM, XLSB, XLS and ODS open in the spreadsheet viewer; off = as hex. |
 | `csv_grid` | boolean | `true` | CSV and TSV files open as a table; off = in the text editor. |
@@ -643,7 +643,7 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `renderer` | `"auto"` \| `"gpu"` \| `"cpu"` | `"auto"` | `auto` draws on the GPU when the wgpu renderer runs and the model has at most `gpu_max_triangles`, else on the CPU; `gpu` / `cpu` force one (`gpu` still falls back to the CPU without wgpu). (`auto`: The GPU when available and the model fits, else the CPU; `gpu`: The GPU (the CPU without the wgpu renderer); `cpu`: Always the CPU rasterizer) |
 | `display` | `"shaded"` \| `"wireframe"` \| `"both"` | `"shaded"` | How a model is drawn when it opens: `shaded`, `wireframe` or `both`. (`shaded`: Lit, filled surfaces; `wireframe`: Edges only; `both`: Shaded with the edges drawn over it) |
 | `gpu_max_triangles` | integer | `5000000` | Models with more triangles than this are drawn decimated on the CPU (10 000– 50 000 000). |
-| `up_axis` | `"z"` \| `"y"` | `"z"` | Which axis points up for formats that do not say (STL, OBJ, PLY, OFF): `z` (CAD and 3D printing) or `y`. glTF is always Y-up and 3MF always Z-up. (`z`: +Z points up; `y`: +Y points up) |
+| `up_axis` | `"z"` \| `"y"` | `"z"` | Which axis points up for formats that do not say (STL, OBJ, PLY, OFF): `z` (CAD and 3D printing) or `y`. glTF is always Y-up, 3MF always Z-up, and an FBX file names its own up axis. (`z`: +Z points up; `y`: +Y points up) |
 | `show_axes` | boolean | `true` | Draw the axis gizmo and the ground grid. |
 | `msaa` | integer | `4` | Multisample anti-aliasing of the GPU view (1, 2, 4 or 8 samples). |
 

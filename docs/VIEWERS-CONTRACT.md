@@ -9,7 +9,7 @@ Wave 0 laid down the shared skeleton for the wave-1 viewers. Five family agents 
 | Family (`formats::Family`) | Formats (`formats::Format`) | Agent |
 |---|---|---|
 | `Scene2D` | `Dxf`, `Dwg` (version facts only) | CAD |
-| `Mesh` | `Stl`, `Obj`, `Gltf`, `Glb`, `Ply`, `ThreeMf`, `Off` | Mesh |
+| `Mesh` | `Stl`, `Obj`, `Gltf`, `Glb`, `Ply`, `ThreeMf`, `Off`, `Fbx` | Mesh |
 | `Grid` | `Xlsx`, `Xlsm`, `Xlsb`, `Xls`, `Ods`, `Csv`, `Tsv` | Grid |
 | `RichDoc` | `Docx`, `Odt`, `Markdown`, `Rtf` | RichDoc |
 | `Info` | `CertDer`, `Pem`, `Csr`, `SshPublicKey`, `Torrent`, `Ics`, `Vcf` | Info |
@@ -23,7 +23,7 @@ Paths are relative to `crates/`. Replace `<fam>` with the row below.
 | Agent | Model + parser (soyuz-appcore) | Tab state (soyuz-appcore) | GUI painter (soyuz-app) | TUI (soyuz-tui) | Locale (both en-US and tr-TR) | Fuzz targets |
 |---|---|---|---|---|---|---|
 | CAD | `formats/scene2d.rs` (+ `formats/scene2d/*`) | `editors/view/cad.rs` | `ui/editors/view/cad.rs` | `view/editor/view/cad.rs` | `viewer-cad.ftl` | `dxf` |
-| Mesh | `formats/mesh.rs` (+ `formats/mesh/*`) | `editors/view/mesh.rs` | `ui/editors/view/mesh.rs`, `mesh_gpu.rs`, `mesh_gpu.wgsl` | `view/editor/view/mesh.rs` | `viewer-mesh.ftl` | `mesh_stl`, `mesh_obj`, `mesh_ply`, `mesh_3mf`, `gltf` |
+| Mesh | `formats/mesh.rs` (+ `formats/mesh/*`) | `editors/view/mesh.rs` | `ui/editors/view/mesh.rs`, `mesh_gpu.rs`, `mesh_gpu.wgsl` | `view/editor/view/mesh.rs` | `viewer-mesh.ftl` | `mesh_stl`, `mesh_obj`, `mesh_ply`, `mesh_3mf`, `mesh_fbx`, `gltf` |
 | Grid | `formats/grid.rs` (+ `formats/grid/*`) | `editors/view/grid.rs` | `ui/editors/view/grid.rs` | `view/editor/view/grid.rs` | `viewer-grid.ftl` | `xlsx`, `xls_biff`, `csv` |
 | RichDoc | `formats/richdoc.rs` (+ `formats/richdoc/*`) | `editors/view/doc.rs` | `ui/editors/view/doc.rs` | `view/editor/view/doc.rs` | `viewer-doc.ftl` | `rtf`, `docx`, `odt` |
 | Info | `formats/info.rs` (+ `formats/info/*`) | `editors/view/info.rs` | `ui/editors/view/info.rs` | `view/editor/view/info.rs` | `viewer-info.ftl` | `x509`, `bencode`, `ics_vcf` |

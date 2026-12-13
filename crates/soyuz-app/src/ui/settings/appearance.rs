@@ -312,7 +312,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.adv().row_kw(
             tr!("settings-appearance-model-thumbs"),
             tr!("settings-appearance-model-thumbs-desc"),
-            "3d model mesh stl obj ply 3mf gltf glb off render",
+            "3d model mesh stl obj ply 3mf gltf glb off fbx render",
             |ui| {
                 switch(ui, &mut d.appearance.model_thumbnails);
             },

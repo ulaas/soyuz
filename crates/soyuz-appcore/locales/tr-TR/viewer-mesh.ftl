@@ -25,6 +25,7 @@ viewer-mesh-err-off-counts = OFF başlığı, dosyada olandan fazla veri bildiri
 viewer-mesh-err-truncated = Dosya erken bitiyor.
 viewer-mesh-err-3mf = Okunabilir bir 3MF paketi değil ({ $detail }).
 viewer-mesh-err-gltf = Okunabilir bir glTF dosyası değil ({ $detail }).
+viewer-mesh-err-fbx = Okunabilir bir FBX dosyası değil.
 viewer-mesh-warn-nonfinite = Geçersiz koordinatlı { $count } üçgen gösterilmedi.
 viewer-mesh-warn-bad-index = Olmayan köşelere başvuran { $count } üçgen gösterilmedi.
 viewer-mesh-warn-truncated = Yalnızca ilk { $limit } köşe / üçgen okundu (Ayarlar → Görüntüleyiciler → En çok öğe).

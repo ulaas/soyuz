@@ -1,5 +1,5 @@
-//! Thumbnails of 3D models (STL, OBJ, PLY, OFF, 3MF, glTF / GLB) and CAD drawings (DXF,
-//! and DWG files that carry a preview picture), made by the thumbnail workers
+//! Thumbnails of 3D models (STL, OBJ, PLY, OFF, 3MF, glTF / GLB, FBX) and CAD drawings
+//! (DXF, and DWG files that carry a preview picture), made by the thumbnail workers
 //! (`thumbs`), never on the UI thread.
 //!
 //! * Models load through `formats::mesh::load` under a thumbnail budget ([`model_caps`]:
@@ -587,7 +587,7 @@ mod tests {
     fn hostile_files_make_no_thumbnail() {
         let d = tempfile::tempdir().unwrap();
         let junk: Vec<u8> = (0..20_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect();
-        for name in ["a.stl", "a.obj", "a.ply", "a.off", "a.3mf", "a.glb", "a.gltf"] {
+        for name in ["a.stl", "a.obj", "a.ply", "a.off", "a.3mf", "a.glb", "a.gltf", "a.fbx"] {
             let (p, size) = write(d.path(), name, &junk);
             let _ = model(&p, size, 64, &never);
         }

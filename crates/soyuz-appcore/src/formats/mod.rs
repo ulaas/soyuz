@@ -48,6 +48,8 @@ pub enum Format {
     Ply,
     ThreeMf,
     Off,
+    /// Autodesk FBX, binary or ASCII.
+    Fbx,
     // CAD.
     Dxf,
     /// Only the version facts (no drawing).
@@ -154,7 +156,7 @@ impl Family {
 }
 
 impl Format {
-    pub const ALL: [Format; 40] = [
+    pub const ALL: [Format; 41] = [
         Format::Stl,
         Format::Obj,
         Format::Gltf,
@@ -162,6 +164,7 @@ impl Format {
         Format::Ply,
         Format::ThreeMf,
         Format::Off,
+        Format::Fbx,
         Format::Dxf,
         Format::Dwg,
         Format::Xlsx,
@@ -200,7 +203,7 @@ impl Format {
     pub fn family(self) -> Family {
         use Format as F;
         match self {
-            F::Stl | F::Obj | F::Gltf | F::Glb | F::Ply | F::ThreeMf | F::Off => Family::Mesh,
+            F::Stl | F::Obj | F::Gltf | F::Glb | F::Ply | F::ThreeMf | F::Off | F::Fbx => Family::Mesh,
             F::Dxf | F::Dwg | F::Gpx | F::Kml | F::Kmz | F::GeoJson | F::Midi => Family::Scene2D,
             F::Xlsx | F::Xlsm | F::Xlsb | F::Xls | F::Ods | F::Csv | F::Tsv | F::Sqlite => Family::Grid,
             F::Docx | F::Odt | F::Markdown | F::Rtf | F::Pptx | F::Odp | F::Epub | F::Eml | F::Msg | F::Ipynb => {
@@ -224,6 +227,7 @@ impl Format {
             F::Ply => "ply",
             F::ThreeMf => "three_mf",
             F::Off => "off",
+            F::Fbx => "fbx",
             F::Dxf => "dxf",
             F::Dwg => "dwg",
             F::Xlsx => "xlsx",
@@ -402,6 +406,9 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
     if head.len() >= 6 && head.starts_with(b"AC10") && head[4..6].iter().all(u8::is_ascii_digit) {
         return Some(F::Dwg);
     }
+    if head.starts_with(mesh::fbx::MAGIC) {
+        return Some(F::Fbx);
+    }
     if head.starts_with(b"ply\n") || head.starts_with(b"ply\r\n") {
         return Some(F::Ply);
     }
@@ -446,6 +453,7 @@ pub fn route(name: &str, head: &[u8]) -> Option<Format> {
         "off" if !known || text_starts(head, b"OFF") || text_starts(head, b"COFF") || text_starts(head, b"NOFF") => {
             F::Off
         }
+        "fbx" => F::Fbx,
         "dxf" => F::Dxf,
         "dwg" => F::Dwg,
         "xlsx" if !known || is_zip => F::Xlsx,
@@ -625,7 +633,7 @@ impl Caps {
         use Format as F;
         match f {
             F::Dxf | F::Dwg => self.cad,
-            F::Stl | F::Obj | F::Gltf | F::Glb | F::Ply | F::ThreeMf | F::Off => self.mesh,
+            F::Stl | F::Obj | F::Gltf | F::Glb | F::Ply | F::ThreeMf | F::Off | F::Fbx => self.mesh,
             F::Docx | F::Odt | F::Markdown | F::Rtf => self.documents,
             F::Xlsx | F::Xlsm | F::Xlsb | F::Xls | F::Ods => self.spreadsheets,
             F::Csv | F::Tsv => self.csv_grid,
@@ -887,6 +895,9 @@ mod tests {
         assert_eq!(r("noext", b"ply\r\nformat"), Some(Format::Ply));
         assert_eq!(r("m.off", b"OFF\n3 1 0\n"), Some(Format::Off));
         assert_eq!(r("m.off", b"something else"), None);
+        assert_eq!(r("scene.bin", b"Kaydara FBX Binary  \0\x1a\0"), Some(Format::Fbx));
+        assert_eq!(r("scene.fbx", b"; FBX 7.3.0 project file\n"), Some(Format::Fbx));
+        assert_eq!(r("scene.FBX", b""), Some(Format::Fbx));
         assert_eq!(r("d.dxf", b"  0\nSECTION\n"), Some(Format::Dxf));
         assert_eq!(r("x", b"AutoCAD Binary DXF\r\n\x1a\0"), Some(Format::Dxf));
         assert_eq!(r("x.bin", b"AC1032\0\0"), Some(Format::Dwg));

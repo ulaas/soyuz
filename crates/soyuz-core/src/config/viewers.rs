@@ -17,8 +17,8 @@ pub struct Viewers {
     /// DXF drawings (and the version facts of DWG files) open in the CAD viewer; off = as
     /// text / hex.
     pub cad: bool,
-    /// STL, OBJ, glTF / GLB, PLY, 3MF and OFF models open in the 3D viewer; off = as text /
-    /// hex.
+    /// STL, OBJ, glTF / GLB, PLY, 3MF, OFF and FBX models open in the 3D viewer; off = as
+    /// text / hex.
     pub mesh: bool,
     /// DOCX, ODT, RTF and Markdown open in the document viewer; off = as text / hex.
     pub documents: bool,
@@ -102,7 +102,8 @@ pub struct ViewersMesh {
     /// 50 000 000).
     pub gpu_max_triangles: u64,
     /// Which axis points up for formats that do not say (STL, OBJ, PLY, OFF): `z` (CAD and
-    /// 3D printing) or `y`. glTF is always Y-up and 3MF always Z-up.
+    /// 3D printing) or `y`. glTF is always Y-up, 3MF always Z-up, and an FBX file names its
+    /// own up axis.
     pub up_axis: UpAxis,
     /// Draw the axis gizmo and the ground grid.
     pub show_axes: bool,

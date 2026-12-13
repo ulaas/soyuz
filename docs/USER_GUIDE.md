@@ -327,11 +327,13 @@ after asking. Your files stay as they are, but those operations can no longer be
     xlsx / ods first sheet as a table (`sheet_rows`); pptx / odp slide titles and bullets.
   - **EPUB**: cover, title, authors, description and the table of contents.
   - **Fonts** (ttf, otf, ttc, woff, woff2): a specimen, the character set and a glyph grid.
-  - **3D models** (glTF / GLB, STL, OBJ): a shaded quick render; drag to rotate, scroll to
+  - **3D models** (glTF / GLB, STL, OBJ, PLY, 3MF, OFF, FBX): a shaded quick render; drag to rotate, scroll to
     zoom in Quick Look, double-click to reset. Models spin slowly unless reduced motion or
     `model_turntable = false`.
-    The grid and gallery views show models (also PLY, OFF and 3MF; a 3MF's own picture when
-    it carries one) as a lit 3/4 render, and DXF drawings drawn on the CAD viewer's
+    FBX files, binary or text, show their meshes placed by the scene's models, with the
+    materials' diffuse colours; animation, textures and skinning are not shown.
+    The grid and gallery views show models (a 3MF's own picture when it carries one) as a
+    lit 3/4 render, and DXF drawings drawn on the CAD viewer's
     background (DWG files only when they carry a preview picture):
     `[appearance] model_thumbnails` / `drawing_thumbnails`.
   - **Audio and video**: waveform and tags for audio; streams, chapters and a poster frame

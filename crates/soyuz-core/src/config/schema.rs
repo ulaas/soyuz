@@ -242,8 +242,8 @@ pub struct Appearance {
     /// First-page PDF thumbnails, rendered by `[preview] pdf_engine` (hayro is built in,
     /// so every PDF gets one); off = PDFs keep their icon.
     pub pdf_thumbnails: bool,
-    /// 3D models (STL, OBJ, PLY, OFF, 3MF, glTF / GLB) show a rendered thumbnail: a lit
-    /// 3/4 view (a 3MF's own picture when it has one); off = they keep their icon.
+    /// 3D models (STL, OBJ, PLY, OFF, 3MF, glTF / GLB, FBX) show a rendered thumbnail: a
+    /// lit 3/4 view (a 3MF's own picture when it has one); off = they keep their icon.
     pub model_thumbnails: bool,
     /// CAD drawings show a rendered thumbnail: DXF drawn on the paper of `[viewers.cad_view]
     /// background`, DWG only when the file carries a preview picture; off = their icon.
@@ -1217,7 +1217,7 @@ pub struct Preview {
     pub epub: bool,
     /// Font specimens (ttf / otf / ttc / woff).
     pub fonts: bool,
-    /// glTF / GLB / STL / OBJ quick render.
+    /// 3D model quick render (glTF / GLB, STL, OBJ, PLY, 3MF, OFF, FBX).
     pub models: bool,
     /// CAD drawings (DXF, and the version facts of DWG files) in the preview pane and Quick
     /// Look.
