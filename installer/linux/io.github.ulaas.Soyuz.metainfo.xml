@@ -87,6 +87,15 @@
   </requires>
 
   <releases>
+    <release version="0.9.1" date="2026-12-14" type="development">
+      <description>
+        <p>System monitor: click the title of a disk, network interface, graphics adapter,
+          sensor group or battery to collapse its card to one line with the current
+          figures. Collapse all and Expand all do every card of a page, and the choice is
+          remembered. FBX models open in the 3D viewer, with previews and thumbnails.
+          The mounts of running AppImages no longer show under Devices.</p>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-12-13" type="development">
       <description>
         <p>The redesigned explorer keeps navigation available in narrow windows and

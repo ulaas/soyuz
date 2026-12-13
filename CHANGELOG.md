@@ -5,6 +5,16 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.1 (2026-12-14)
+
+### Other features
+
+- feat(app): [sidebar] appimage_mounts hides AppImage FUSE mounts from Devices by default (fbc6c58)
+- feat(app): FBX models in the 3D viewer, preview and thumbnails (binary and ASCII, own reader) (f5aca18)
+- feat(app): collapsible disk and network cards in the system monitor (a9bfc2a)
+- feat(app): collapsible graphics adapters on the system monitor's GPU page (b39b869)
+- feat(app): collapsible sensor groups and batteries on the system monitor's Sensors page (d3cbec4)
+
 ## 0.9.0 (2026-12-13)
 
 ### Other features
