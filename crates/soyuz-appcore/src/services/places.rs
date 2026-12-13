@@ -108,12 +108,42 @@ fn mask_volumes(v: &mut Vec<VolumeInfo>) {
     }
 }
 
+/// `[sidebar] appimage_mounts`: list the FUSE mounts of running AppImage programs as
+/// drives (default off).
+static SHOW_APPIMAGE_MOUNTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Show / hide AppImage mounts among the drives.
+pub fn set_show_appimage_mounts(on: bool) {
+    SHOW_APPIMAGE_MOUNTS.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The FUSE mount of a running AppImage: its runtime mounts the image at
+/// `$TMPDIR/.mount_<name><random>`, with the program's file name as the FUSE subtype
+/// (`fuse.Some-App.AppImage`).
+pub fn is_appimage_mount(v: &VolumeInfo) -> bool {
+    let Some(sub) = v.fs.strip_prefix("fuse.") else { return false };
+    sub.to_ascii_lowercase().ends_with(".appimage")
+        || v.mount.file_name().is_some_and(|n| n.to_string_lossy().starts_with(".mount_"))
+}
+
 /// Volumes listed as drives (the sidebar's Drives section and the Computer view): rclone
 /// FUSE mounts that the Cloud section already shows are left out, so they appear only under
-/// Cloud. `app.ui.volumes` itself stays complete (breadcrumbs, per-volume rules, the
+/// Cloud, and so are AppImage mounts unless `[sidebar] appimage_mounts` is on.
+/// `app.ui.volumes` itself stays complete (breadcrumbs, per-volume rules, the
 /// device list). Borrows when there is nothing to drop.
 pub fn drive_volumes<'a>(vols: &'a [VolumeInfo], cloud: &[(String, PathBuf)]) -> std::borrow::Cow<'a, [VolumeInfo]> {
-    let in_cloud = |v: &VolumeInfo| v.fs == "fuse.rclone" && cloud.iter().any(|(_, p)| *p == v.mount);
+    drive_volumes_with(vols, cloud, SHOW_APPIMAGE_MOUNTS.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn drive_volumes_with<'a>(
+    vols: &'a [VolumeInfo],
+    cloud: &[(String, PathBuf)],
+    appimage_mounts: bool,
+) -> std::borrow::Cow<'a, [VolumeInfo]> {
+    let in_cloud = |v: &VolumeInfo| {
+        (v.fs == "fuse.rclone" && cloud.iter().any(|(_, p)| *p == v.mount))
+            || (!appimage_mounts && is_appimage_mount(v))
+    };
     if vols.iter().any(in_cloud) {
         std::borrow::Cow::Owned(vols.iter().filter(|v| !in_cloud(v)).cloned().collect())
     } else {
@@ -432,6 +462,21 @@ mod tests {
         );
         assert_eq!(vols.len(), 5, "the full volume list is left untouched");
         assert!(matches!(drive_volumes(&vols, &[]), std::borrow::Cow::Borrowed(_)));
+
+        // AppImage mounts: hidden unless `[sidebar] appimage_mounts` is on.
+        let vols = vec![
+            vol("/", "btrfs"),
+            vol("/tmp/.mount_EpicGanBcHgn", "fuse.EpicGamesLauncher-x86_64.AppImage"),
+            vol("/tmp/.mount_krita1a2b3c", "fuse.krita"),
+            vol("/home/me/apps/mnt", "fuse.Tool.appimage"),
+            vol("/mnt/ssh", "fuse.sshfs"),
+            vol("/mnt/.mount_disk", "ext4"),
+        ];
+        let shown = |on: bool| -> Vec<String> {
+            drive_volumes_with(&vols, &[], on).iter().map(|v| v.mount.to_string_lossy().into_owned()).collect()
+        };
+        assert_eq!(shown(false), ["/", "/mnt/ssh", "/mnt/.mount_disk"]);
+        assert_eq!(shown(true).len(), vols.len());
     }
 
     #[test]

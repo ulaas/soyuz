@@ -743,6 +743,7 @@ pub fn apply_core_settings(c: &Config) {
     crate::services::tags::set_custom_names(&c.tags);
     crate::services::tags::set_sync_xdg_tags(c.tags.sync_xdg_tags);
     crate::models::devices::set_show_gtk_bookmarks(c.sidebar.gtk_bookmarks);
+    crate::services::places::set_show_appimage_mounts(c.sidebar.appimage_mounts);
     if let Some(w) = crate::services::preview_text::set_syntax_theme(&c.preview.syntax_theme) {
         log::warn!("{w}");
     }

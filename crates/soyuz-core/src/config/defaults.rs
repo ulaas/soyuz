@@ -220,6 +220,7 @@ impl Default for Sidebar {
             .to_vec(),
             unmounted_devices: UnmountedDevices::All,
             hidden_devices: Vec::new(),
+            appimage_mounts: false,
             disk_health: true,
             drive_details: true,
             drive_single_click_opens: false,

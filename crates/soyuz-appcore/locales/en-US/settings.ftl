@@ -1532,6 +1532,8 @@ settings-fonts-interface-desc-linux = Labels, menus, buttons and file names. Def
 ## Linux (devices)
 settings-views-unmounted-devices = Unmounted devices
 settings-views-unmounted-devices-desc = Disks and partitions that aren't mounted, listed under Devices: click one to mount it, or to unlock a BitLocker / LUKS volume. Mounting goes through UDisks2, which may ask for your password.
+settings-views-appimage-mounts = Show AppImage mounts
+settings-views-appimage-mounts-desc = List the mounts of running AppImage programs (/tmp/.mount_…) as drives under Devices and on This PC. They hold a program's own read-only files, not storage.
 settings-views-unmounted-all = All
 settings-views-unmounted-removable = Removable only
 settings-views-unmounted-off = Off

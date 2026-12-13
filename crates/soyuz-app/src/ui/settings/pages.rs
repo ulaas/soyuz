@@ -526,6 +526,14 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     );
                 },
             );
+            r.row_kw(
+                tr!("settings-views-appimage-mounts"),
+                tr!("settings-views-appimage-mounts-desc"),
+                "appimage fuse mounts devices drives programs",
+                |ui| {
+                    switch(ui, &mut d.sidebar.appimage_mounts);
+                },
+            );
             r.block(tr!("settings-views-hidden-devices"), tr!("settings-views-hidden-devices-desc"), |ui| {
                 lines_editor(ui, "hidden_devices", &mut d.sidebar.hidden_devices, 2);
                 ui.add_space(4.0);

@@ -567,6 +567,10 @@ pub struct Sidebar {
     /// Linux: devices hidden from the Devices section ("Hide from sidebar"): filesystem
     /// UUIDs or device paths (`/dev/sdb1`).
     pub hidden_devices: Vec<String>,
+    /// Linux: list the FUSE mounts of running AppImage programs (`/tmp/.mount_…`) as
+    /// drives under Devices and on This PC. Off by default: they are a program's own
+    /// read-only files, not storage.
+    pub appimage_mounts: bool,
     /// This PC's drive cards show each drive's health (SMART / NVMe: temperature, wear,
     /// bad sectors), and a drive that reports failing raises a warning.
     pub disk_health: bool,

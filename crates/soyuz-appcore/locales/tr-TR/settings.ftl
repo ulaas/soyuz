@@ -1474,6 +1474,8 @@ settings-fonts-interface-desc-linux = Etiketler, menüler, düğmeler ve dosya a
 ## Linux (devices)
 settings-views-unmounted-devices = Bağlı olmayan aygıtlar
 settings-views-unmounted-devices-desc = Bağlı olmayan diskler ve bölümler Aygıtlar altında listelenir: bağlamak ya da bir BitLocker / LUKS biriminin kilidini açmak için tıklayın. Bağlama işlemi UDisks2 üzerinden yapılır; parolanız sorulabilir.
+settings-views-appimage-mounts = AppImage bağlamalarını göster
+settings-views-appimage-mounts-desc = Çalışan AppImage programlarının bağlamalarını (/tmp/.mount_…) Aygıtlar altında ve Bu Bilgisayar'da sürücü olarak listele. Bunlar depolama değil, programın kendi salt okunur dosyalarıdır.
 settings-views-unmounted-all = Tümü
 settings-views-unmounted-removable = Yalnızca çıkarılabilir
 settings-views-unmounted-off = Kapalı
