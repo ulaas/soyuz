@@ -447,6 +447,99 @@ pub fn fact(painter: &egui::Painter, p: &Palette, x: f32, y: f32, w: f32, label:
     y + font::grow(19.0)
 }
 
+/// Height of a collapsed device card: its title row alone.
+pub const FOLD_H: f32 = 46.0;
+
+/// How far a collapsible card is open, 0 (collapsed) to 1, animated; `key` names the device.
+pub fn fold_open(ui: &Ui, key: impl std::hash::Hash + std::fmt::Debug, collapsed: bool) -> f32 {
+    let secs = crate::theme::anim(ui.ctx(), crate::theme::tokens::motion::PANEL);
+    crate::ui::motion::ease_out(ui.ctx().anim_bool(Id::unique(key), !collapsed, secs))
+}
+
+/// The title row of a collapsible card as a button, with a chevron at its right end; true
+/// when it was clicked. `open` is the state it leaves on a click.
+pub fn fold_header(ui: &mut Ui, p: &Palette, card: Rect, id: Id, title: &str, open: bool) -> bool {
+    let row = Rect::from_min_max(card.min, pos2(card.right(), card.top() + FOLD_H));
+    let resp = ui.interact(row, id, Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    crate::ui::a11y::toggle(&resp, title, open);
+    let spot = Rect::from_center_size(pos2(card.right() - 22.0, card.top() + 23.0), vec2(22.0, 22.0));
+    if resp.hovered() {
+        ui.painter().rect_filled(spot, crate::theme::tokens::radius::same(6), p.bg_surface2);
+    }
+    let glyph = if open { ph::CARET_DOWN } else { ph::CARET_RIGHT };
+    let color = if resp.hovered() { p.text_primary } else { p.text_tertiary };
+    ui.painter().text(spot.center(), Align2::CENTER_CENTER, glyph, ticons::font(12.0), color);
+    if resp.has_focus() {
+        crate::ui::widgets::focus_ring(ui, row);
+    }
+    let tip = if open { tr!("views-tree-collapse") } else { tr!("views-tree-expand") };
+    resp.on_hover_text(tip).clicked()
+}
+
+/// The one line of a collapsed card: icon, title, as many `badges` as fit, and `summary`
+/// in a column of `summary_w` at the right end (before the chevron). Returns where a
+/// sparkline goes, when the card is wide enough for one.
+#[allow(clippy::too_many_arguments)]
+pub fn fold_row(
+    painter: &egui::Painter,
+    p: &Palette,
+    card: Rect,
+    glyph: &str,
+    color: Color32,
+    title: &str,
+    badges: &[(&str, Color32)],
+    summary: &str,
+    summary_w: f32,
+) -> Option<Rect> {
+    let icon_r = Rect::from_min_size(card.min + vec2(12.0, 12.0), vec2(22.0, 22.0));
+    painter.rect_filled(icon_r, crate::theme::tokens::radius::same(6), color.gamma_multiply(0.14));
+    painter.text(icon_r.center(), Align2::CENTER_CENTER, glyph, ticons::font_fill(13.0), color);
+    let cy = icon_r.center().y;
+    let right = card.right() - 40.0;
+    let left = icon_r.right() + 8.0;
+    // A fixed column, so the sparkline and the badges stay put while the figures change.
+    let sum_w = summary_w.min((right - left) * 0.6).max(0.0);
+    let sg = crate::ui::widgets::trunc_galley(painter, summary, font::numbers(11.0), p.text_secondary, sum_w);
+    painter.galley(pos2(right - sg.size().x, cy - sg.size().y / 2.0), sg, p.text_secondary);
+    let mut limit = right - sum_w - 12.0;
+    let spark = (card.width() >= font::grow(520.0)).then(|| {
+        let w = font::grow(96.0);
+        let r = Rect::from_min_max(pos2(limit - w, icon_r.top()), pos2(limit, icon_r.bottom()));
+        limit = r.left() - 12.0;
+        r
+    });
+    let tg = crate::ui::widgets::trunc_galley(painter, title, semibold(12.5), p.text_primary, (limit - left).max(0.0));
+    let mut x = left + tg.size().x + 8.0;
+    painter.galley(pos2(left, cy - tg.size().y / 2.0), tg, p.text_primary);
+    for (text, c) in badges {
+        let w = painter.layout_no_wrap((*text).to_string(), font::ui(10.0), *c).size().x + 12.0;
+        if x + w > limit {
+            break;
+        }
+        x += badge(painter, p, pos2(x, cy - 8.0), text, *c) + 6.0;
+    }
+    spark
+}
+
+/// Cards of the given heights in `cols` columns of width `cw` (card `i` goes to column
+/// `i % cols`, so a card keeps its column when another one collapses): each card's rect
+/// from the top-left corner of the block, and the block's height.
+pub fn stack_columns(heights: &[f32], cols: usize, cw: f32, gap: f32) -> (Vec<Rect>, f32) {
+    let cols = cols.max(1);
+    let mut tops = vec![0.0f32; cols];
+    let rects = heights
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            let k = i % cols;
+            let r = Rect::from_min_size(pos2(k as f32 * (cw + gap), tops[k]), vec2(cw, *h));
+            tops[k] += h + gap;
+            r
+        })
+        .collect();
+    (rects, tops.into_iter().fold(0.0, f32::max))
+}
+
 /// Columns for cards of at least `min_w` across `width` with `gap`: `(count, card width)`.
 pub fn grid_cols(width: f32, min_w: f32, gap: f32) -> (usize, f32) {
     let n = ((width + gap) / (min_w + gap)).floor().max(1.0) as usize;
@@ -626,6 +719,19 @@ mod tests {
         let (n, w) = grid_cols(500.0, 240.0, 12.0);
         assert_eq!(n, 2);
         assert_eq!(w, 244.0);
+    }
+
+    #[test]
+    fn stacked_columns_keep_each_card_in_its_column() {
+        let (r, h) = stack_columns(&[100.0, 40.0, 40.0, 100.0, 40.0], 2, 200.0, 10.0);
+        assert_eq!(r[0].min, pos2(0.0, 0.0));
+        assert_eq!(r[1].min, pos2(210.0, 0.0));
+        assert_eq!(r[2].min, pos2(0.0, 110.0));
+        assert_eq!(r[3].min, pos2(210.0, 50.0));
+        assert_eq!(r[4].min, pos2(0.0, 160.0));
+        // The taller column, with a gap under its last card.
+        assert_eq!(h, 210.0);
+        assert_eq!(stack_columns(&[], 2, 200.0, 10.0).1, 0.0);
     }
 
     #[test]

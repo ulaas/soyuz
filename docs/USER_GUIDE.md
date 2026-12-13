@@ -807,6 +807,11 @@ two pages side by side.
 A value your system does not report shows as a dash, never as 0. Without administrator rights
 macOS hides other users' CPU and memory figures, and macOS services are listed but not controlled.
 
+On the Disks and Network pages (in the window), click a card's title to collapse it to one line
+with its current figures and a small graph; click again to open it. **Collapse all** / **Expand all**
+does every card at once. Collapsed cards are remembered (`[monitor] collapsed_disks`,
+`collapsed_networks`).
+
 ### Processes
 
 The table shows a **list**, a **tree** of parents and children, or groups **by program** or

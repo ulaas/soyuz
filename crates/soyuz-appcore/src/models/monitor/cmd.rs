@@ -118,6 +118,10 @@ pub enum MonitorCmd {
     ToggleOtherUsers,
     ToggleHeat,
     ToggleVirtualNets,
+    /// Collapse the cards of these disks (by device id) to a summary line (`true`) or open them again.
+    CollapseDisks(Vec<String>, bool),
+    /// Collapse the cards of these network interfaces (by name) to a summary line (`true`) or open them again.
+    CollapseNets(Vec<String>, bool),
     /// Export the process table as CSV.
     ExportProcesses,
     // ---- list pages ----
@@ -518,6 +522,12 @@ pub fn apply(app: &mut AppCore, pane: PaneId, cmd: MonitorCmd, host: &dyn Host) 
         C::ToggleVirtualNets => {
             update_config(app, host, |c| c.monitor.show_virtual_networks = !c.monitor.show_virtual_networks)
         }
+        C::CollapseDisks(ids, on) => {
+            update_config(app, host, |c| set_collapsed(&mut c.monitor.collapsed_disks, &ids, on))
+        }
+        C::CollapseNets(ids, on) => {
+            update_config(app, host, |c| set_collapsed(&mut c.monitor.collapsed_networks, &ids, on))
+        }
         C::ExportProcesses => export_processes(app, pane),
         C::ConnectionsSort(c) => app.ui.monitor.view(pane, &cfg).connections.sort_by(c),
         C::ConnectionsFilter(t) => app.ui.monitor.view(pane, &cfg).connections.set_filter(t),
@@ -662,6 +672,19 @@ pub fn apply(app: &mut AppCore, pane: PaneId, cmd: MonitorCmd, host: &dyn Host) 
             });
         }
         C::ExportSnapshot { id, csv } => export_snapshot(app, id, csv, cfg.snapshot_commands),
+    }
+}
+
+/// Add `ids` to the collapsed list `list` (`on`) or take them out, keeping the order of the rest.
+fn set_collapsed(list: &mut Vec<String>, ids: &[String], on: bool) {
+    if on {
+        for id in ids {
+            if !list.contains(id) {
+                list.push(id.clone());
+            }
+        }
+    } else {
+        list.retain(|x| !ids.contains(x));
     }
 }
 
@@ -863,4 +886,18 @@ fn write_with(
 /// The size style of the monitor's texts.
 pub fn size_style(app: &AppCore) -> SizeStyle {
     app.config.general.size_style
+}
+
+#[cfg(test)]
+mod tests {
+    use super::set_collapsed;
+
+    #[test]
+    fn collapsed_ids_are_added_once_and_removed() {
+        let mut list = vec!["sda".to_string()];
+        set_collapsed(&mut list, &["sda".into(), "nvme0n1".into()], true);
+        assert_eq!(list, ["sda", "nvme0n1"]);
+        set_collapsed(&mut list, &["sda".into(), "gone".into()], false);
+        assert_eq!(list, ["nvme0n1"]);
+    }
 }

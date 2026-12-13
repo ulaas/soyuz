@@ -78,6 +78,12 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut m.show_virtual_networks);
             },
         );
+        r.block(tr!("settings-monitor-collapsed-disks"), tr!("settings-monitor-collapsed-disks-desc"), |ui| {
+            super::pages::lines_editor(ui, "monitor.collapsed_disks", &mut m.collapsed_disks, 2);
+        });
+        r.block(tr!("settings-monitor-collapsed-networks"), tr!("settings-monitor-collapsed-networks-desc"), |ui| {
+            super::pages::lines_editor(ui, "monitor.collapsed_networks", &mut m.collapsed_networks, 2);
+        });
     });
     any |= group(ui, q, CTX, tr!("settings-monitor-table"), |r| {
         r.row_kw(

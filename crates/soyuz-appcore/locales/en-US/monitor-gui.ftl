@@ -200,6 +200,7 @@ monitor-gui-page-out = Paged out
 ## Disks
 
 monitor-gui-no-disks = No physical disks were reported.
+monitor-gui-disks-n = { $count } disks
 monitor-gui-busy = Busy
 monitor-gui-busy-value = { $value } busy
 monitor-gui-queue = Queue
@@ -322,6 +323,10 @@ settings-monitor-core-view-desc = How the CPU page draws its logical CPUs.
 settings-monitor-temperature-unit = Temperature unit
 settings-monitor-virtual-networks = Virtual network interfaces
 settings-monitor-virtual-networks-desc = List loopback, tunnels and bridges on the Network page.
+settings-monitor-collapsed-disks = Collapsed disks
+settings-monitor-collapsed-disks-desc = Disks drawn as one summary line on the Disks page, one device id per line. Clicking a card's title does the same.
+settings-monitor-collapsed-networks = Collapsed network interfaces
+settings-monitor-collapsed-networks-desc = Interfaces drawn as one summary line on the Network page, one name per line. Clicking a card's title does the same.
 settings-monitor-table = Process table
 settings-monitor-view = Arrangement
 settings-monitor-view-desc = A flat list, a tree of parents and children, or groups by program or user.

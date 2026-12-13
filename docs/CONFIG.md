@@ -796,6 +796,8 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `temperature_unit` | `"celsius"` \| `"fahrenheit"` | `"celsius"` | Temperature unit. |
 | `confirm_kill` | boolean | `true` | Ask before ending, killing or suspending a process. |
 | `show_virtual_networks` | boolean | `false` | List virtual network interfaces (loopback, tunnels, bridges) on the Network page. |
+| `collapsed_disks` | array of strings | `[]` | Disks drawn as one summary line on the Disks page (device ids, as the card's badge shows them). |
+| `collapsed_networks` | array of strings | `[]` | Network interfaces drawn as one summary line on the Network page (interface names, as the card titles show them). |
 | `background_history` | boolean | `false` | While recording, keep going at `background_interval_secs` with no monitor tab open. |
 | `record_history` | boolean | `false` | Record history. Off: nothing is kept beyond the live graphs' recent minutes, and nothing is written. |
 | `background_interval_secs` | integer | `10` | Seconds between readings when recording with no monitor tab open. |

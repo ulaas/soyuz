@@ -200,6 +200,7 @@ monitor-gui-page-out = Sayfa çıkışı
 ## Disks
 
 monitor-gui-no-disks = Fiziksel disk bildirilmedi.
+monitor-gui-disks-n = { $count } disk
 monitor-gui-busy = Meşgul
 monitor-gui-busy-value = { $value } meşgul
 monitor-gui-queue = Kuyruk
@@ -322,6 +323,10 @@ settings-monitor-core-view-desc = İşlemci sayfası mantıksal işlemcileri nas
 settings-monitor-temperature-unit = Sıcaklık birimi
 settings-monitor-virtual-networks = Sanal ağ arabirimleri
 settings-monitor-virtual-networks-desc = Ağ sayfasında geri döngü, tünel ve köprüleri de listele.
+settings-monitor-collapsed-disks = Daraltılmış diskler
+settings-monitor-collapsed-disks-desc = Diskler sayfasında tek özet satırı olarak çizilen diskler; her satıra bir aygıt kimliği. Kartın başlığına tıklamak da aynı işi görür.
+settings-monitor-collapsed-networks = Daraltılmış ağ arabirimleri
+settings-monitor-collapsed-networks-desc = Ağ sayfasında tek özet satırı olarak çizilen arabirimler; her satıra bir ad. Kartın başlığına tıklamak da aynı işi görür.
 settings-monitor-table = İşlem tablosu
 settings-monitor-view = Düzen
 settings-monitor-view-desc = Düz liste, üst ve alt işlem ağacı ya da programa veya kullanıcıya göre gruplar.

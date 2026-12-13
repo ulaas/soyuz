@@ -959,7 +959,7 @@ fn portal_pins(ui: &mut Ui, pins: &mut Vec<soyuz_core::config::PortalPin>) {
 }
 
 /// Edit a list of strings as lines of text.
-fn lines_editor(ui: &mut Ui, id: &str, items: &mut Vec<String>, rows: usize) {
+pub(super) fn lines_editor(ui: &mut Ui, id: &str, items: &mut Vec<String>, rows: usize) {
     let mut text = items.join("\n");
     let resp = ui.add(
         egui::TextEdit::multiline(&mut text)

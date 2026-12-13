@@ -395,6 +395,10 @@ pub struct Monitor {
     pub confirm_kill: bool,
     /// List virtual network interfaces (loopback, tunnels, bridges) on the Network page.
     pub show_virtual_networks: bool,
+    /// Disks drawn as one summary line on the Disks page (device ids, as the card's badge shows them).
+    pub collapsed_disks: Vec<String>,
+    /// Network interfaces drawn as one summary line on the Network page (interface names, as the card titles show them).
+    pub collapsed_networks: Vec<String>,
     /// While recording, keep going at `background_interval_secs` with no monitor tab open.
     pub background_history: bool,
     /// Record history. Off: nothing is kept beyond the live graphs' recent minutes, and nothing is written.
@@ -471,6 +475,8 @@ impl Default for Monitor {
             temperature_unit: TempUnit::Celsius,
             confirm_kill: true,
             show_virtual_networks: false,
+            collapsed_disks: Vec::new(),
+            collapsed_networks: Vec::new(),
             background_history: false,
             record_history: false,
             background_interval_secs: 10,
