@@ -84,6 +84,9 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.block(tr!("settings-monitor-collapsed-networks"), tr!("settings-monitor-collapsed-networks-desc"), |ui| {
             super::pages::lines_editor(ui, "monitor.collapsed_networks", &mut m.collapsed_networks, 2);
         });
+        r.block(tr!("settings-monitor-collapsed-gpus"), tr!("settings-monitor-collapsed-gpus-desc"), |ui| {
+            super::pages::lines_editor(ui, "monitor.collapsed_gpus", &mut m.collapsed_gpus, 2);
+        });
     });
     any |= group(ui, q, CTX, tr!("settings-monitor-table"), |r| {
         r.row_kw(

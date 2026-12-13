@@ -229,6 +229,7 @@ monitor-gui-no-interfaces = No network interfaces to show.
 
 ## GPU
 
+monitor-gui-gpus-n = { $count } graphics adapters
 monitor-gui-no-gpu = No graphics adapter
 monitor-gui-no-gpu-sub = This system reports no GPU, or its driver gives no readings.
 monitor-gui-load-label = Load
@@ -327,6 +328,8 @@ settings-monitor-collapsed-disks = Collapsed disks
 settings-monitor-collapsed-disks-desc = Disks drawn as one summary line on the Disks page, one device id per line. Clicking a card's title does the same.
 settings-monitor-collapsed-networks = Collapsed network interfaces
 settings-monitor-collapsed-networks-desc = Interfaces drawn as one summary line on the Network page, one name per line. Clicking a card's title does the same.
+settings-monitor-collapsed-gpus = Collapsed graphics adapters
+settings-monitor-collapsed-gpus-desc = Adapters drawn as one summary line on the GPU page, one name per line. Clicking an adapter's title does the same.
 settings-monitor-table = Process table
 settings-monitor-view = Arrangement
 settings-monitor-view-desc = A flat list, a tree of parents and children, or groups by program or user.

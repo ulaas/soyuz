@@ -1,14 +1,16 @@
 //! The GPU page: per adapter the load chart, the engines, memory (bar and chart),
 //! temperature, power, fan and clocks. Two or more adapters sit side by side, one column
-//! each, so the same row compares them; a narrow pane wraps the columns.
+//! each, so the same row compares them; a narrow pane wraps the columns. A click on an
+//! adapter's title collapses its column to one line of figures (`[monitor] collapsed_gpus`).
 
 use egui::{Align2, Id, Rect, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
 use soyuz_sysmon::{GpuRaw, Metric, Pt};
 
 use super::charts::{Chart, Fmt, Hue, Series, Unit, hue, meter};
-use super::{PageCtx, badge, card, card_title, fact};
-use crate::models::monitor::labels;
+use super::{FOLD_H, PageCtx, badge, card, card_title, fact};
+use crate::models::monitor::{MonitorCmd, labels};
 use crate::theme::{Palette, font, icons::ph};
+use crate::ui::widgets::chip;
 
 const GAP: f32 = 12.0;
 
@@ -62,57 +64,100 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
         .map(|i| (c.series(&Metric::GpuLoad(i as u16)), c.series(&Metric::GpuMem(i as u16))))
         .collect();
     let n = frame.gpus.len();
+    let titles: Vec<String> = frame.gpus.iter().enumerate().map(|(i, g)| gpu_title(i, g)).collect();
+    let collapsed: Vec<bool> = titles.iter().map(|t| c.cfg().collapsed_gpus.contains(t)).collect();
     let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
     ScrollArea::vertical().id_salt(("soyuz.monitor.gpu", look.pane)).auto_shrink([false, false]).show(
         &mut child,
         |ui| {
             ui.add_space(4.0);
             let w = ui.available_width();
+            let all = collapsed.iter().all(|x| *x);
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(tr!("monitor-gui-gpus-n", count = n))
+                        .font(font::semibold(12.5))
+                        .color(p.text_primary),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (glyph, label) = if all {
+                        (ph::ARROWS_OUT_LINE_VERTICAL, tr!("monitor-gui-expand-all"))
+                    } else {
+                        (ph::ARROWS_IN_LINE_VERTICAL, tr!("monitor-gui-collapse-all"))
+                    };
+                    if chip(ui, Some(glyph), label, false).clicked() {
+                        c.cmd(MonitorCmd::CollapseGpus(titles.clone(), !all));
+                    }
+                });
+            });
+            ui.add_space(6.0);
+            let open: Vec<f32> = titles
+                .iter()
+                .zip(&collapsed)
+                .map(|(t, folded)| super::fold_open(ui, ("soyuz.monitor.gpu.fold", look.pane, t), *folded))
+                .collect();
             let cols = if n >= 2 { super::grid_cols(w, min_column(), GAP).0.min(n) } else { 1 };
             let cw = ((w - GAP * (cols as f32 - 1.0)) / cols as f32).floor();
             let beside = cw >= engines_beside();
             for (row, chunk) in frame.gpus.chunks(cols).enumerate() {
                 let first = row * cols;
-                let x = |r: Rect, k: usize| r.left() + k as f32 * (cw + GAP);
-
-                // Load, with the engines on the right when the card is wide.
-                let (r, _) = ui.allocate_exact_size(vec2(w, font::grow(250.0)), Sense::hover());
-                for (k, g) in chunk.iter().enumerate() {
-                    let cr = Rect::from_min_size(pos2(x(r, k), r.top()), vec2(cw, r.height()));
-                    load_card(ui, cr, first + k, g, &series[first + k].0, beside, &look);
-                }
-                ui.add_space(GAP);
-
-                // The engines under the load card in narrow columns, the rows aligned across
-                // the adapters by the longest list.
+                // An adapter's column: load (with the engines on the right when the card is
+                // wide), the engines under it in narrow columns (the rows aligned across the
+                // adapters by the longest list), then memory and sensors, side by side in a
+                // wide column and stacked otherwise.
+                let load_h = font::grow(250.0);
                 let per_line = if cw >= font::grow(440.0) { 2 } else { 1 };
                 let most = chunk.iter().map(|g| g.engines.len()).max().unwrap_or(0);
-                if !beside && most > 0 {
-                    let lines = most.div_ceil(per_line).min(8);
-                    let h = font::grow(46.0) + lines as f32 * engine_row() + 6.0;
-                    let (r, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
-                    for (k, g) in chunk.iter().enumerate() {
-                        let cr = Rect::from_min_size(pos2(x(r, k), r.top()), vec2(cw, h));
-                        engines_card(ui, cr, first + k, g, per_line, &look);
-                    }
-                    ui.add_space(GAP);
-                }
-
-                // Memory and sensors: side by side in a wide column, stacked otherwise.
+                let eng_h = if !beside && most > 0 {
+                    font::grow(46.0) + most.div_ceil(per_line).min(8) as f32 * engine_row() + 6.0
+                } else {
+                    0.0
+                };
                 let two = cw >= font::grow(640.0);
-                let h = font::grow(176.0);
-                let (r, _) = ui.allocate_exact_size(vec2(w, if two { h } else { h * 2.0 + GAP }), Sense::hover());
+                let mh = font::grow(176.0);
+                let eng_top = load_h + GAP;
+                let mem_top = if eng_h > 0.0 { eng_top + eng_h + GAP } else { eng_top };
+                let full = mem_top + if two { mh } else { mh * 2.0 + GAP };
+                let heights: Vec<f32> = (0..chunk.len()).map(|k| FOLD_H + (full - FOLD_H) * open[first + k]).collect();
+                let row_h = heights.iter().copied().fold(0.0, f32::max);
+                let (r, _) = ui.allocate_exact_size(vec2(w, row_h), Sense::hover());
                 for (k, g) in chunk.iter().enumerate() {
-                    let left = x(r, k);
+                    let i = first + k;
+                    let left = r.left() + k as f32 * (cw + GAP);
+                    let col = Rect::from_min_size(pos2(left, r.top()), vec2(cw, heights[k]));
+                    if !ui.is_rect_visible(col) {
+                        continue;
+                    }
+                    let head = Id::unique(("soyuz.monitor.gpu.head", look.pane, i));
+                    if open[i] <= 0.0 {
+                        card(ui, &p, col, Id::unique(("soyuz.monitor.gpu.load", look.pane, i)), false);
+                        if super::fold_header(ui, &p, col, head, &titles[i], false) {
+                            c.cmd(MonitorCmd::CollapseGpus(vec![titles[i].clone()], false));
+                        }
+                        folded_row(ui, col, i, g, &titles[i], &series[i].0, &look);
+                        continue;
+                    }
+                    // While the column opens or closes its cards are cut off at its height.
+                    let mut cu = ui.new_child(UiBuilder::new().max_rect(col).id_salt(("soyuz.monitor.gpu.col", i)));
+                    cu.set_clip_rect(col.intersect(ui.clip_rect()));
+                    let lr = Rect::from_min_size(col.min, vec2(cw, load_h));
+                    load_card(&mut cu, lr, i, g, &series[i].0, beside, &look);
+                    if super::fold_header(&mut cu, &p, lr, head, &titles[i], true) {
+                        c.cmd(MonitorCmd::CollapseGpus(vec![titles[i].clone()], true));
+                    }
+                    if eng_h > 0.0 {
+                        let er = Rect::from_min_size(pos2(left, r.top() + eng_top), vec2(cw, eng_h));
+                        engines_card(&mut cu, er, i, g, per_line, &look);
+                    }
                     let half = if two { ((cw - GAP) / 2.0).floor() } else { cw };
-                    let mr = Rect::from_min_size(pos2(left, r.top()), vec2(half, h));
+                    let mr = Rect::from_min_size(pos2(left, r.top() + mem_top), vec2(half, mh));
                     let sr = if two {
-                        Rect::from_min_size(pos2(left + half + GAP, r.top()), vec2(half, h))
+                        Rect::from_min_size(pos2(left + half + GAP, mr.top()), vec2(half, mh))
                     } else {
-                        Rect::from_min_size(pos2(left, r.top() + h + GAP), vec2(half, h))
+                        Rect::from_min_size(pos2(left, mr.bottom() + GAP), vec2(half, mh))
                     };
-                    memory_card(ui, mr, first + k, g, &series[first + k].1, &look);
-                    sensors_card(ui, sr, first + k, g, &look);
+                    memory_card(&mut cu, mr, i, g, &series[i].1, &look);
+                    sensors_card(&mut cu, sr, i, g, &look);
                 }
                 ui.add_space(GAP);
             }
@@ -126,11 +171,44 @@ pub fn gpu_title(i: usize, g: &GpuRaw) -> String {
     if g.name.is_empty() { format!("GPU {i}") } else { g.name.clone() }
 }
 
+/// The one line of a collapsed adapter: load, memory and temperature, with the load as a sparkline.
+fn folded_row(ui: &mut Ui, r: Rect, i: usize, g: &GpuRaw, title: &str, load: &[Pt], l: &Look<'_>) {
+    let p = l.p;
+    let painter = ui.painter_at(r);
+    let total = g.mem_total.map(|t| soyuz_core::format_size(t, l.style));
+    let mut badges: Vec<(&str, egui::Color32)> = Vec::new();
+    if !g.vendor.is_empty() {
+        badges.push((&g.vendor, p.text_secondary));
+    }
+    badges.extend(total.as_deref().map(|t| (t, p.text_secondary)));
+    let mut parts = vec![g.percent.map_or(l.dash.to_string(), labels::percent)];
+    match (g.mem_used, &total) {
+        (Some(u), Some(t)) => parts.push(
+            tr!("monitor-gui-gpu-sub", used = soyuz_core::format_size(u, l.style).as_str(), total = t.as_str())
+                .to_string(),
+        ),
+        (Some(u), None) => parts.push(soyuz_core::format_size(u, l.style)),
+        _ => {}
+    }
+    parts.extend(g.temperature_c.map(|t| labels::temperature(t, l.temp_unit)));
+    let line = parts.join("  ·  ");
+    let color = hue(p, Hue::Gpu);
+    if let Some(spark) =
+        super::fold_row(&painter, p, r, ph::GRAPHICS_CARD, color, title, &badges, &line, font::grow(250.0))
+    {
+        let s = [Series::new(tr!("monitor-gui-load-label"), color, load)];
+        let mut mini = Chart::mini(l.span, Unit::Percent, l.fmt).y_max(100.0);
+        mini.crosshair = false;
+        mini.show(ui, spark, Id::unique(("soyuz.monitor.gpu.spark", l.pane, i)), p, &s);
+    }
+}
+
 fn load_card(ui: &mut Ui, r: Rect, i: usize, g: &GpuRaw, load: &[Pt], beside: bool, l: &Look<'_>) {
     let p = l.p;
     card(ui, p, r, Id::unique(("soyuz.monitor.gpu.load", l.pane, i)), false);
     let painter = ui.painter_at(r);
-    let y = card_title(&painter, p, r, ph::GRAPHICS_CARD, hue(p, Hue::Gpu), &gpu_title(i, g));
+    let title_r = r.with_max_x(r.right() - 28.0);
+    let y = card_title(&painter, p, title_r, ph::GRAPHICS_CARD, hue(p, Hue::Gpu), &gpu_title(i, g));
     let mut bx = r.left() + 14.0;
     if !g.vendor.is_empty() {
         bx += badge(&painter, p, pos2(bx, y - 2.0), &g.vendor, p.text_secondary) + 6.0;

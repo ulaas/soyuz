@@ -229,6 +229,7 @@ monitor-gui-no-interfaces = Gösterilecek ağ arabirimi yok.
 
 ## GPU
 
+monitor-gui-gpus-n = { $count } grafik bağdaştırıcısı
 monitor-gui-no-gpu = Grafik bağdaştırıcısı yok
 monitor-gui-no-gpu-sub = Bu sistem GPU bildirmiyor ya da sürücüsü okuma vermiyor.
 monitor-gui-load-label = Yük
@@ -327,6 +328,8 @@ settings-monitor-collapsed-disks = Daraltılmış diskler
 settings-monitor-collapsed-disks-desc = Diskler sayfasında tek özet satırı olarak çizilen diskler; her satıra bir aygıt kimliği. Kartın başlığına tıklamak da aynı işi görür.
 settings-monitor-collapsed-networks = Daraltılmış ağ arabirimleri
 settings-monitor-collapsed-networks-desc = Ağ sayfasında tek özet satırı olarak çizilen arabirimler; her satıra bir ad. Kartın başlığına tıklamak da aynı işi görür.
+settings-monitor-collapsed-gpus = Daraltılmış grafik bağdaştırıcıları
+settings-monitor-collapsed-gpus-desc = GPU sayfasında tek özet satırı olarak çizilen bağdaştırıcılar; her satıra bir ad. Bağdaştırıcının başlığına tıklamak da aynı işi görür.
 settings-monitor-table = İşlem tablosu
 settings-monitor-view = Düzen
 settings-monitor-view-desc = Düz liste, üst ve alt işlem ağacı ya da programa veya kullanıcıya göre gruplar.
