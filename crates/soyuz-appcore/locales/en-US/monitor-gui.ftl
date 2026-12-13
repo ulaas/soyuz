@@ -243,6 +243,7 @@ monitor-gui-mem-clock = Memory clock
 
 ## Sensors
 
+monitor-gui-sensor-groups-n = { $count } sensor groups
 monitor-gui-no-sensors = No sensors
 monitor-gui-no-sensors-sub = This system offers no temperature, fan or power readings.
 monitor-gui-time-left = Time left
@@ -330,6 +331,8 @@ settings-monitor-collapsed-networks = Collapsed network interfaces
 settings-monitor-collapsed-networks-desc = Interfaces drawn as one summary line on the Network page, one name per line. Clicking a card's title does the same.
 settings-monitor-collapsed-gpus = Collapsed graphics adapters
 settings-monitor-collapsed-gpus-desc = Adapters drawn as one summary line on the GPU page, one name per line. Clicking an adapter's title does the same.
+settings-monitor-collapsed-sensors = Collapsed sensor groups
+settings-monitor-collapsed-sensors-desc = Sensor groups and batteries drawn as one summary line on the Sensors page, one name per line. Clicking a card's title does the same.
 settings-monitor-table = Process table
 settings-monitor-view = Arrangement
 settings-monitor-view-desc = A flat list, a tree of parents and children, or groups by program or user.

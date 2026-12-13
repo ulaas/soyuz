@@ -487,6 +487,7 @@ show_virtual_networks = false    # loopback, tunnels and bridges on the Network 
 collapsed_disks = []             # disks drawn as one summary line on the Disks page (device ids)
 collapsed_networks = []          # interfaces drawn as one summary line on the Network page (names)
 collapsed_gpus = []              # graphics adapters drawn as one summary line on the GPU page (names)
+collapsed_sensors = []           # sensor groups and batteries drawn as one summary line on the Sensors page (names)
 record_history = false           # record history (the History page's Record button); off: only the live graphs' recent minutes
 background_history = false       # while recording, keep going with no monitor tab open
 background_interval_secs = 10

@@ -149,9 +149,18 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
                         badges.push((tr!("monitor-gui-virtual"), p.text_secondary));
                     }
                     badges.extend(link.as_deref().map(|l| (l, p.text_secondary)));
-                    if let Some(spark) =
-                        super::fold_row(&painter, &p, cr, glyph, color, &n.name, &badges, &line, font::grow(170.0))
-                    {
+                    if let Some(spark) = super::fold_row(
+                        &painter,
+                        &p,
+                        cr,
+                        glyph,
+                        color,
+                        &n.name,
+                        &badges,
+                        &line,
+                        font::grow(170.0),
+                        true,
+                    ) {
                         let mut mini = Chart::mini(span, Unit::Rate, fmt);
                         mini.crosshair = false;
                         mini.show(ui, spark, Id::unique(("soyuz.monitor.net.spark", pane, i)), &p, &s);

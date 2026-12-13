@@ -194,7 +194,7 @@ fn folded_row(ui: &mut Ui, r: Rect, i: usize, g: &GpuRaw, title: &str, load: &[P
     let line = parts.join("  ·  ");
     let color = hue(p, Hue::Gpu);
     if let Some(spark) =
-        super::fold_row(&painter, p, r, ph::GRAPHICS_CARD, color, title, &badges, &line, font::grow(250.0))
+        super::fold_row(&painter, p, r, ph::GRAPHICS_CARD, color, title, &badges, &line, font::grow(250.0), true)
     {
         let s = [Series::new(tr!("monitor-gui-load-label"), color, load)];
         let mut mini = Chart::mini(l.span, Unit::Percent, l.fmt).y_max(100.0);

@@ -807,10 +807,11 @@ two pages side by side.
 A value your system does not report shows as a dash, never as 0. Without administrator rights
 macOS hides other users' CPU and memory figures, and macOS services are listed but not controlled.
 
-On the Disks, Network and GPU pages (in the window), click the title of a disk, an interface or
-a graphics adapter to collapse it to one line with its current figures and a small graph; click
-again to open it. **Collapse all** / **Expand all** does every one at once. Collapsed cards are
-remembered (`[monitor] collapsed_disks`, `collapsed_networks`, `collapsed_gpus`).
+On the Disks, Network, GPU and Sensors pages (in the window), click the title of a disk, an
+interface, a graphics adapter, a sensor group or a battery to collapse it to one line with its
+current figures (and a small graph where there is one); click again to open it. **Collapse all** /
+**Expand all** does every one at once. Collapsed cards are remembered (`[monitor] collapsed_disks`,
+`collapsed_networks`, `collapsed_gpus`, `collapsed_sensors`).
 
 ### Processes
 

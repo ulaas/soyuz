@@ -127,6 +127,7 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
                     &badges,
                     &line,
                     font::grow(250.0),
+                    true,
                 ) {
                     let mut mini = Chart::mini(span, Unit::Rate, fmt);
                     mini.crosshair = false;

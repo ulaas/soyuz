@@ -124,6 +124,8 @@ pub enum MonitorCmd {
     CollapseNets(Vec<String>, bool),
     /// Collapse the cards of these graphics adapters (by name) to a summary line (`true`) or open them again.
     CollapseGpus(Vec<String>, bool),
+    /// Collapse the cards of these sensor groups and batteries (by name) to a summary line (`true`) or open them again.
+    CollapseSensors(Vec<String>, bool),
     /// Export the process table as CSV.
     ExportProcesses,
     // ---- list pages ----
@@ -532,6 +534,9 @@ pub fn apply(app: &mut AppCore, pane: PaneId, cmd: MonitorCmd, host: &dyn Host) 
         }
         C::CollapseGpus(ids, on) => {
             update_config(app, host, |c| set_collapsed(&mut c.monitor.collapsed_gpus, &ids, on))
+        }
+        C::CollapseSensors(ids, on) => {
+            update_config(app, host, |c| set_collapsed(&mut c.monitor.collapsed_sensors, &ids, on))
         }
         C::ExportProcesses => export_processes(app, pane),
         C::ConnectionsSort(c) => app.ui.monitor.view(pane, &cfg).connections.sort_by(c),

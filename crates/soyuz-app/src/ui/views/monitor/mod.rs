@@ -477,8 +477,8 @@ pub fn fold_header(ui: &mut Ui, p: &Palette, card: Rect, id: Id, title: &str, op
 }
 
 /// The one line of a collapsed card: icon, title, as many `badges` as fit, and `summary`
-/// in a column of `summary_w` at the right end (before the chevron). Returns where a
-/// sparkline goes, when the card is wide enough for one.
+/// in a column of `summary_w` at the right end (before the chevron). With `spark`, returns
+/// where a sparkline goes when the card is wide enough for one.
 #[allow(clippy::too_many_arguments)]
 pub fn fold_row(
     painter: &egui::Painter,
@@ -490,6 +490,7 @@ pub fn fold_row(
     badges: &[(&str, Color32)],
     summary: &str,
     summary_w: f32,
+    spark: bool,
 ) -> Option<Rect> {
     let icon_r = Rect::from_min_size(card.min + vec2(12.0, 12.0), vec2(22.0, 22.0));
     painter.rect_filled(icon_r, crate::theme::tokens::radius::same(6), color.gamma_multiply(0.14));
@@ -502,7 +503,7 @@ pub fn fold_row(
     let sg = crate::ui::widgets::trunc_galley(painter, summary, font::numbers(11.0), p.text_secondary, sum_w);
     painter.galley(pos2(right - sg.size().x, cy - sg.size().y / 2.0), sg, p.text_secondary);
     let mut limit = right - sum_w - 12.0;
-    let spark = (card.width() >= font::grow(520.0)).then(|| {
+    let spark = (spark && card.width() >= font::grow(520.0)).then(|| {
         let w = font::grow(96.0);
         let r = Rect::from_min_max(pos2(limit - w, icon_r.top()), pos2(limit, icon_r.bottom()));
         limit = r.left() - 12.0;

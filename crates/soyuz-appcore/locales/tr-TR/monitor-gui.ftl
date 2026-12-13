@@ -243,6 +243,7 @@ monitor-gui-mem-clock = Bellek saati
 
 ## Sensors
 
+monitor-gui-sensor-groups-n = { $count } algılayıcı grubu
 monitor-gui-no-sensors = Algılayıcı yok
 monitor-gui-no-sensors-sub = Bu sistem sıcaklık, fan ya da güç okuması sunmuyor.
 monitor-gui-time-left = Kalan süre
@@ -330,6 +331,8 @@ settings-monitor-collapsed-networks = Daraltılmış ağ arabirimleri
 settings-monitor-collapsed-networks-desc = Ağ sayfasında tek özet satırı olarak çizilen arabirimler; her satıra bir ad. Kartın başlığına tıklamak da aynı işi görür.
 settings-monitor-collapsed-gpus = Daraltılmış grafik bağdaştırıcıları
 settings-monitor-collapsed-gpus-desc = GPU sayfasında tek özet satırı olarak çizilen bağdaştırıcılar; her satıra bir ad. Bağdaştırıcının başlığına tıklamak da aynı işi görür.
+settings-monitor-collapsed-sensors = Daraltılmış algılayıcı grupları
+settings-monitor-collapsed-sensors-desc = Algılayıcılar sayfasında tek özet satırı olarak çizilen algılayıcı grupları ve piller; her satıra bir ad. Kartın başlığına tıklamak da aynı işi görür.
 settings-monitor-table = İşlem tablosu
 settings-monitor-view = Düzen
 settings-monitor-view-desc = Düz liste, üst ve alt işlem ağacı ya da programa veya kullanıcıya göre gruplar.
