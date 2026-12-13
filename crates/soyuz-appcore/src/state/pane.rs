@@ -18,6 +18,7 @@ use super::history::{HistoryEntry, NavHistory};
 use super::listing::{self, GroupSpan, ViewFilter};
 use super::selection::{ClickMods, EntryKey, Selection};
 use super::view_memory::ViewState;
+use crate::services::search::KindFilter;
 
 /// Streamed chunks are merged into a pane at most this often: a merge moves every entry and
 /// recomputes the visible order, which a large folder cannot afford per frame.
@@ -118,6 +119,7 @@ pub struct Pane {
     pub view: ViewState,
     pub filter: String,
     filter_pattern: Option<NamePattern>,
+    filter_kind: KindFilter,
     pub history: NavHistory,
     /// Listing generation; messages for older generations are ignored.
     pub generation: u64,
@@ -226,6 +228,7 @@ impl Pane {
             view,
             filter: String::new(),
             filter_pattern: None,
+            filter_kind: KindFilter::Any,
             history: NavHistory::default(),
             generation: 0,
             ctl: None,
@@ -284,6 +287,7 @@ impl Pane {
         self.band = None;
         self.filter.clear();
         self.filter_pattern = None;
+        self.filter_kind = KindFilter::Any;
         self.type_ahead = TypeAhead::default();
         self.refreshing = false;
         self.deferred_paths.clear();
@@ -584,7 +588,14 @@ impl Pane {
         let (show_hidden, show_system) = self.vis_flags;
         self.now = SystemTime::now();
         let f = ViewFilter { show_hidden, show_system, pattern: self.filter_pattern.as_ref() };
-        let mut vis = listing::filter_visible(&self.entries, &f);
+        let mut vis = std::mem::take(&mut self.visible);
+        vis.clear();
+        vis.extend(
+            self.entries
+                .iter()
+                .enumerate()
+                .filter_map(|(i, e)| (self.filter_kind.accepts(e) && f.accepts(e)).then_some(i)),
+        );
         let mut groups = Vec::new();
         if self.view.group != soyuz_core::GroupBy::None {
             let i18n_gen = crate::i18n::generation();
@@ -623,17 +634,54 @@ impl Pane {
         if self.filter == text {
             return;
         }
-        self.filter = text.to_string();
-        self.filter_pattern = compile_filter(text);
-        self.recompute_visible();
+        let (kind, name) = KindFilter::split_filter(text);
+        let pattern = compile_filter(name);
+        // A longer literal can only remove matches. Group headers and collapsed
+        // counts need a full rebuild, as do glob edits, backspace and kind changes.
+        let narrow = !self.dirty
+            && self.view.group == soyuz_core::GroupBy::None
+            && self.groups.is_empty()
+            && self.filter_kind == kind
+            && self.vis_pos.len() == self.entries.len()
+            && matches!((&self.filter_pattern, &pattern),
+                (Some(NamePattern::Substring { needle: old, .. }), Some(NamePattern::Substring { needle: new, .. }))
+                if new.starts_with(old));
+        self.filter.clear();
+        self.filter.push_str(text);
+        self.filter_kind = kind;
+        self.filter_pattern = pattern;
+        if narrow && let Some(pattern) = &self.filter_pattern {
+            let mut pos = 0;
+            self.visible.retain(|&i| {
+                let keep = pattern.is_match(&self.entries[i].name);
+                self.vis_pos[i] = if keep {
+                    pos += 1;
+                    pos - 1
+                } else {
+                    NOT_VISIBLE
+                };
+                keep
+            });
+            self.vis_version += 1;
+        } else {
+            self.recompute_visible();
+        }
         // A cursor the filter hides must not stay the target of Delete, Rename or Enter.
         if self.cursor.is_some() && self.cursor_pos().is_none() {
             self.cursor = None;
         }
     }
 
+    /// The case-folded, literal part of the filter for highlighting visible names.
+    pub fn filter_literal(&self) -> Option<&str> {
+        match &self.filter_pattern {
+            Some(NamePattern::Substring { needle, .. }) if !needle.is_empty() => Some(needle),
+            _ => None,
+        }
+    }
+
     pub fn filter_active(&self) -> bool {
-        !self.filter.is_empty()
+        !self.filter.trim().is_empty()
     }
 
     /// Which empty state to draw (after [`Pane::refresh_visible`] with the same flags).
@@ -685,12 +733,17 @@ impl Pane {
     /// visible is selected and the cursor itself is on screen: an entry the filter hides
     /// is never acted on).
     pub fn selected_entries(&self) -> Vec<&EntryInfo> {
-        let mut v: Vec<&EntryInfo> = self
-            .visible
-            .iter()
-            .filter(|&&i| self.selection.contains(&self.entries[i].name))
-            .map(|&i| &self.entries[i])
-            .collect();
+        // Sparse selections are common in large folders. For repeated names
+        // and unfinished indexes, scan so every visible occurrence is preserved.
+        let mut v: Vec<&EntryInfo> = if self.selection.is_empty() {
+            Vec::new()
+        } else if self.unique_index() && self.selection.len() < self.visible.len() / 4 {
+            let mut positions: Vec<_> = self.selection.iter().filter_map(|k| self.visible_pos(k)).collect();
+            positions.sort_unstable();
+            positions.into_iter().filter_map(|pos| self.entry_at(pos)).collect()
+        } else {
+            self.visible.iter().map(|&i| &self.entries[i]).filter(|e| self.selection.contains(&e.name)).collect()
+        };
         if v.is_empty()
             && let Some(pos) = self.cursor_pos()
             && let Some(e) = self.entry_at(pos)
@@ -710,20 +763,35 @@ impl Pane {
         {
             return (c.count, c.bytes);
         }
-        let (mut count, mut bytes) = (0, 0);
-        for k in self.selection.iter() {
-            // Only what an operation would act on: an item the filter hides does not count.
-            if self.visible_pos(k).is_some()
-                && let Some(e) = self.entry(k)
-            {
-                count += 1;
-                if !e.is_dir_like() {
-                    bytes += e.size;
+        let (mut count, mut bytes) = (0, 0u64);
+        let mut add = |e: &EntryInfo| {
+            count += 1;
+            if !e.is_dir_like() {
+                bytes = bytes.saturating_add(e.size);
+            }
+        };
+        // During streaming, index_of scans the listing. One pass avoids doing that
+        // once per selection and also counts repeated names like selected_entries.
+        if !self.selection.is_empty() && (!self.unique_index() || self.selection.len() > self.visible.len()) {
+            for &i in &self.visible {
+                let entry = &self.entries[i];
+                if self.selection.contains(&entry.name) {
+                    add(entry);
+                }
+            }
+        } else {
+            for key in self.selection.iter() {
+                if let Some(entry) = self.visible_pos(key).and_then(|pos| self.entry_at(pos)) {
+                    add(entry);
                 }
             }
         }
         self.stats_cache.set(Some(SelectionStats { selection, vis_version, count, bytes }));
         (count, bytes)
+    }
+
+    fn unique_index(&self) -> bool {
+        !self.index_stale && self.index.table.len() == self.entries.len()
     }
 
     /// Click semantics of [`Selection::click`] in the visible order. Only a Shift range
@@ -737,7 +805,13 @@ impl Pane {
 
     /// [`Selection::select_range`] over the visible order, without building a key list.
     fn select_visible_range(&mut self, from: &str, to: &str, additive: bool) {
-        let pos = |key: &str| self.visible.iter().position(|&i| self.entries[i].name == key);
+        let pos = |key: &str| {
+            if self.unique_index() {
+                self.visible_pos(key)
+            } else {
+                self.visible.iter().position(|&i| self.entries[i].name == key)
+            }
+        };
         let (a, b) = (pos(from), pos(to));
         if !additive {
             self.selection.clear_keys();
@@ -824,7 +898,8 @@ pub fn compile_filter(text: &str) -> Option<NamePattern> {
         return None;
     }
     let kind = if t.contains(['*', '?']) { PatternKind::Glob } else { PatternKind::Substring };
-    NamePatternSpec::new(kind, t).compile().ok()
+    // A partially typed glob (e.g. "*[") must never expose every file.
+    NamePatternSpec::new(kind, t).compile().or_else(|_| NamePatternSpec::new(PatternKind::Substring, t).compile()).ok()
 }
 
 #[cfg(test)]
@@ -1144,6 +1219,75 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "manual timing comparison over 100k entries"]
+    fn live_filter_100k() {
+        let mut p = pane_with(&[]);
+        p.set_entries_ordered((0..100_000).map(|i| file(&format!("Photo-{i:05}.jpg"))).collect());
+        let mut run = |full: bool| {
+            p.set_filter("");
+            let start = Instant::now();
+            let mut counts = Vec::new();
+            for query in ["9", "98", "987", "9876", "98765"] {
+                p.dirty = full;
+                p.set_filter(query);
+                counts.push(p.visible.len());
+            }
+            (counts, start.elapsed())
+        };
+        for _ in 0..3 {
+            let (reference, full) = run(true);
+            let (actual, incremental) = run(false);
+            assert_eq!(actual, reference);
+            assert_eq!(actual.last(), Some(&1));
+            eprintln!("100k entries, 5 keystrokes: full={full:?}, incremental={incremental:?}");
+        }
+    }
+
+    #[test]
+    fn kind_and_name_filter_together() {
+        let mut p = pane_with(&["blue.JPG", "blue.md", "red.png", "kind:other"]);
+        p.set_filter("KIND:images");
+        assert_eq!(p.visible.len(), 2);
+        p.set_filter("kind:images bl*");
+        assert_eq!(p.key_at(0), Some("blue.JPG"));
+        assert_eq!(p.filter_literal(), None);
+        p.set_filter("kind:images BLUE");
+        assert_eq!(p.filter_literal(), Some("blue"));
+        assert_eq!(p.visible.len(), 1);
+        p.set_filter("kind:other");
+        assert_eq!(p.visible.len(), 1);
+        p.set_entries_ordered(vec![file("lake.PNG"), EntryInfo::minimal("/d/archive.png".into(), EntryKind::Dir)]);
+        p.set_filter("kind:folders");
+        assert_eq!(p.key_at(0), Some("archive.png"));
+        p.set_filter("kind:images");
+        assert_eq!(p.visible.len(), 1);
+        assert_eq!(p.key_at(0), Some("lake.PNG"));
+        p.set_filter("*[");
+        assert!(p.visible.is_empty());
+        p.set_filter("  ");
+        assert!(!p.filter_active());
+        assert_eq!(p.visible.len(), 2);
+    }
+
+    #[test]
+    fn incremental_filter_keeps_reverse_positions_and_selection_in_sync() {
+        let mut p = pane_with(&["ab", "abc", "apple", "a", "c", "d", "e", "f", "g", "h", "i", "j"]);
+        on(&mut p, "apple", &["abc", "a"]);
+        assert_eq!(p.selected_entries().iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["a", "abc"]);
+        for q in ["a", "ab", "abc", "abcd", "ab", "*c", "a", ""] {
+            p.set_filter(q);
+            let mut fresh = pane_with(&["ab", "abc", "apple", "a", "c", "d", "e", "f", "g", "h", "i", "j"]);
+            fresh.set_filter(q);
+            assert_eq!(p.visible, fresh.visible);
+            assert_eq!(p.vis_pos, fresh.vis_pos);
+            if q == "abc" {
+                assert!(p.cursor.is_none());
+                assert_eq!(p.selection_stats().0, 1);
+            }
+        }
+    }
+
+    #[test]
     fn filter_and_cursor() {
         let mut p = pane_with(&["alpha.rs", "beta.md", "gamma.rs"]);
         p.set_filter("*.rs");
@@ -1203,6 +1347,17 @@ mod tests {
         assert_eq!(p.selection.iter().map(|k| &**k).collect::<Vec<_>>(), ["d"]);
         p.click("gone-too".into(), shift);
         assert!(p.selection.is_empty());
+    }
+
+    #[test]
+    fn repeated_names_are_counted_like_selected_entries() {
+        let mut p = pane_with(&[]);
+        p.set_entries_ordered(vec![sized("same", 3), sized("other", 5), sized("same", 7)]);
+        p.selection.select_only("same".into());
+        assert_eq!(p.selected_entries().len(), 2);
+        assert_eq!(p.selection_stats(), (2, 10));
+        p.set_filter("other");
+        assert_eq!(p.selection_stats(), (0, 0));
     }
 
     #[test]

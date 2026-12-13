@@ -55,9 +55,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
     let searching_outside = !q.trim().is_empty();
     // The editor itself is a big block; in global search it lists matching actions only.
     let cache = key_cache(&mut app.gui.settings);
-    let km = cache.keymap.clone();
-    let warnings = cache.warnings.clone();
-    let conflicts = cache.conflicts.clone();
+    let conflicts = &cache.conflicts;
     let filter = if searching_outside { q.to_string() } else { app.gui.settings.keys_filter.clone() };
 
     let mut actions: Vec<Action> = Action::all();
@@ -79,24 +77,27 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         .into_iter()
         .map(|a| {
             let e = catalog::entry(&a);
-            let b = current_bindings(&km, &a);
+            let b = current_bindings(&cache.keymap, &a);
             (a, e, b)
         })
         .filter(|(a, e, b)| {
-            let text_ok = matches(
-                &filter,
-                &[
-                    &e.title,
-                    &e.title_en,
-                    e.keywords,
-                    &a.to_string(),
-                    &b.join(" "),
-                    crate::i18n::labels::action_category(e.category),
-                ],
-            );
-            let conflict_ok = !app.gui.settings.keys_conflicts_only
-                || for_action(&conflicts, a).iter().any(|c| c.kind != ConflictKind::Shadowed);
-            let modified_ok = !app.gui.settings.keys_modified_only || is_overridden(&app.gui.settings.draft, a);
+            let text_ok = filter.is_empty()
+                || matches(
+                    &filter,
+                    &[
+                        &e.title,
+                        &e.title_en,
+                        e.keywords,
+                        &a.to_string(),
+                        &b.join(" "),
+                        crate::i18n::labels::action_category(e.category),
+                    ],
+                );
+            let conflict_ok = searching_outside
+                || !app.gui.settings.keys_conflicts_only
+                || for_action(conflicts, a).iter().any(|c| c.kind != ConflictKind::Shadowed);
+            let modified_ok =
+                searching_outside || !app.gui.settings.keys_modified_only || is_overridden(&app.gui.settings.draft, a);
             text_ok && conflict_ok && modified_ok
         })
         .collect();
@@ -110,7 +111,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
     );
     ui.add_space(6.0);
     if !searching_outside {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.add(
                 TextEdit::singleline(&mut app.gui.settings.keys_filter)
                     .hint_text(
@@ -142,7 +143,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         ui.add_space(8.0);
         // Problems banner.
         let hard: Vec<&Conflict> = conflicts.iter().filter(|c| c.kind != ConflictKind::Shadowed).collect();
-        if !hard.is_empty() || !warnings.is_empty() {
+        if !hard.is_empty() || !cache.warnings.is_empty() {
             egui::Frame::new()
                 .fill(p.danger.gamma_multiply(0.10))
                 .stroke(egui::Stroke::new(1.0, p.danger.gamma_multiply(0.5)))
@@ -158,7 +159,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                             );
                         });
                     }
-                    for w in &warnings {
+                    for w in &cache.warnings {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(icons::icon(ph::WARNING_CIRCLE, 13.0).color(p.warning));
                             ui.label(RichText::new(w).size(crate::theme::font::px(12.0)).color(p.text_primary));
@@ -193,7 +194,7 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     ui.add_space(2.0);
                     last = Some(e.category);
                 }
-                action_row(ui, app, a, e, bindings, &conflicts);
+                action_row(ui, app, a, e, bindings, conflicts);
             }
         });
     any

@@ -111,6 +111,7 @@ preview_pane = false
 dual_pane = false
 dual_pane_orientation = "vertical"   # vertical | horizontal
 status_bar = true
+folder_bar = true
 tab_strip = "always"             # always | multiple
 terminal_height = 260
 min_file_list_width = 320        # the file list keeps this width when right-side panels open (0 = no limit)

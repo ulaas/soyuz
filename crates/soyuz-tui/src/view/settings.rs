@@ -227,8 +227,14 @@ impl SettingsVm {
         if !st.open || !core.ui.settings_open {
             return SettingsVm::default();
         }
-        let blank = Draft::from_config(&core.config);
-        let draft = st.draft.as_ref().unwrap_or(&blank);
+        let fallback;
+        let draft = match &st.draft {
+            Some(draft) => draft,
+            None => {
+                fallback = Draft::from_config(&core.config);
+                &fallback
+            }
+        };
         let mut lines = Vec::new();
         for i in st.list.visible(st.lines.len(), st.page) {
             let cursor = i == st.list.cursor && st.part != Part::Search;
@@ -237,7 +243,8 @@ impl SettingsVm {
         let title = if st.searching() {
             tr!("tui-settings-results", query = crate::dialog::safe(&st.query))
         } else {
-            format!("{} · {}", tr!("tui-settings-title"), st.section.title())
+            let mode = if st.simple { tr!("settings-mode-simple") } else { tr!("settings-mode-advanced") };
+            format!("{} · {mode} (F2) · {}", tr!("tui-settings-title"), st.section.title())
         };
         let status = if core.config_save.due.is_some() {
             tr!("tui-settings-saving").to_string()

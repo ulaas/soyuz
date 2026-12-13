@@ -124,6 +124,7 @@ app-toolbar-sync-browsing = Eşitlenmiş gezinme
 app-toolbar-swap-panes = Bölmeleri değiştir
 app-toolbar-mirror-pane = Diğer bölmeye yansıt
 app-toolbar-focus-other-pane = Diğer bölmeye geç
+app-toolbar-filter-kind = Dosya türüne göre filtrele
 app-toolbar-filter = Filtrele
 
 ## Durum çubuğu (ui/statusbar.rs)

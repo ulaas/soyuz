@@ -12,6 +12,7 @@ use soyuz_core::{Location, ViewMode};
 use crate::app::SoyuzApp;
 use crate::cmd::Cmd;
 use crate::keys::chord_label;
+use crate::services::search::KindFilter;
 use crate::theme::tokens::{Rail, radius, size};
 use crate::theme::{icons, icons::ph, palette};
 use crate::ui::breadcrumb::{self, OmnibarCtx};
@@ -89,18 +90,24 @@ pub fn show(root: &mut Ui, app: &mut SoyuzApp) {
             x += 6.0;
 
             // In a narrow window the filter shrinks, then folds into a button until it is used.
-            // Every other button stays; below that, the path field gives way.
-            let middle = full.right() - RIGHT_BUTTONS * (bsz + 2.0) - 6.0 - x;
+            // Keep the address usable by folding secondary commands first.
+            let available = full.right() - 6.0 - x;
+            let compact =
+                available - RIGHT_BUTTONS * (bsz + 2.0) < crate::theme::font::grow(OMNI_MIN + FILTER_MIN) + FILTER_GAP;
+            let middle = available - (if compact { 3.0 } else { RIGHT_BUTTONS }) * (bsz + 2.0);
             let in_use = app.core.ui.filter_focus
                 || app.core.ws.pane().filter_active()
                 || ui.memory(|m| m.has_focus(Id::unique("soyuz.filter")));
             // A monitor pane has its own filter box for processes.
             let on_monitor = matches!(app.core.ws.pane().location, soyuz_core::Location::Monitor);
-            let filter_field = if on_monitor {
+            let filter_field = if on_monitor || (app.core.ui.address.editing && compact) {
                 None
             } else {
                 use crate::theme::font::grow;
-                filter_width(middle, grow(OMNI_MIN), grow(FILTER_MIN), grow(FILTER_W), in_use)
+                // Give longer filters room for their type prefix without crowding
+                // the breadcrumb when the field is idle.
+                let max = if app.core.ws.pane().filter.len() > 12 { 320.0 } else { FILTER_W };
+                filter_width(middle, grow(OMNI_MIN), grow(FILTER_MIN), grow(max), in_use)
             };
             // Right side controls (laid out right to left).
             let mut rx = full.right();
@@ -109,56 +116,61 @@ pub fn show(root: &mut Ui, app: &mut SoyuzApp) {
                 rx -= bsz + 2.0;
                 ui.scope_builder(UiBuilder::new().max_rect(r), |ui| rail_button(ui, glyph, tip, true, on)).inner
             };
-            let settings_on = app.gui.settings.is_open();
-            if right_btn(ui, ph::GEAR_SIX, &tip(app, tr!("app-toolbar-settings"), &Action::Settings), settings_on)
-                .clicked()
-            {
-                app.core.cmds.push(Cmd::Action(Action::Settings));
-            }
-            if right_btn(ui, ph::PULSE, &tip(app, tr!("app-toolbar-monitor"), &Action::OpenMonitor), on_monitor)
-                .clicked()
-            {
-                app.core.cmds.push(Cmd::Action(Action::OpenMonitor));
-            }
-            let dual_on = app.core.ws.tab().dual;
-            let glyph = if app.core.ws.tab().shown() == 4 { ph::SQUARES_FOUR } else { ph::SQUARE_SPLIT_HORIZONTAL };
-            let dual_tip = tip(app, tr!("app-toolbar-dual-pane"), &Action::ToggleDualPane);
-            let dual = right_btn(ui, glyph, &dual_tip, dual_on);
-            if dual.clicked() {
-                app.core.cmds.push(Cmd::Action(Action::ToggleDualPane));
-            }
-            dual_menu(ui, &dual, app);
-            let preview_on = app.core.ui.preview.open;
-            if right_btn(
-                ui,
-                ph::SIDEBAR_SIMPLE,
-                &tip(app, tr!("app-toolbar-preview-pane"), &Action::TogglePreviewPane),
-                preview_on,
-            )
-            .clicked()
-            {
-                app.core.cmds.push(Cmd::Action(Action::TogglePreviewPane));
-            }
-            let search_on = app.core.ui.search.open;
-            if right_btn(ui, ph::MAGNIFYING_GLASS, &tip(app, tr!("app-toolbar-search"), &Action::Search), search_on)
-                .clicked()
-            {
-                if search_on {
-                    app.core.ui.search.open = false;
-                } else {
-                    app.core.cmds.push(Cmd::Action(Action::Search));
+            if compact {
+                let more = right_btn(ui, ph::DOTS_THREE, tr!("app-ctx-more"), false);
+                compact_menu(&more, app);
+            } else {
+                let settings_on = app.gui.settings.is_open();
+                if right_btn(ui, ph::GEAR_SIX, &tip(app, tr!("app-toolbar-settings"), &Action::Settings), settings_on)
+                    .clicked()
+                {
+                    app.core.cmds.push(Cmd::Action(Action::Settings));
                 }
-            }
-            let palette_on = app.core.palette.open;
-            if right_btn(
-                ui,
-                ph::COMMAND,
-                &tip(app, tr!("app-toolbar-command-palette"), &Action::CommandPalette),
-                palette_on,
-            )
-            .clicked()
-            {
-                app.core.cmds.push(Cmd::Action(Action::CommandPalette));
+                if right_btn(ui, ph::PULSE, &tip(app, tr!("app-toolbar-monitor"), &Action::OpenMonitor), on_monitor)
+                    .clicked()
+                {
+                    app.core.cmds.push(Cmd::Action(Action::OpenMonitor));
+                }
+                let dual_on = app.core.ws.tab().dual;
+                let glyph = if app.core.ws.tab().shown() == 4 { ph::SQUARES_FOUR } else { ph::SQUARE_SPLIT_HORIZONTAL };
+                let dual_tip = tip(app, tr!("app-toolbar-dual-pane"), &Action::ToggleDualPane);
+                let dual = right_btn(ui, glyph, &dual_tip, dual_on);
+                if dual.clicked() {
+                    app.core.cmds.push(Cmd::Action(Action::ToggleDualPane));
+                }
+                dual_menu(ui, &dual, app);
+                let preview_on = app.core.ui.preview.open;
+                if right_btn(
+                    ui,
+                    ph::SIDEBAR_SIMPLE,
+                    &tip(app, tr!("app-toolbar-preview-pane"), &Action::TogglePreviewPane),
+                    preview_on,
+                )
+                .clicked()
+                {
+                    app.core.cmds.push(Cmd::Action(Action::TogglePreviewPane));
+                }
+                let search_on = app.core.ui.search.open;
+                if right_btn(ui, ph::MAGNIFYING_GLASS, &tip(app, tr!("app-toolbar-search"), &Action::Search), search_on)
+                    .clicked()
+                {
+                    if search_on {
+                        app.core.ui.search.open = false;
+                    } else {
+                        app.core.cmds.push(Cmd::Action(Action::Search));
+                    }
+                }
+                let palette_on = app.core.palette.open;
+                if right_btn(
+                    ui,
+                    ph::COMMAND,
+                    &tip(app, tr!("app-toolbar-command-palette"), &Action::CommandPalette),
+                    palette_on,
+                )
+                .clicked()
+                {
+                    app.core.cmds.push(Cmd::Action(Action::CommandPalette));
+                }
             }
             let sort = right_btn(ui, ph::SORT_ASCENDING, tr!("app-toolbar-sort"), false);
             let mode = app.core.ws.pane().view.mode;
@@ -209,11 +221,11 @@ pub fn show(root: &mut Ui, app: &mut SoyuzApp) {
             };
             let (location, loading) = {
                 let pane = app.core.ws.pane();
-                (pane.location.clone(), pane.is_loading() || pane.refreshing)
+                (&pane.location, pane.is_loading() || pane.refreshing)
             };
             let mut ctx = OmnibarCtx {
                 pane: pane_id,
-                location: &location,
+                location,
                 services: &mut app.core.services,
                 cmds: &mut app.core.cmds,
                 address: &mut app.core.ui.address,
@@ -231,16 +243,6 @@ fn history_menu(ui: &mut Ui, button: &egui::Response, app: &mut SoyuzApp, back: 
     }
     let pane = app.core.ws.pane();
     let pane_id = pane.id;
-    let entries: Vec<String> = if back {
-        pane.history.back_entries().map(|e| crate::state::crumbs::location_title(&e.location)).collect()
-    } else {
-        pane.history.forward_entries().map(|e| crate::state::crumbs::location_title(&e.location)).collect()
-    };
-    let paths: Vec<String> = if back {
-        pane.history.back_entries().map(|e| e.location.display()).collect()
-    } else {
-        pane.history.forward_entries().map(|e| e.location.display()).collect()
-    };
     crate::ui::native::popup::Menu::new(id, ui.ctx().clone(), button.rect, ui.layer_id())
         .kind(egui::PopupKind::Menu)
         .open_memory(None)
@@ -249,11 +251,19 @@ fn history_menu(ui: &mut Ui, button: &egui::Response, app: &mut SoyuzApp, back: 
         .show(|ui| {
             ui.set_width(240.0);
             menu_caption(ui, if back { tr!("app-toolbar-back") } else { tr!("app-toolbar-forward") });
+            let entries: Vec<_> = if back {
+                pane.history.back_entries().take(20).collect()
+            } else {
+                pane.history.forward_entries().take(20).collect()
+            };
             if entries.is_empty() {
                 menu_item(ui, None, tr!("app-toolbar-no-history"), None, false);
             }
-            for (i, (title, path)) in entries.iter().zip(&paths).enumerate().take(20) {
-                let r = menu_item(ui, Some(ph::CLOCK_COUNTER_CLOCKWISE), title, None, true).on_hover_text(path);
+            for (i, entry) in entries.iter().enumerate() {
+                let title = crate::state::crumbs::location_title(&entry.location);
+                let r = menu_item(ui, Some(ph::CLOCK_COUNTER_CLOCKWISE), &title, None, true).on_hover_ui(|ui| {
+                    ui.label(entry.location.display());
+                });
                 if r.clicked() {
                     app.core.cmds.push(Cmd::HistoryJump { pane: pane_id, back, n: i + 1 });
                     ui.close();
@@ -265,10 +275,10 @@ fn history_menu(ui: &mut Ui, button: &egui::Response, app: &mut SoyuzApp, back: 
 fn view_menu(_ui: &mut Ui, button: &egui::Response, app: &mut SoyuzApp) {
     crate::ui::native::popup::Menu::menu(button).align(RectAlign::BOTTOM_END).show(|ui| {
         ui.set_width(250.0);
-        let km = app.core.keymap.clone();
+        let km = &app.core.keymap;
         let pane_id = app.core.ws.pane().id;
         menu_caption(ui, tr!("app-toolbar-layout"));
-        view_mode_items(ui, &km, &mut app.core.cmds, app.core.ws.pane());
+        view_mode_items(ui, km, &mut app.core.cmds, app.core.ws.pane());
         menu_separator(ui);
         let pane_ref = app.core.ws.pane();
         let cmds = &mut app.core.cmds;
@@ -281,7 +291,7 @@ fn view_menu(_ui: &mut Ui, button: &egui::Response, app: &mut SoyuzApp) {
             ui,
             app.core.ui.show_hidden,
             tr!("app-toolbar-hidden-files"),
-            chord_label(&km, &Action::ToggleHidden).as_deref(),
+            chord_label(km, &Action::ToggleHidden).as_deref(),
         )
         .clicked()
         {
@@ -296,7 +306,7 @@ fn view_menu(_ui: &mut Ui, button: &egui::Response, app: &mut SoyuzApp) {
             ui,
             app.core.ui.sidebar_visible,
             tr!("app-toolbar-sidebar"),
-            chord_label(&km, &Action::ToggleSidebar).as_deref(),
+            chord_label(km, &Action::ToggleSidebar).as_deref(),
         )
         .clicked()
         {
@@ -356,45 +366,120 @@ fn dual_menu(ui: &mut Ui, button: &egui::Response, app: &mut SoyuzApp) {
         .align(RectAlign::BOTTOM_END)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
         .show(|ui| {
-            ui.set_width(250.0);
-            let km = app.core.keymap.clone();
-            // Single / dual (side by side, stacked) / quad layouts.
-            let mut layout_cmds = Vec::new();
-            crate::ui::workspaces::layout_menu(ui, app, &mut layout_cmds);
-            app.core.cmds.extend(layout_cmds);
-            let tab = app.core.ws.tab_mut();
-            let dual = tab.dual;
-            menu_separator(ui);
-            let sync_key = chord_label(&km, &Action::SyncNavigation);
-            if menu_check(ui, tab.sync_nav, tr!("app-toolbar-sync-browsing"), sync_key.as_deref()).clicked() {
-                app.core.cmds.push(Cmd::Action(Action::SyncNavigation));
-            }
-            if menu_item(
-                ui,
-                Some(ph::ARROWS_LEFT_RIGHT),
-                tr!("app-toolbar-swap-panes"),
-                chord_label(&km, &Action::SwapPanes).as_deref(),
-                dual,
-            )
-            .clicked()
-            {
-                app.core.cmds.push(Cmd::Action(Action::SwapPanes));
-            }
-            if menu_item(ui, Some(ph::COPY_SIMPLE), tr!("app-toolbar-mirror-pane"), None, true).clicked() {
-                app.core.cmds.push(Cmd::Action(Action::MirrorPaneToOther));
-            }
-            if menu_item(
-                ui,
-                Some(ph::ARROW_SQUARE_RIGHT),
-                tr!("app-toolbar-focus-other-pane"),
-                chord_label(&km, &Action::FocusOtherPane).as_deref(),
-                dual,
-            )
-            .clicked()
-            {
-                app.core.cmds.push(Cmd::Action(Action::FocusOtherPane));
-            }
+            pane_options(ui, app);
         });
+}
+
+fn compact_menu(button: &egui::Response, app: &mut SoyuzApp) {
+    crate::ui::native::popup::Menu::menu(button).align(RectAlign::BOTTOM_END).show(|ui| {
+        ui.set_width(256.0);
+        for (icon, name, action) in [
+            (ph::MAGNIFYING_GLASS, tr!("app-toolbar-search"), Action::Search),
+            (ph::COMMAND, tr!("app-toolbar-command-palette"), Action::CommandPalette),
+            (ph::SIDEBAR_SIMPLE, tr!("app-toolbar-preview-pane"), Action::TogglePreviewPane),
+            (ph::SQUARE_SPLIT_HORIZONTAL, tr!("action-toggle-dual-pane"), Action::ToggleDualPane),
+            (ph::PULSE, tr!("app-toolbar-monitor"), Action::OpenMonitor),
+            (ph::GEAR_SIX, tr!("app-toolbar-settings"), Action::Settings),
+        ] {
+            let key = chord_label(&app.core.keymap, &action);
+            if menu_item(ui, Some(icon), name, key.as_deref(), true).clicked() {
+                if action == Action::Search && app.core.ui.search.open {
+                    app.core.ui.search.open = false;
+                } else {
+                    app.core.cmds.push(Cmd::Action(action));
+                }
+                ui.close();
+            }
+            if icon == ph::SQUARE_SPLIT_HORIZONTAL {
+                submenu(ui, Some(ph::SQUARES_FOUR), tr!("app-toolbar-layout"), |ui| pane_options(ui, app));
+            }
+        }
+    });
+}
+
+fn pane_options(ui: &mut Ui, app: &mut SoyuzApp) {
+    ui.set_width(250.0);
+    let km = &app.core.keymap;
+    // Single / dual (side by side, stacked) / quad layouts.
+    let mut layout_cmds = Vec::new();
+    crate::ui::workspaces::layout_menu(ui, app, &mut layout_cmds);
+    app.core.cmds.extend(layout_cmds);
+    let tab = app.core.ws.tab_mut();
+    let dual = tab.dual;
+    menu_separator(ui);
+    let sync_key = chord_label(km, &Action::SyncNavigation);
+    if menu_check(ui, tab.sync_nav, tr!("app-toolbar-sync-browsing"), sync_key.as_deref()).clicked() {
+        app.core.cmds.push(Cmd::Action(Action::SyncNavigation));
+    }
+    if menu_item(
+        ui,
+        Some(ph::ARROWS_LEFT_RIGHT),
+        tr!("app-toolbar-swap-panes"),
+        chord_label(km, &Action::SwapPanes).as_deref(),
+        dual,
+    )
+    .clicked()
+    {
+        app.core.cmds.push(Cmd::Action(Action::SwapPanes));
+    }
+    if menu_item(ui, Some(ph::COPY_SIMPLE), tr!("app-toolbar-mirror-pane"), None, true).clicked() {
+        app.core.cmds.push(Cmd::Action(Action::MirrorPaneToOther));
+    }
+    if menu_item(
+        ui,
+        Some(ph::ARROW_SQUARE_RIGHT),
+        tr!("app-toolbar-focus-other-pane"),
+        chord_label(km, &Action::FocusOtherPane).as_deref(),
+        dual,
+    )
+    .clicked()
+    {
+        app.core.cmds.push(Cmd::Action(Action::FocusOtherPane));
+    }
+}
+
+/// Replace only the category token, preserving a name or glob already in the field.
+fn with_kind(text: &str, kind: KindFilter) -> String {
+    let (_, name) = KindFilter::split_filter(text);
+    if kind == KindFilter::Any { name.to_owned() } else { format!("{} {name}", kind.prefix()) }
+}
+
+fn kind_menu(button: &egui::Response, pane: &mut crate::state::pane::Pane) {
+    crate::ui::native::popup::Menu::menu(button).align(RectAlign::BOTTOM_START).show(|ui| {
+        ui.set_width(crate::theme::font::grow(244.0));
+        menu_caption(ui, tr!("app-toolbar-filter-kind"));
+        let current = KindFilter::split_filter(&pane.filter).0;
+        for kind in KindFilter::ALL {
+            if kind == KindFilter::Images {
+                menu_separator(ui);
+            }
+            let icon = match kind {
+                KindFilter::Any => ph::FUNNEL_X,
+                KindFilter::Files => ph::FILE,
+                KindFilter::Folders => ph::FOLDER,
+                KindFilter::Images => ph::IMAGES,
+                KindFilter::Videos => ph::FILM_STRIP,
+                KindFilter::Audio => ph::MUSIC_NOTES,
+                KindFilter::Documents => ph::FILE_TEXT,
+                KindFilter::Archives => ph::FILE_ZIP,
+                KindFilter::Code => ph::CODE,
+            };
+            let selected = current == kind;
+            if crate::ui::widgets::menu_item_marked(
+                ui,
+                Some(if selected { ph::CHECK } else { icon }),
+                kind.label(),
+                Some(kind.prefix()),
+                true,
+                selected,
+            )
+            .clicked()
+            {
+                pane.set_filter(&with_kind(&pane.filter, kind));
+                ui.close();
+            }
+        }
+    });
 }
 
 /// Live filter for the focused pane.
@@ -403,6 +488,13 @@ fn filter(ui: &mut Ui, r: Rect, app: &mut SoyuzApp) {
     let id = Id::unique("soyuz.filter");
     let focused = ui.memory(|m| m.has_focus(id));
     let pane = app.core.ws.pane_mut();
+    let button_rect = Rect::from_center_size(pos2(r.left() + 16.0, r.center().y), vec2(26.0, 26.0));
+    let button = ui
+        .interact(button_rect, id.with(("kind", pane.id.0)), Sense::click())
+        .on_hover_text(tr!("app-toolbar-filter-kind"))
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    crate::ui::a11y::button(&button, tr!("app-toolbar-filter-kind"));
+    kind_menu(&button, pane);
     let active = pane.filter_active();
     // Borderless field: hover and focus change the fill (high contrast keeps outlines).
     let hovered = ui.rect_contains_pointer(r);
@@ -414,8 +506,16 @@ fn filter(ui: &mut Ui, r: Rect, app: &mut SoyuzApp) {
         p.rail(Rail::Field)
     };
     ui.painter().rect_filled(r, crate::theme::tokens::radius::same(radius::CARD), fill);
-    if p.high_contrast() {
-        let stroke = if focused {
+    if button.hovered() || button.has_focus() {
+        ui.painter().rect_filled(button_rect, crate::theme::tokens::radius::same(radius::CONTROL), p.accent_subtle);
+    }
+    if button.has_focus() {
+        crate::ui::widgets::focus_ring(ui, button_rect);
+    }
+    if p.high_contrast() || focused || active {
+        let stroke = if !p.high_contrast() {
+            Stroke::new(1.0, p.accent.gamma_multiply(if focused { 0.75 } else { 0.45 }))
+        } else if focused {
             Stroke::new(2.0, p.accent)
         } else if active {
             Stroke::new(1.0, p.accent)
@@ -429,20 +529,21 @@ fn filter(ui: &mut Ui, r: Rect, app: &mut SoyuzApp) {
         Align2::CENTER_CENTER,
         ph::FUNNEL_SIMPLE,
         icons::font(14.0),
-        if active || focused { p.accent } else { p.text_tertiary },
+        if active || focused || button.hovered() { p.accent } else { p.text_tertiary },
     );
     let mut text = pane.filter.clone();
     // The text edit spans the field's full height and centers its row (typed text, hint
     // and cursor alike): with a custom frame egui ignores `margin`, so a shorter child
     // would pin the row to its top.
     // Filtering: how many of how many, beside the clear button (when there is room).
+    let count_color = if pane.visible.is_empty() && !pane.is_loading() { p.warning } else { p.accent };
     let count = active.then(|| {
         let text = format!(
             "{} / {}",
             crate::ui::statusbar::group_thousands(pane.visible.len()),
             crate::ui::statusbar::group_thousands(pane.entries.len())
         );
-        ui.painter().layout_no_wrap(text, crate::theme::font::numbers(11.0), p.text_tertiary)
+        ui.painter().layout_no_wrap(text, crate::theme::font::numbers(11.0), count_color)
     });
     let count = count.filter(|g| r.width() - 58.0 - g.size().x - 6.0 >= 60.0);
     let count_w = count.as_ref().map_or(0.0, |g| g.size().x + 6.0);
@@ -481,7 +582,11 @@ fn filter(ui: &mut Ui, r: Rect, app: &mut SoyuzApp) {
     }
     if active {
         let cr = Rect::from_center_size(pos2(r.right() - 15.0, r.center().y), vec2(20.0, 20.0));
-        let cresp = ui.interact(cr, id.with("clear"), Sense::click());
+        let cresp = ui.interact(cr, id.with("clear"), Sense::click()).on_hover_text(tr!("action-clear-filter"));
+        crate::ui::a11y::button(&cresp, tr!("action-clear-filter"));
+        if cresp.has_focus() {
+            crate::ui::widgets::focus_ring(ui, cr);
+        }
         if cresp.hovered() {
             ui.painter().rect_filled(cr, crate::theme::tokens::radius::same(radius::CONTROL), p.bg_surface2);
         }
@@ -491,7 +596,7 @@ fn filter(ui: &mut Ui, r: Rect, app: &mut SoyuzApp) {
         }
         if let Some(g) = count {
             let at = pos2(cr.left() - 2.0 - g.size().x, r.center().y - g.size().y / 2.0);
-            ui.painter().galley(at, g, p.text_tertiary);
+            ui.painter().galley(at, g, count_color);
         }
     } else if !focused {
         let hint = chord_label(&app.core.keymap, &Action::Filter).unwrap_or_default();
@@ -510,6 +615,14 @@ mod tests {
     use super::filter_width;
 
     const W: fn(f32, bool) -> Option<f32> = |middle, in_use| filter_width(middle, 120.0, 110.0, 210.0, in_use);
+
+    #[test]
+    fn changing_kind_preserves_the_name_query() {
+        use super::{KindFilter, with_kind};
+        assert_eq!(with_kind("summer trip", KindFilter::Images), "kind:images summer trip");
+        assert_eq!(with_kind("kind:images *.jpg", KindFilter::Any), "*.jpg");
+        assert_eq!(with_kind("kind:images", KindFilter::Folders), "kind:folders ");
+    }
 
     #[test]
     fn the_filter_shrinks_before_it_folds() {

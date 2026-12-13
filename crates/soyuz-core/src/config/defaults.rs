@@ -141,6 +141,7 @@ impl Default for Layout {
             dual_pane: false,
             dual_pane_orientation: Orientation::Vertical,
             status_bar: true,
+            folder_bar: true,
             tab_strip: TabStripMode::Always,
             terminal_height: 260.0,
             min_file_list_width: 320.0,

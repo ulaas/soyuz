@@ -40,6 +40,13 @@ of the *Explorer* preset; the command palette always shows the active ones.
 - The **omnibar** shows the path as clickable segments; the small chevrons open sibling
   folders. Click the empty area or press `Ctrl+L` to type a path (with completion).
   Shift+click a segment opens it in the other pane; Ctrl+click copies its path.
+- **Folder actions** sit above a single folder listing. Choose **New folder** or
+  use the star to pin the folder to Favorites. Selecting files brings up **Copy**,
+  **Cut**, **Rename** and preview controls. Open **…** for more actions, including
+  **Copy folder path**. The bar hides in focus mode and small panes. Turn it off in
+  *Settings → Views & layout → Folder actions* or set `layout.folder_bar = false`.
+- In Details view with checkboxes enabled, click the checkbox beside **Name** to
+  select all visible items. Click again to clear the selection and keep your filter.
 - The **status bar** shows counts, selection size, free space, an icon-size slider, view
   and theme switches, and a ring when jobs are running.
 - **Focus mode** (`Ctrl+Shift+B`, or *Focus mode* in the palette) hides the sidebar, the
@@ -102,6 +109,14 @@ Pins are kept in `config.toml` (`[[sidebar.portal]]`) and can also be edited in
 | typing letters | type-ahead jumps to the first matching name (or filters, see *Behaviour*) |
 | `Ctrl+F` | live filter of the current folder |
 | `Alt+1…9` | bookmarks |
+
+**Filter by type.** Click the funnel in the toolbar to narrow the current folder.
+Choose a type to keep the name or wildcard pattern you already typed. Choose **Any kind**
+to remove just the type. In either the desktop or terminal filter you can type
+`kind:images summer`, `kind:documents *.pdf`, or `kind:folders`. Other choices are
+`kind:files`, `kind:videos`, `kind:audio`, `kind:archives`, and `kind:code`.
+File categories use the same extensions as search. The desktop highlights matching
+text in file names when you type a plain name. Esc clears the filter.
 
 Views: `Ctrl+Shift+1…5` for details, grid, list, Miller columns and gallery. Each folder
 remembers its view, sort and columns; *View → Apply to all folders* makes it the default.
@@ -930,10 +945,13 @@ its settings.
 ## Customizing
 
 **Settings** (`Ctrl+,`) covers every section of `config.toml` and applies changes live.
-Search the settings with `Ctrl+F` inside the window. The switch at the foot of the section
-list picks **Simple** (the everyday settings; the default) or **Advanced** (every setting
-and every section); a search finds advanced settings in either mode and marks them, and
-each page says how many it leaves out (`[general] advanced_settings`).
+Use the switch above the search box to choose **Simple** (everyday settings, the
+default) or **Advanced** (all sections and options). Soyuz remembers this choice in
+`[general] advanced_settings`. Simple pages with hidden options have a link to show them.
+Press `Ctrl+F` to search both modes. Press `Esc` to clear the search or use
+`Ctrl+PageUp` / `Ctrl+PageDown` to leave results and switch sections.
+**Reset section** asks for confirmation because it also resets hidden options.
+It keeps your choice of Simple or Advanced.
 
 *Terminal → External terminal* picks the program "Open external terminal here" starts:
 the system's own, one of the terminals found on this computer (Windows Terminal, Beacon,
@@ -1402,7 +1420,11 @@ closes it.
 **Settings editor.** Ctrl+, (Alt+, on legacy terminals and in Windows Terminal) opens the
 settings as a full-screen view generated from the configuration: the sections on the left
 (hidden on narrow terminals), their keys on the right, each with its value; changed keys
-are marked and keys that only apply after a restart say so. Every change applies at once
+are marked and keys that only apply after a restart say so. Press **F2** to switch
+between **Advanced** (the full list, initially selected) and **Simple** (everyday
+options in each section). The terminal remembers this choice for the current session.
+Search covers both modes, and section resets include hidden options.
+Every change applies at once
 and is saved to `config.toml` shortly after, keeping your comments. Up / Down move, Tab
 switches between sections and keys (Ctrl+PageUp / PageDown: the previous / next section),
 Enter edits (a switch toggles, a choice opens its list, numbers and text are edited in

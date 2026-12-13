@@ -13,6 +13,7 @@ pub mod dnd;
 pub mod dock;
 pub mod editors;
 pub mod empty_state;
+mod folder_bar;
 pub mod frontend;
 pub mod geom;
 pub mod gfx;

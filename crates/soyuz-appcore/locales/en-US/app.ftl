@@ -124,6 +124,7 @@ app-toolbar-sync-browsing = Synchronized browsing
 app-toolbar-swap-panes = Swap panes
 app-toolbar-mirror-pane = Mirror to other pane
 app-toolbar-focus-other-pane = Focus other pane
+app-toolbar-filter-kind = Filter by file type
 app-toolbar-filter = Filter
 
 ## Status bar (ui/statusbar.rs)

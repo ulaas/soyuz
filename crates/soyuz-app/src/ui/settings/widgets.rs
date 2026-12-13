@@ -20,18 +20,13 @@ pub fn upper(s: &str) -> String {
     }
 }
 
-/// Whether `query` (lower-case words) matches any of `texts`.
-pub fn matches(query: &str, texts: &[&str]) -> bool {
-    if query.trim().is_empty() {
-        return true;
-    }
-    let hay = texts.join(" ").to_lowercase();
-    query.split_whitespace().all(|w| hay.contains(&w.to_lowercase()))
-}
+pub use crate::models::settings::matches;
 
 /// Rows of one group. In probe mode (`ui == None`) rows only record whether they match.
 pub struct Rows<'a> {
     ui: Option<&'a mut Ui>,
+    title: &'a str,
+    card: Option<egui::containers::frame::Prepared>,
     query: &'a str,
     /// Extra text matched for every row (section + group title).
     context: &'a str,
@@ -49,7 +44,19 @@ pub struct Rows<'a> {
 
 impl<'a> Rows<'a> {
     fn new(ui: Option<&'a mut Ui>, query: &'a str, context: &'a str, adv_all: bool, show_adv: bool) -> Self {
-        Rows { ui, query, context, matched: false, first: true, adv_next: false, adv_all, show_adv, hidden: 0 }
+        Rows {
+            ui,
+            title: "",
+            card: None,
+            query,
+            context,
+            matched: false,
+            first: true,
+            adv_next: false,
+            adv_all,
+            show_adv,
+            hidden: 0,
+        }
     }
 }
 
@@ -80,6 +87,34 @@ impl Rows<'_> {
         Some(false)
     }
 
+    // Delay both the heading and the frame until a row is visible. Filtering then
+    // executes the group once, even when the query hides the entire card.
+    fn content(&mut self) -> Option<&mut Ui> {
+        let parent = self.ui.as_deref_mut()?;
+        let card = self.card.get_or_insert_with(|| {
+            let p = palette(parent.ctx());
+            parent.add_space(16.0);
+            if !self.title.is_empty() {
+                parent
+                    .label(RichText::new(self.title).font(crate::theme::font::semibold(13.0)).color(p.text_secondary));
+                parent.add_space(5.0);
+            }
+            let mut card = Frame::new()
+                .fill(p.bg_surface2.gamma_multiply(if p.dark { 0.7 } else { 1.0 }))
+                .stroke(Stroke::new(1.0, p.border_subtle))
+                .corner_radius(crate::theme::tokens::radius::same(10))
+                .inner_margin(Margin::symmetric(14, 2))
+                .begin(parent);
+            let ui = &mut card.content_ui;
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            card
+        });
+        let ui = &mut card.content_ui;
+        separator(ui, &mut self.first);
+        Some(ui)
+    }
+
     /// A labelled row with a control on the right.
     pub fn row(&mut self, label: &str, desc: &str, control: impl FnOnce(&mut Ui)) {
         self.row_kw(label, desc, "", control);
@@ -88,22 +123,27 @@ impl Rows<'_> {
     /// Like [`row`](Self::row) with extra search keywords.
     pub fn row_kw(&mut self, label: &str, desc: &str, keywords: &str, control: impl FnOnce(&mut Ui)) {
         let Some(marked) = self.admit(&[label, desc, keywords, self.context]) else { return };
-        let Some(ui) = self.ui.as_deref_mut() else { return };
-        separator(ui, &mut self.first);
+        let Some(ui) = self.content() else { return };
         let p = palette(ui.ctx());
         // The label column takes what the control leaves (measured last frame), so long
         // labels (translations) wrap less next to narrow controls such as switches.
-        let width_id = egui::Id::unique(("soyuz.settings.row_ctrl_w", label));
+        let width_id = ui.unique_id().with(("soyuz.settings.row_ctrl_w", label));
         let ctrl_w: Option<f32> = ui.ctx().data(|d| d.get_temp(width_id));
-        ui.horizontal_top(|ui| {
-            let w = ui.available_width();
+        let w = ui.available_width();
+        let stacked = w < crate::theme::font::grow(440.0);
+        let layout = if stacked { Layout::top_down(Align::Min) } else { Layout::left_to_right(Align::Min) };
+        ui.with_layout(layout, |ui| {
             let lo = (w * 0.35).max(160.0_f32.min(w));
-            let left_w = ctrl_w.map_or((w * 0.5).max(160.0), |c| (w - c - 16.0).clamp(lo, (w * 0.62).max(lo)));
+            let left_w = if stacked {
+                w
+            } else {
+                ctrl_w.map_or((w * 0.5).max(160.0), |c| (w - c - 16.0).clamp(lo, (w * 0.62).max(lo)))
+            };
             let left = ui.allocate_ui_with_layout(vec2(left_w, 0.0), Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 ui.add_space(9.0);
                 if marked {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         ui.label(RichText::new(label).size(crate::theme::font::px(13.0)).color(p.text_primary));
                         advanced_tag(ui);
@@ -113,13 +153,15 @@ impl Rows<'_> {
                 }
                 if !desc.is_empty() {
                     ui.add(
-                        egui::Label::new(RichText::new(desc).size(crate::theme::font::px(11.5)).color(p.text_tertiary))
-                            .wrap(),
+                        egui::Label::new(
+                            RichText::new(desc).size(crate::theme::font::px(11.5)).color(p.text_secondary),
+                        )
+                        .wrap(),
                     );
                 }
-                ui.add_space(9.0);
+                ui.add_space(if stacked { 3.0 } else { 9.0 });
             });
-            let h = left.response.rect.height().max(40.0);
+            let h = if stacked { 28.0 } else { left.response.rect.height().max(40.0) };
             let rem = ui.available_width();
             // Controls in this row use the row label as their accessible name.
             ui.ctx().data_mut(|d| d.insert_temp(row_label_id(), label.to_string()));
@@ -128,7 +170,9 @@ impl Rows<'_> {
                 control(ui)
             });
             let used = ctrl.response.rect.width();
-            if ctrl_w.is_none_or(|c| (c - used).abs() > 0.5) {
+            if stacked {
+                ui.add_space(9.0);
+            } else if ctrl_w.is_none_or(|c| (c - used).abs() > 0.5) {
                 ui.ctx().data_mut(|d| d.insert_temp(width_id, used));
                 ui.ctx().request_repaint();
             }
@@ -137,19 +181,19 @@ impl Rows<'_> {
 
     /// A full-width block (lists, editors) under an optional label.
     pub fn block(&mut self, label: &str, desc: &str, body: impl FnOnce(&mut Ui)) {
-        if self.admit(&[label, desc, self.context]).is_none() {
-            return;
-        }
-        let Some(ui) = self.ui.as_deref_mut() else { return };
-        separator(ui, &mut self.first);
+        let Some(marked) = self.admit(&[label, desc, self.context]) else { return };
+        let Some(ui) = self.content() else { return };
         let p = palette(ui.ctx());
         ui.add_space(8.0);
+        if marked {
+            advanced_tag(ui);
+        }
         if !label.is_empty() {
             ui.label(RichText::new(label).size(crate::theme::font::px(13.0)).color(p.text_primary));
         }
         if !desc.is_empty() {
             ui.add(
-                egui::Label::new(RichText::new(desc).size(crate::theme::font::px(11.5)).color(p.text_tertiary)).wrap(),
+                egui::Label::new(RichText::new(desc).size(crate::theme::font::px(11.5)).color(p.text_secondary)).wrap(),
             );
         }
         if !label.is_empty() || !desc.is_empty() {
@@ -179,6 +223,11 @@ fn separator(ui: &mut Ui, first: &mut bool) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().rect_filled(r, 0.0, p.border_subtle);
     ui.spacing_mut().item_spacing.y = spacing;
+}
+
+/// Present only while drawing a section in global search.
+pub(super) fn search_section_id() -> egui::Id {
+    egui::Id::unique("soyuz.settings.search_section")
 }
 
 fn advanced_id() -> egui::Id {
@@ -228,13 +277,13 @@ fn advanced_tag(ui: &mut Ui) {
 
 /// A titled card of rows; hidden entirely when nothing in it is shown (a search without a
 /// match, or only advanced rows in Simple mode). Returns whether anything was drawn.
-pub fn group(ui: &mut Ui, query: &str, context: &str, title: &str, body: impl FnMut(&mut Rows<'_>)) -> bool {
+pub fn group(ui: &mut Ui, query: &str, context: &str, title: &str, body: impl FnOnce(&mut Rows<'_>)) -> bool {
     group_impl(ui, query, context, title, false, body)
 }
 
 /// A [`group`] whose rows are all advanced: the Simple mode of Settings leaves the whole
 /// card out (a search still finds its rows).
-pub fn group_adv(ui: &mut Ui, query: &str, context: &str, title: &str, body: impl FnMut(&mut Rows<'_>)) -> bool {
+pub fn group_adv(ui: &mut Ui, query: &str, context: &str, title: &str, body: impl FnOnce(&mut Rows<'_>)) -> bool {
     group_impl(ui, query, context, title, true, body)
 }
 
@@ -244,38 +293,32 @@ fn group_impl(
     context: &str,
     title: &str,
     adv_all: bool,
-    mut body: impl FnMut(&mut Rows<'_>),
+    body: impl FnOnce(&mut Rows<'_>),
 ) -> bool {
-    let ctx_text = format!("{context} {title}");
+    let section =
+        if query.is_empty() { None } else { ui.ctx().data(|d| d.get_temp::<super::Section>(search_section_id())) };
+    let heading;
+    let title = if let Some(sec) = section
+        && !title.is_empty()
+        && sec.title() != title
+    {
+        heading = format!("{}  ›  {title}", sec.title());
+        &heading
+    } else {
+        title
+    };
+    let adv_all = adv_all || section.is_some_and(super::section_advanced);
+    let ctx_text = if query.is_empty() { String::new() } else { format!("{context} {title}") };
     let show_adv = show_advanced(ui.ctx());
-    if !query.trim().is_empty() || !show_adv {
-        let mut probe = Rows::new(None, query, &ctx_text, adv_all, show_adv);
-        body(&mut probe);
-        if !probe.matched {
-            add_hidden(ui.ctx(), probe.hidden);
-            return false;
-        }
+    let mut rows = Rows::new(Some(ui), query, &ctx_text, adv_all, show_adv);
+    rows.title = title;
+    body(&mut rows);
+    let Rows { card, hidden, matched, .. } = rows;
+    add_hidden(ui.ctx(), hidden);
+    if let Some(card) = card {
+        card.end(ui);
     }
-    let p = palette(ui.ctx());
-    ui.add_space(14.0);
-    if !title.is_empty() {
-        ui.label(RichText::new(upper(title)).font(crate::theme::font::ui(10.5)).color(p.text_tertiary));
-        ui.add_space(6.0);
-    }
-    Frame::new()
-        .fill(p.bg_surface2.gamma_multiply(if p.dark { 0.7 } else { 1.0 }))
-        .stroke(Stroke::new(1.0, p.border_subtle))
-        .corner_radius(crate::theme::tokens::radius::same(10))
-        .inner_margin(Margin::symmetric(14, 2))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let egui_ctx = ui.ctx().clone();
-            let mut rows = Rows::new(Some(ui), query, &ctx_text, adv_all, show_adv);
-            body(&mut rows);
-            add_hidden(&egui_ctx, rows.hidden);
-        });
-    true
+    matched
 }
 
 /// iOS-style animated switch. Returns the response (`changed()` when toggled).
@@ -501,10 +544,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cards_build_once_and_hidden_groups_take_no_space() {
+        egui::__run_test_ui(|ui| {
+            set_show_advanced(ui.ctx(), false);
+            let top = ui.cursor().top();
+            assert!(!group_adv(ui, "", "Terminal", "Shell", |rows| {
+                rows.row("Scrollback", "", |_| panic!("hidden control ran"));
+            }));
+            assert_eq!(ui.cursor().top(), top);
+            assert_eq!(take_hidden(ui.ctx()), 1);
+            for width in [320.0, 640.0] {
+                ui.set_width(width);
+                let mut visits = 0;
+                let mut drawn = 0;
+                assert!(group(ui, "shell", "Terminal", "Shell", |rows| {
+                    visits += 1;
+                    rows.row("Program", "", |ui| {
+                        drawn += 1;
+                        ui.label("Default");
+                    });
+                }));
+                assert_eq!((visits, drawn), (1, 1));
+            }
+        });
+    }
+
+    #[test]
     fn query_matching() {
         assert!(matches("", &["anything"]));
         assert!(matches("font size", &["Font size", "Base size of UI text"]));
         assert!(matches("SIZE", &["Font size"]));
+        assert!(matches("işlem", &["İşlem"]));
+        assert!(matches("İŞLEM", &["işlem"]));
         assert!(!matches("color", &["Font size", "desc"]));
         assert!(matches("term font", &["Font size", "", "Terminal"]));
     }

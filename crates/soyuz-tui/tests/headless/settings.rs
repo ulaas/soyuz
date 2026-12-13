@@ -266,7 +266,22 @@ fn tui_settings_open_on_a_section() {
     app.core.cmds.push(Cmd::Smart(SmartCmd::OpenSettings));
     let title = |s: Section| move |a: &App| settings(a).is_some_and(|v| v.title.ends_with(s.title()));
     let steps = vec![
-        Step::new("smart folders open Preview", title(Section::Preview), ctrl_comma()),
+        Step::new("smart folders open Preview", title(Section::Preview), key(KeyCode::F(2))),
+        Step::new(
+            "F2 narrows Preview",
+            move |a: &App| {
+                settings(a).is_some_and(|v| v.title.contains(tr!("settings-mode-simple"))) && title(Section::Preview)(a)
+            },
+            key(KeyCode::F(2)),
+        ),
+        Step::new(
+            "F2 restores all options",
+            move |a: &App| {
+                settings(a).is_some_and(|v| v.title.contains(tr!("settings-mode-advanced")))
+                    && title(Section::Preview)(a)
+            },
+            ctrl_comma(),
+        ),
         Step::new("Ctrl+, closed it", |a: &App| settings(a).is_none(), ctrl_comma()),
         Step::new("Ctrl+, opens it again", |a: &App| settings(a).is_some(), key(KeyCode::Esc)),
         Step::new("Esc closed it", |a: &App| settings(a).is_none(), ctrl('q')),

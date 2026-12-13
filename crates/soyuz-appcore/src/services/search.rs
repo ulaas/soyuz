@@ -729,6 +729,40 @@ impl KindFilter {
             KindFilter::Code => tr!("services-search-kind-code"),
         }
     }
+    /// Stable, language-independent prefix for the live folder filter.
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Self::Any => "",
+            Self::Files => "kind:files",
+            Self::Folders => "kind:folders",
+            Self::Images => "kind:images",
+            Self::Videos => "kind:videos",
+            Self::Audio => "kind:audio",
+            Self::Documents => "kind:documents",
+            Self::Archives => "kind:archives",
+            Self::Code => "kind:code",
+        }
+    }
+
+    /// Only consume a complete, known token. Other colons remain part of a name.
+    pub fn split_filter(text: &str) -> (Self, &str) {
+        let text = text.trim();
+        let first = text.split_whitespace().next().unwrap_or("");
+        match Self::ALL.into_iter().find(|k| k.prefix().eq_ignore_ascii_case(first)) {
+            Some(kind) => (kind, text[first.len()..].trim_start()),
+            None => (Self::Any, text),
+        }
+    }
+
+    pub fn accepts(self, entry: &EntryInfo) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Folders => entry.is_dir_like(),
+            Self::Files => !entry.is_dir_like(),
+            _ => entry.extension().is_some_and(|ext| self.extensions().iter().any(|x| ext.eq_ignore_ascii_case(x))),
+        }
+    }
+
     fn extensions(self) -> &'static [&'static str] {
         match self {
             KindFilter::Images => {

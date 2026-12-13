@@ -63,7 +63,25 @@ fn header(ui: &mut Ui, r: Rect, pane: &Pane, v: &mut ViewCtx<'_>) {
         crate::ui::a11y::toggle(&resp, &name, active);
     }
     let dot = pos2(r.left() + 16.0, r.center().y);
-    ui.painter().circle_filled(dot, 3.5, if active { p.accent } else { p.border_strong });
+    if active {
+        ui.painter().rect_filled(
+            r.shrink2(egui::vec2(3.0, 2.0)),
+            crate::theme::tokens::radius::same(7),
+            p.accent_subtle,
+        );
+    }
+    let glyph = if matches!(pane.location, Location::Dir(_)) {
+        crate::theme::icons::ph::FOLDER_OPEN
+    } else {
+        crate::theme::icons::ph::SQUARES_FOUR
+    };
+    ui.painter().text(
+        dot,
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        crate::theme::icons::font_fill(15.0),
+        if active { p.accent } else { p.text_tertiary },
+    );
     let title = location_title(&pane.location);
     let tg = fit::ends(
         ui.painter(),
@@ -170,7 +188,7 @@ fn body(ui: &mut Ui, rect: Rect, pane: &mut Pane, v: &mut ViewCtx<'_>) {
                             pane,
                             v,
                             ph::FUNNEL_X,
-                            Some(p.text_secondary),
+                            Some(p.accent),
                             tr!("views-pane-no-matches"),
                             &sub,
                             &[(Action::SelectNone, tr!("views-pane-hint-clear-filter"))],
@@ -182,7 +200,7 @@ fn body(ui: &mut Ui, rect: Rect, pane: &mut Pane, v: &mut ViewCtx<'_>) {
                         pane,
                         v,
                         ph::EYE_SLASH,
-                        Some(p.text_secondary),
+                        Some(p.accent),
                         tr!("views-pane-only-hidden"),
                         tr!("views-pane-only-hidden-sub"),
                         &[(Action::ToggleHidden, tr!("views-pane-hint-show-hidden"))],
@@ -198,17 +216,29 @@ fn body(ui: &mut Ui, rect: Rect, pane: &mut Pane, v: &mut ViewCtx<'_>) {
                         tr!("views-pane-timeline-empty-sub"),
                         &[],
                     ),
-                    _ => empty(
-                        ui,
-                        rect,
-                        pane,
-                        v,
-                        ph::FOLDER_DASHED,
-                        Some(p.glyph_folder),
-                        tr!("views-pane-empty"),
-                        tr!("views-pane-empty-sub"),
-                        &[],
-                    ),
+                    _ => {
+                        let actions =
+                            if matches!(pane.location, Location::Dir(_)) && !pane.filter_active() && !pane.is_loading()
+                            {
+                                vec![
+                                    (Action::NewFolder, tr!("app-ctx-new-folder")),
+                                    (Action::NewFile, tr!("app-ctx-new-file")),
+                                ]
+                            } else {
+                                Vec::new()
+                            };
+                        empty(
+                            ui,
+                            rect,
+                            pane,
+                            v,
+                            ph::FOLDER_DASHED,
+                            Some(p.glyph_folder),
+                            tr!("views-pane-empty"),
+                            tr!("views-pane-empty-sub"),
+                            &actions,
+                        );
+                    }
                 }
                 return;
             }
@@ -241,10 +271,14 @@ fn empty(
         pane.context = ContextTarget::Background;
     }
     let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
-    // The keys as bound now; an unbound action has no hint.
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    // Unbound actions remain clickable.
     let bound: Vec<(String, &str)> =
-        hints.iter().filter_map(|(a, what)| Some((crate::keys::chord_label(v.keymap, a)?, *what))).collect();
-    let hints: Vec<(&str, &str)> = bound.iter().map(|(k, what)| (k.as_str(), *what)).collect();
-    EmptyState { glyph, glyph_color: color, title, subtitle, hints: &hints }.show(&mut child);
+        hints.iter().map(|(a, what)| (crate::keys::chord_label(v.keymap, a).unwrap_or_default(), *what)).collect();
+    let labels: Vec<(&str, &str)> = bound.iter().map(|(k, what)| (k.as_str(), *what)).collect();
+    let state = EmptyState { glyph, glyph_color: color, title, subtitle, hints: &labels };
+    if let Some(i) = state.show_actions(&mut child) {
+        v.cmds.push(Cmd::PaneAction(pane.id, hints[i].0.clone()));
+    }
     context_menu::show_pane_menu(ui, &bg, pane, v, |_| rect.left_top() + egui::vec2(16.0, 8.0));
 }

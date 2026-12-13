@@ -80,11 +80,11 @@ pub fn collapsible_header(ui: &mut Ui, text: &str, open: &mut bool) -> Response 
             pos2(rect.left() + 10.0, rect.center().y),
             Align2::LEFT_CENTER,
             caption_upper(text),
-            crate::theme::font::ui(11.0),
+            crate::theme::font::semibold(11.0),
             color,
         );
         let t = ui.ctx().anim_bool(resp.id.with("open"), *open, ui.style().animation_time);
-        let alpha = if hovered { 1.0 } else { 0.0 };
+        let alpha = if hovered { 1.0 } else { 0.8 };
         let a = ui.ctx().anim_value(resp.id.with("hover"), alpha, crate::theme::anim(ui.ctx(), 0.12));
         if a > 0.01 {
             let glyph = icons::ph::CARET_RIGHT;
@@ -129,14 +129,26 @@ impl NavRow<'_> {
             let icon_color = if self.active { p.accent } else { self.icon_color.unwrap_or(p.text_secondary) };
             let text_y = if self.usage.is_some() { rect.top() + base / 2.0 } else { rect.center().y };
             painter.text(pos2(rect.left() + 10.0, text_y), Align2::LEFT_CENTER, self.icon, icon_font, icon_color);
-            let label_color = if self.active { p.text_primary } else { p.text_primary.gamma_multiply(0.9) };
-            let max_w = rect.width() - 34.0 - 8.0;
-            let galley = trunc_galley(&painter, self.label, crate::theme::font::ui(13.0), label_color, max_w);
+            let label_color = p.text_primary;
+            let mut max_w = rect.width() - 42.0;
+            if let Some(used) = self.usage
+                && rect.width() >= 175.0
+            {
+                let g = painter.layout_no_wrap(
+                    format!("{:.0}%", used.clamp(0.0, 1.0) * 100.0),
+                    crate::theme::font::numbers(11.0),
+                    p.text_secondary,
+                );
+                max_w -= g.size().x + 26.0;
+                painter.galley(pos2(rect.right() - 27.0 - g.size().x, text_y - g.size().y / 2.0), g, p.text_secondary);
+            }
+            let font = if self.active { crate::theme::font::semibold(13.0) } else { crate::theme::font::ui(13.0) };
+            let galley = trunc_galley(&painter, self.label, font, label_color, max_w);
             painter.galley(pos2(rect.left() + 34.0, text_y - galley.size().y / 2.0), galley, label_color);
             if let Some(used) = self.usage {
                 let bar = Rect::from_min_size(
                     pos2(rect.left() + 34.0, rect.bottom() - 9.0),
-                    vec2((rect.width() - 46.0).max(10.0), 3.0),
+                    vec2((rect.width() - 46.0).max(10.0), 4.0),
                 );
                 usage_bar(ui, &p, bar, used);
             }

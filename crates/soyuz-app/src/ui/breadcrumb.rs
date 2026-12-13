@@ -7,6 +7,7 @@ use egui::{
     vec2,
 };
 use soyuz_core::Location;
+use std::sync::Arc;
 
 use crate::app::AddressState;
 use crate::cmd::Cmd;
@@ -19,6 +20,37 @@ use crate::theme::{icons, icons::ph, palette};
 use crate::ui::widgets::{
     fit, hidden_controls_tip, menu_item, menu_item_marked, paint_hidden_badge, spinner, trunc_galley,
 };
+
+// One entry per window. A deep path owns a full parent path at each level.
+struct Trail {
+    location: Location,
+    generation: u64,
+    label: Option<String>,
+    list: Vec<Crumb>,
+}
+
+fn trail(ctx: &egui::Context, location: &Location, label: Option<&str>) -> Arc<Trail> {
+    let id = Id::unique("soyuz.crumb.trail");
+    let generation = crate::i18n::generation();
+    if let Some(last) = ctx.data(|data| data.get_temp::<Arc<Trail>>(id))
+        && last.generation == generation
+        && last.label.as_deref() == label
+        && &last.location == location
+    {
+        return last;
+    }
+    let mut list = crumbs::crumbs(location, Some(&soyuz_fs::home()));
+    if let (Some(first), Some(label)) = (list.first_mut(), label)
+        && first.kind == CrumbKind::Root
+    {
+        first.label = label.to_owned();
+    }
+    let result = Arc::new(Trail { location: location.clone(), generation, label: label.map(str::to_owned), list });
+    if matches!(location, Location::Dir(_)) {
+        ctx.data_mut(|d| d.insert_temp(id, result.clone()));
+    }
+    result
+}
 
 pub struct OmnibarCtx<'a> {
     pub pane: PaneId,
@@ -66,7 +98,7 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut OmnibarCtx<'_>) {
     let bg = ui.interact(field, Id::unique("soyuz.omnibar.bg"), Sense::click());
     crate::ui::a11y::container(ui.ctx(), bg.id, egui::accesskit::Role::Navigation, tr!("app-crumb-address"));
     let hover = bg.hovered() && !editing;
-    // Borderless field: hover and editing change the fill (high contrast keeps outlines).
+    // Keep the address field visible against both chrome colors.
     let fill = if editing || bg.has_focus() {
         p.rail(Rail::FieldFocus)
     } else if hover {
@@ -75,8 +107,8 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut OmnibarCtx<'_>) {
         p.rail(Rail::Field)
     };
     ui.painter().rect_filled(field, crate::theme::tokens::radius::same(radius::CARD), fill);
-    if p.high_contrast() {
-        let stroke = if editing {
+    {
+        let stroke = if editing || bg.has_focus() {
             Stroke::new(2.0, p.accent)
         } else if hover {
             Stroke::new(1.0, p.border_strong)
@@ -89,13 +121,8 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut OmnibarCtx<'_>) {
         editor(ui, field, c);
         return;
     }
-    let home = soyuz_fs::home();
-    let mut list = crumbs::crumbs(c.location, Some(&home));
-    if let (Some(first), Some(label)) = (list.first_mut(), c.root_label.as_ref())
-        && first.kind == CrumbKind::Root
-    {
-        first.label = label.clone();
-    }
+    let cached = trail(ui.ctx(), c.location, c.root_label.as_deref());
+    let list = &cached.list;
     if list.is_empty() {
         return;
     }
@@ -105,7 +132,7 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut OmnibarCtx<'_>) {
     if c.loading {
         spinner(ui, lead_c, 6.0, p.accent);
     } else {
-        ui.painter().text(lead_c, Align2::CENTER_CENTER, lead, icons::font_fill(15.0), p.text_secondary);
+        ui.painter().text(lead_c, Align2::CENTER_CENTER, lead, icons::font_fill(15.0), p.accent);
     }
     let left = field.left() + 34.0;
     let right = field.right() - 34.0;
@@ -171,8 +198,8 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut OmnibarCtx<'_>) {
                 x += MORE_W;
                 // The chevron after "…" lists the children of the last collapsed crumb.
                 let last_hidden = *hidden.last().unwrap_or(&i);
-                let parent = list.get(last_hidden).map(|cr| cr.location.clone());
-                let child = list.get(last_hidden + 1).map(|cr| cr.label.clone());
+                let parent = list.get(last_hidden).map(|cr| &cr.location);
+                let child = list.get(last_hidden + 1).map(|cr| cr.label.as_str());
                 sep(ui, &mut x, cy, h, c, parent, child);
             }
             continue;
@@ -239,8 +266,8 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut OmnibarCtx<'_>) {
         if x + SEP_W > right {
             break;
         }
-        let child = list.get(i + 1).map(|cr| cr.label.clone());
-        sep(ui, &mut x, cy, h, c, Some(list[i].location.clone()), child);
+        let child = list.get(i + 1).map(|cr| cr.label.as_str());
+        sep(ui, &mut x, cy, h, c, Some(&list[i].location), child);
     }
     // Refresh button at the right end.
     let rr = Rect::from_center_size(pos2(field.right() - 18.0, cy), vec2(26.0, 26.0));
@@ -318,8 +345,8 @@ fn sep(
     cy: f32,
     h: f32,
     c: &mut OmnibarCtx<'_>,
-    parent: Option<Location>,
-    current_child: Option<String>,
+    parent: Option<&Location>,
+    current_child: Option<&str>,
 ) {
     let p = palette(ui.ctx());
     let r = Rect::from_min_size(pos2(*x, cy - h / 2.0), vec2(SEP_W, h));
@@ -345,10 +372,10 @@ fn sep(
     );
     crate::ui::native::popup::Menu::menu(&resp).align(RectAlign::BOTTOM_START).show(|ui| {
         ui.set_width(240.0);
-        let entries = c.services.aux_entries(&dir);
+        let entries = c.services.aux_entries(dir);
         match entries {
             None => {
-                let failed = matches!(c.services.aux_state(&dir), Some(AuxState::Failed(_)));
+                let failed = matches!(c.services.aux_state(dir), Some(AuxState::Failed(_)));
                 let (r, _) = ui.allocate_exact_size(vec2(240.0, 32.0), Sense::hover());
                 if failed {
                     ui.painter().text(
@@ -369,7 +396,7 @@ fn sep(
                 }
                 egui::ScrollArea::vertical().max_height(380.0).show(ui, |ui| {
                     for e in dirs {
-                        let is_current = current_child.as_deref() == Some(e.name.as_str());
+                        let is_current = current_child == Some(e.name.as_str());
                         let r = menu_item(
                             ui,
                             Some(if is_current { ph::FOLDER_OPEN } else { ph::FOLDER }),
@@ -491,6 +518,36 @@ fn editor(ui: &mut Ui, field: Rect, c: &mut OmnibarCtx<'_>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn trail_reuses_only_matching_directories() {
+        let ctx = egui::Context::default();
+        let loc = super::Location::Dir(soyuz_fs::home().join("folder"));
+        let a = super::trail(&ctx, &loc, None);
+        assert!(std::sync::Arc::ptr_eq(&a, &super::trail(&ctx, &loc, None)));
+        assert!(!std::sync::Arc::ptr_eq(&a, &super::trail(&ctx, &loc, Some("Disk"))));
+        let b = super::trail(&ctx, &super::Location::Dir(soyuz_fs::home()), Some("Disk"));
+        assert_ne!(a.location, b.location);
+    }
+
+    #[test]
+    #[ignore = "manual breadcrumb timing"]
+    fn trail_timing() {
+        use std::{hint::black_box, time::Instant};
+        let ctx = egui::Context::default();
+        let loc = super::Location::Dir(soyuz_fs::home().join("a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p"));
+        let cached = super::trail(&ctx, &loc, None);
+        let start = Instant::now();
+        for _ in 0..1000 {
+            black_box(super::crumbs::crumbs(&loc, Some(&soyuz_fs::home())));
+        }
+        let before = start.elapsed();
+        let start = Instant::now();
+        for _ in 0..1000 {
+            black_box(super::trail(&ctx, &loc, None));
+        }
+        eprintln!("{} crumbs x 1000: rebuild {:?}, reuse {:?}", cached.list.len(), before, start.elapsed());
+    }
+
     use super::*;
 
     #[test]

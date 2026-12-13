@@ -359,6 +359,8 @@ pub struct Layout {
     pub dual_pane_orientation: Orientation,
     /// Show the status bar.
     pub status_bar: bool,
+    /// Show the folder title and quick actions in single-pane desktop windows.
+    pub folder_bar: bool,
     /// Show the tab strip `always` or only with `multiple` tabs.
     pub tab_strip: TabStripMode,
     /// Height of the terminal / bottom panel in points (120-720).

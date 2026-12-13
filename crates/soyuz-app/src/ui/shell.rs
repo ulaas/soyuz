@@ -212,6 +212,7 @@ fn panes(ui: &mut Ui, area: Rect, app: &mut SoyuzApp) {
         return;
     }
     if shown < 2 {
+        let area = crate::ui::folder_bar::show(ui, area, app);
         // rclone mounts appear under Cloud only, also in the Computer view.
         let drives = crate::services::places::drive_volumes(&app.core.ui.volumes, &app.core.ui.cloud);
         let tab = &mut app.core.ws.tabs[ti];

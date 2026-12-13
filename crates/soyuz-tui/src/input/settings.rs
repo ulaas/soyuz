@@ -18,6 +18,7 @@
 //! | Backspace / Delete | reset the key to its default |
 //! | Ctrl+R | reset the whole section (asks first) |
 //! | `/`, Ctrl+F, or just typing | search every section |
+//! | F2 | switch between Simple and Advanced settings |
 //! | F1 / `?` | show / hide the description lines (shown by default from 24 rows) |
 //! | Ctrl+E | edit `config.toml` in `$EDITOR` (the editor is rebuilt from the file afterwards) |
 //! | Esc | cancel the edit, clear the search, close |
@@ -138,6 +139,8 @@ pub struct State {
     /// The editor is open (it owns the keyboard: `TuiFocus::Settings`).
     pub open: bool,
     pub section: Section,
+    /// Session-local filter. Start with the full schema for existing terminal workflows.
+    pub simple: bool,
     pub part: Part,
     /// The search text (the key filter on the Keyboard page).
     pub query: String,
@@ -173,6 +176,7 @@ impl Default for State {
         State {
             open: false,
             section: Section::General,
+            simple: false,
             part: Part::Rows,
             query: String::new(),
             search: LineEdit::new(),
@@ -311,14 +315,14 @@ pub fn refresh(core: &AppCore, st: &mut State) {
         _ => None,
     };
     st.lines = if st.keys_page() {
-        let mut lines = section_lines(Section::Keyboard, &st.query);
+        let mut lines = section_lines(Section::Keyboard, &st.query, st.simple);
         settings_keys::refresh(&mut st.keys, &core.config, &st.query);
         settings_keys::lines(&st.keys, &mut lines);
         lines
     } else if st.searching() {
         search_lines(&st.query)
     } else {
-        section_lines(st.section, "")
+        section_lines(st.section, "", st.simple)
     };
     let again = before.and_then(|b| {
         st.lines.iter().position(|l| match (&b, l) {
@@ -355,12 +359,108 @@ fn search_texts(sec: Section, r: &FieldRow) -> String {
     [r.path.as_str(), &r.name.replace('_', " "), &r.doc, sec.title(), sec.english_title(), &values].join(" ")
 }
 
+/// Everyday options within each section. Keep the full navigation and dedicated
+/// editors available, and always search the complete schema.
+fn simple_field(path: &str) -> bool {
+    matches!(
+        path,
+        "general.start_location"
+            | "general.language"
+            | "general.show_hidden"
+            | "general.show_extensions"
+            | "general.size_style"
+            | "general.date_format"
+            | "general.default_view"
+            | "general.folders_first"
+            | "general.open_folders_in"
+            | "general.single_click_open"
+            | "general.confirm_delete"
+            | "general.confirm_permanent_delete"
+            | "behaviour.restore_session"
+            | "behaviour.auto_refresh"
+            | "behaviour.paste_conflict"
+            | "behaviour.remember_folder_views"
+            | "appearance.theme"
+            | "appearance.color_theme"
+            | "appearance.accent"
+            | "appearance.density"
+            | "appearance.font_size"
+            | "appearance.ui_scale"
+            | "appearance.reduced_motion"
+            | "appearance.high_contrast"
+            | "appearance.show_thumbnails"
+            | "fonts.ui.family"
+            | "fonts.terminal.family"
+            | "fonts.code.family"
+            | "layout.sidebar"
+            | "layout.preview_pane"
+            | "layout.dual_pane"
+            | "layout.status_bar"
+            | "layout.folder_bar"
+            | "jobs.max_parallel"
+            | "jobs.verify_after_copy"
+            | "jobs.copy_duplicates"
+            | "terminal.shell"
+            | "terminal.theme"
+            | "terminal.font_size"
+            | "terminal.follow_navigation"
+            | "tui.mouse"
+            | "tui.icons"
+            | "tui.borders"
+            | "tui.color_mode"
+            | "tui.sidebar_width"
+            | "tui.images"
+            | "preview.pdf"
+            | "preview.syntax_theme"
+            | "media.autoplay"
+            | "media.volume"
+            | "search.respect_gitignore"
+            | "editor.font_size"
+            | "editor.tab_width"
+            | "editor.wrap"
+            | "editor.show_whitespace"
+            | "viewers.documents"
+            | "viewers.spreadsheets"
+            | "viewers.cad"
+            | "viewers.mesh"
+            | "open.viewers_on_enter"
+            | "monitor.interval_ms"
+            | "monitor.page"
+            | "monitor.view"
+            | "keys.preset"
+            | "keys.cmd_is_ctrl"
+            | "bookmarks"
+            | "custom_commands"
+            | "scripting.enabled"
+            | "automation.enabled"
+            | "automation.rules"
+            | "ai.enabled"
+            | "ai.profiles"
+            | "ai.default_profile"
+            | "ai.privacy"
+            | "workspace.launch"
+            | "workspace.restore_windows"
+            | "updates.auto_check"
+            | "updates.include_prereleases"
+    )
+}
+
 /// The keys of `section` (those matching `query`), under their table headings.
-fn section_lines(section: Section, query: &str) -> Vec<Line> {
+fn section_lines(section: Section, query: &str, simple: bool) -> Vec<Line> {
     let mut out = Vec::new();
     for t in schema::tables_of(section) {
-        let rows: Vec<&FieldRow> =
-            t.rows.iter().filter(|r| listed(r) && matches(query, &[&search_texts(section, r)])).collect();
+        let rows: Vec<&FieldRow> = t
+            .rows
+            .iter()
+            .filter(|r| {
+                listed(r)
+                    && if query.trim().is_empty() {
+                        !simple || simple_field(&r.path)
+                    } else {
+                        matches(query, &[&search_texts(section, r)])
+                    }
+            })
+            .collect();
         if rows.is_empty() {
             continue;
         }
@@ -660,6 +760,11 @@ fn common_key(app: &mut App, ev: &InputEvent) -> Used {
                 } else {
                     close(app);
                 }
+                return Used::Yes;
+            }
+            KeyName::F2 => {
+                st.simple = !st.simple;
+                refresh(&app.core, st);
                 return Used::Yes;
             }
             KeyName::F1 => {
@@ -1134,13 +1239,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn simple_keeps_each_section_useful_and_search_reaches_advanced_fields() {
+        for sec in Section::ALL {
+            let simple = section_lines(sec, "", true);
+            let all = section_lines(sec, "", false);
+            assert!(simple.iter().any(Line::selectable), "{sec:?} has no simple options");
+            assert!(simple.iter().all(|line| all.contains(line)));
+        }
+        let advanced = Line::Field("jobs.copy_buffer_mib".into());
+        assert!(!section_lines(Section::Jobs, "", true).contains(&advanced));
+        assert!(search_lines("copy buffer").contains(&advanced));
+    }
+
+    #[test]
     fn every_section_lists_keys() {
         for s in Section::ALL {
-            let lines = section_lines(s, "");
+            let lines = section_lines(s, "", false);
             assert!(lines.iter().any(Line::selectable), "{s:?} has no keys");
             assert!(!lines.contains(&Line::Field("keys.bindings".into())));
         }
-        let tui = section_lines(Section::TerminalUi, "");
+        let tui = section_lines(Section::TerminalUi, "", false);
         assert_eq!(tui.first(), Some(&Line::Header("[tui]".into())));
         assert!(tui.contains(&Line::Field("tui.borders".into())));
     }
@@ -1160,7 +1278,7 @@ mod tests {
 
     #[test]
     fn the_cursor_skips_headings() {
-        let mut st = State { lines: section_lines(Section::Preview, ""), page: 5, ..State::default() };
+        let mut st = State { lines: section_lines(Section::Preview, "", false), page: 5, ..State::default() };
         st.list.cursor = 0;
         refresh_cursor(&mut st);
         assert!(st.lines[st.list.cursor].selectable());

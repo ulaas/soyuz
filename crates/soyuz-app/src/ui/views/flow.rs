@@ -206,6 +206,7 @@ fn body(
     let y0 = viewport.min.y - g.header_h;
     let y1 = viewport.max.y - g.header_h;
     let cursor_pos = pane.cursor_pos();
+    let filter = pane.filter_literal().map(|s| (s, s.chars().count()));
     let thumbs_on = v.config.appearance.show_thumbnails;
     let folder_thumbs = thumbs_on && v.config.appearance.folder_thumbnails;
     let ppp = ui.ctx().pixels_per_point();
@@ -250,6 +251,7 @@ fn body(
                     let e = &pane.entries[idx];
                     let key = e.name.as_str();
                     let st = ItemState {
+                        filter,
                         selected: pane.selection.contains(key),
                         cursor: cursor_pos == Some(i) && v.list_focus && v.focused,
                         hovered: hovered == Some(i),
@@ -546,7 +548,8 @@ fn body(
     });
 }
 
-struct ItemState {
+struct ItemState<'a> {
+    filter: Option<(&'a str, usize)>,
     selected: bool,
     cursor: bool,
     hovered: bool,
@@ -556,7 +559,49 @@ struct ItemState {
     cut: bool,
 }
 
-fn paint_item_bg(painter: &Painter, p: &Palette, r: Rect, st: &ItemState, rounding: u8) {
+/// Highlight only the glyphs that made it through name fitting. Using the
+/// existing layout keeps ellipses, hidden extensions and wrapped captions aligned.
+fn paint_name(
+    painter: &Painter,
+    p: &Palette,
+    st: &ItemState<'_>,
+    at: Pos2,
+    galley: std::sync::Arc<egui::Galley>,
+    color: Color32,
+) {
+    if let Some((needle, len)) = st.filter {
+        let mut chars = galley
+            .rows
+            .iter()
+            .flat_map(|row| row.glyphs.iter())
+            .map(|g| soyuz_core::locale::fold_char_for_match(g.chr));
+        let mut remaining = 0;
+        for row in &galley.rows {
+            let mut mark = Rect::NOTHING;
+            for (i, glyph) in row.glyphs.iter().enumerate() {
+                if remaining == 0 && chars.clone().take(len).eq(needle.chars()) {
+                    remaining = len;
+                }
+                chars.next();
+                if remaining > 0 {
+                    mark = mark.union(glyph.logical_rect());
+                    remaining -= 1;
+                    if remaining == 0 || i + 1 == row.glyphs.len() {
+                        painter.rect_filled(
+                            mark.translate(at.to_vec2() + row.pos.to_vec2()),
+                            3.0,
+                            p.accent.gamma_multiply(0.28),
+                        );
+                        mark = Rect::NOTHING;
+                    }
+                }
+            }
+        }
+    }
+    painter.galley(at, galley, color);
+}
+
+fn paint_item_bg(painter: &Painter, p: &Palette, r: Rect, st: &ItemState<'_>, rounding: u8) {
     let cr = crate::theme::tokens::radius::same(rounding);
     if st.selected {
         painter.rect_filled(r, cr, selection_fill(p, st.focused_pane));
@@ -576,7 +621,7 @@ fn paint_item_bg(painter: &Painter, p: &Palette, r: Rect, st: &ItemState, roundi
     }
 }
 
-fn text_alpha(e: &EntryInfo, st: &ItemState) -> f32 {
+fn text_alpha(e: &EntryInfo, st: &ItemState<'_>) -> f32 {
     let a = if e.is_hidden() { alpha::HIDDEN } else { 1.0 };
     if st.cut { a * alpha::CUT } else { a }
 }
@@ -634,7 +679,7 @@ fn paint_details_row(
     p: &Palette,
     r: Rect,
     e: &EntryInfo,
-    st: &ItemState,
+    st: &ItemState<'_>,
     cols: &[ColGeom],
     origin_x: f32,
     v: &ViewCtx<'_>,
@@ -696,7 +741,7 @@ fn paint_details_row(
             cut = fitted.elided;
             let galley = fitted.galley;
             let gw = galley.size().x;
-            painter.galley(pos2(tx, cy - galley.size().y / 2.0), galley, color);
+            paint_name(painter, p, st, pos2(tx, cy - galley.size().y / 2.0), galley, color);
             let bw = paint_hidden_badge(painter, p, pos2(tx + gw, cy), &e.name);
             deco.paint_tags(painter, p, tx + gw + bw, cy, p.bg_surface1);
         } else {
@@ -713,8 +758,13 @@ fn paint_details_row(
             } else {
                 crate::theme::font::ui(12.5)
             };
-            let galley = trunc_galley(painter, &text, font, color, c.w - 18.0);
-            let x = if columns::right_aligned(c.column) { x1 - 10.0 - galley.size().x } else { x0 + 10.0 };
+            let mut start = x0 + 10.0;
+            if c.column == Column::Kind && c.w >= 66.0 {
+                painter.circle_filled(pos2(start + 3.0, cy), 3.0, icons::color(e, p).gamma_multiply(a));
+                start += 13.0;
+            }
+            let galley = trunc_galley(painter, &text, font, color, x1 - start - 8.0);
+            let x = if columns::right_aligned(c.column) { x1 - 10.0 - galley.size().x } else { start };
             painter.galley(pos2(x, cy - galley.size().y / 2.0), galley, color);
         }
     }
@@ -741,7 +791,7 @@ fn paint_grid_cell(
     p: &Palette,
     r: Rect,
     e: &EntryInfo,
-    st: &ItemState,
+    st: &ItemState<'_>,
     zoom: f32,
     visual: CellVisual,
     gallery: bool,
@@ -749,7 +799,20 @@ fn paint_grid_cell(
     if !painter.clip_rect().intersects(r) {
         return false;
     }
+    if !st.hovered && !st.selected && visual.tex.is_none() {
+        let tint = crate::theme::tokens::mix(p.bg_surface1, icons::color(e, p), if p.dark { 0.065 } else { 0.045 });
+        painter.rect_filled(r, crate::theme::tokens::radius::same(radius::CARD), tint);
+    }
     paint_item_bg(painter, p, r, st, radius::CARD);
+    if !st.cursor && (st.hovered || st.selected) {
+        let edge = if st.selected { p.accent } else { p.border_strong };
+        painter.rect_stroke(
+            r,
+            crate::theme::tokens::radius::same(radius::CARD),
+            Stroke::new(1.0, edge),
+            StrokeKind::Inside,
+        );
+    }
     let a = text_alpha(e, st);
     let icon_box = Rect::from_center_size(pos2(r.center().x, r.top() + 8.0 + zoom / 2.0), vec2(zoom, zoom));
     match &visual.tex {
@@ -811,7 +874,7 @@ fn paint_grid_cell(
     let fitted =
         fit::wrapped_entry_name(painter, &super::display_name(e), e.is_dir_like(), font, color, r.width() - 10.0, rows);
     let gy = icon_box.bottom() + 6.0;
-    painter.galley(pos2(r.center().x, gy), fitted.galley, color);
+    paint_name(painter, p, st, pos2(r.center().x, gy), fitted.galley, color);
     paint_hidden_badge(painter, p, pos2(icon_box.left() + 2.0, icon_box.top() + 8.0), &e.name);
     fitted.elided
 }
@@ -855,7 +918,7 @@ fn paint_list_cell(
     p: &Palette,
     r: Rect,
     e: &EntryInfo,
-    st: &ItemState,
+    st: &ItemState<'_>,
     miller: bool,
     program_icon: Option<&Tex>,
 ) -> bool {
@@ -894,7 +957,7 @@ fn paint_list_cell(
         fit::entry_name(painter, &super::display_name(e), e.is_dir_like(), crate::theme::font::ui(13.0), color, max_w);
     let galley = fitted.galley;
     let gw = galley.size().x;
-    painter.galley(pos2(x + 24.0, cy - galley.size().y / 2.0), galley, color);
+    paint_name(painter, p, st, pos2(x + 24.0, cy - galley.size().y / 2.0), galley, color);
     let bw = paint_hidden_badge(painter, p, pos2(x + 24.0 + gw, cy), &e.name);
     deco.paint_tags(painter, p, x + 24.0 + gw + bw, cy, p.bg_surface1);
     if miller && e.is_dir_like() {
@@ -963,7 +1026,7 @@ fn in_name_extent(
 fn header(ui: &mut Ui, p: &Palette, vis: Rect, pane: &mut Pane, v: &mut ViewCtx<'_>, cols: &[ColGeom], origin_x: f32) {
     let hr = Rect::from_min_size(vis.min, vec2(vis.width(), header_h()));
     let painter = ui.painter_at(hr);
-    painter.rect_filled(hr, CornerRadius::ZERO, p.bg_surface1);
+    painter.rect_filled(hr, CornerRadius::ZERO, crate::theme::tokens::mix(p.bg_surface1, p.bg_surface2, 0.48));
     painter.line_segment(
         [pos2(hr.left(), hr.bottom() - 0.5), pos2(hr.right(), hr.bottom() - 0.5)],
         Stroke::new(1.0, p.border_subtle),
@@ -976,11 +1039,38 @@ fn header(ui: &mut Ui, p: &Palette, vis: Rect, pane: &mut Pane, v: &mut ViewCtx<
         if r.right() < hr.left() || r.left() > hr.right() {
             continue;
         }
-        let resp = ui.interact(r, Id::unique(("soyuz.hdr", pane.id.0, ci)), Sense::click_and_drag());
+        let mut sort_rect = r;
+        if c.column == Column::Name && v.checkbox_mode && !pane.visible.is_empty() {
+            let center = pos2(r.left() + 8.0 + CHECK / 2.0, r.center().y);
+            let cb = Rect::from_center_size(center, vec2(CHECK, CHECK));
+            sort_rect.min.x = cb.right() + 4.0;
+            let n = pane.selection_stats().0;
+            let all = n == pane.visible.len();
+            let label = if all { tr!("action-select-none") } else { tr!("app-ctx-select-all") };
+            let check = ui
+                .interact(cb.expand(3.0).intersect(hr), Id::unique(("soyuz.hdr.all", pane.id.0)), Sense::click())
+                .on_hover_text(label);
+            crate::ui::a11y::toggle(&check, label, all);
+            paint_checkbox(&painter, p, cb, all);
+            if n > 0 && !all {
+                painter.rect_filled(Rect::from_center_size(center, vec2(9.0, 2.0)), CornerRadius::ZERO, p.accent);
+            }
+            if check.has_focus() {
+                crate::ui::widgets::focus_ring(ui, cb);
+            }
+            if check.clicked() {
+                if all {
+                    pane.selection.clear();
+                } else {
+                    v.cmds.push(Cmd::PaneAction(pane.id, Action::SelectAll));
+                }
+            }
+        }
+        let resp = ui.interact(sort_rect, Id::unique(("soyuz.hdr", pane.id.0, ci)), Sense::click_and_drag());
         let active = sort.column == c.column;
         if resp.hovered() && pane.col_drag.is_none() {
             painter.rect_filled(
-                r.shrink2(vec2(2.0, 4.0)),
+                sort_rect.shrink2(vec2(2.0, 4.0)),
                 crate::theme::tokens::radius::same(radius::CONTROL),
                 p.bg_surface2,
             );
@@ -998,8 +1088,8 @@ fn header(ui: &mut Ui, p: &Palette, vis: Rect, pane: &mut Pane, v: &mut ViewCtx<
                 });
             }
         });
-        let font = if active { semibold(12.0) } else { crate::theme::font::ui(12.0) };
-        let galley = trunc_galley(&painter, &label, font, color, c.w - 34.0);
+        let font = semibold(12.0);
+        let galley = trunc_galley(&painter, &label, font, color, sort_rect.width() - 34.0);
         let gw = galley.size().x;
         let right = columns::right_aligned(c.column);
         let tx = if right {

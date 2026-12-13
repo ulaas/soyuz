@@ -36,10 +36,6 @@ pub fn general(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                     _ => 2,
                 };
                 let before = mode;
-                if mode == 2 {
-                    let hint = if cfg!(windows) { "C:\\Users\\me\\Projects" } else { "~/Projects" };
-                    text(ui, &mut d.general.start_location, hint, 200.0);
-                }
                 segmented(
                     ui,
                     &mut mode,
@@ -58,6 +54,13 @@ pub fn general(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 }
             },
         );
+        if !matches!(d.general.start_location.trim().to_ascii_lowercase().as_str(), "" | "home" | "last") {
+            r.row_kw(tr!("settings-general-start-folder"), "", "start location home last path", |ui| {
+                let hint = if cfg!(windows) { r"C:\Users\me\Projects" } else { "~/Projects" };
+                let width = ui.available_width().min(360.0);
+                text(ui, &mut d.general.start_location, hint, width);
+            });
+        }
         r.row(tr!("settings-general-restore-tabs"), tr!("settings-general-restore-tabs-desc"), |ui| {
             switch(ui, &mut d.behaviour.restore_session);
         });
@@ -102,7 +105,7 @@ pub fn general(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         }
         // Protected operating-system files are a Windows attribute.
         if cfg!(windows) {
-            r.row(tr!("settings-general-show-system"), tr!("settings-general-show-system-desc"), |ui| {
+            r.adv().row(tr!("settings-general-show-system"), tr!("settings-general-show-system-desc"), |ui| {
                 switch(ui, &mut d.general.show_system);
             });
         }
@@ -317,6 +320,9 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 number(ui, &mut d.sidebar.tree_drag_expand_ms, 0..=3000, " ms");
             },
         );
+        r.row(tr!("settings-views-folder-bar"), tr!("settings-views-folder-bar-desc"), |ui| {
+            switch(ui, &mut d.layout.folder_bar);
+        });
         r.row(tr!("settings-views-status-bar"), tr!("settings-views-status-bar-desc"), |ui| {
             switch(ui, &mut d.layout.status_bar);
         });

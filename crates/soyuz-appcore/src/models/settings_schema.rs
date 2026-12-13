@@ -289,9 +289,18 @@ pub fn element_rows(name: &str) -> Option<&'static TableRows> {
 /// The row at `path`: a table key (`"tui.borders"`), an element field in its schema form
 /// (`"bookmarks[].hotkey"`) or with an index (`"bookmarks[2].hotkey"`).
 pub fn row(path: &str) -> Option<&'static FieldRow> {
-    let norm = normalize(path);
-    let s = build();
-    s.tables.iter().chain(s.elements.values()).flat_map(|t| t.rows.iter()).find(|r| r.path == norm)
+    // The terminal resolves each visible field on every draw. Borrow the schema's
+    // strings and only allocate a normalized key for indexed element paths.
+    static INDEX: OnceLock<BTreeMap<&str, &FieldRow>> = OnceLock::new();
+    let index = INDEX.get_or_init(|| {
+        let s = build();
+        let mut index = BTreeMap::new();
+        for r in s.tables.iter().chain(s.elements.values()).flat_map(|t| &t.rows) {
+            index.entry(r.path.as_str()).or_insert(r);
+        }
+        index
+    });
+    if path.contains('[') { index.get(normalize(path).as_str()).copied() } else { index.get(path).copied() }
 }
 
 /// The table at `table` (`"tui"`, `"search.index"`).
@@ -301,7 +310,14 @@ pub fn table(table: &str) -> Option<&'static TableRows> {
 
 /// The tables (with their sub-tables) and keys a settings page edits, as groups of rows.
 /// A key another page borrows (`general.default_view` on Views) shows on that page only.
-pub fn tables_of(section: Section) -> Vec<TableRows> {
+pub fn tables_of(section: Section) -> &'static [TableRows] {
+    // Ownership and schema metadata never depend on the live draft or locale.
+    // Reuse them across keystrokes instead of walking and cloning the schema per query.
+    static PAGES: [OnceLock<Vec<TableRows>>; Section::ALL.len()] = [const { OnceLock::new() }; Section::ALL.len()];
+    PAGES[section as usize].get_or_init(|| build_page(section))
+}
+
+fn build_page(section: Section) -> Vec<TableRows> {
     let s = build();
     let borrowed: Vec<&str> = Section::ALL
         .iter()
@@ -310,7 +326,8 @@ pub fn tables_of(section: Section) -> Vec<TableRows> {
         .collect();
     let mut out: Vec<TableRows> = Vec::new();
     for entry in section.tables() {
-        let under = |t: &str| t == *entry || t.starts_with(&format!("{entry}."));
+        let prefix = format!("{entry}.");
+        let under = |t: &str| t == *entry || t.starts_with(&prefix);
         if s.tables.iter().any(|t| under(&t.table)) {
             for t in s.tables.iter().filter(|t| under(&t.table)) {
                 let rows: Vec<FieldRow> =

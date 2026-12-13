@@ -170,13 +170,22 @@ fn view_bar(ui: &mut Ui, c: &mut SidebarCtx<'_>) {
     let bar = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.add_space(4.0);
+        let width = ((ui.available_width() - 8.0) / 2.0).max(28.0);
+        let labels = items.iter().all(|(_, _, label, _)| {
+            ui.painter()
+                .layout_no_wrap(label.to_string(), crate::theme::font::semibold(12.0), egui::Color32::WHITE)
+                .size()
+                .x
+                + 34.0
+                <= width
+        });
         for (is_tree, glyph, name, tip) in items {
             let on = is_tree == tree;
             let tip = match &c.tree_key {
                 Some(k) => tr!("app-sidebar-view-tip-key", tip = tip, key = k),
                 None => tip.to_string(),
             };
-            if view_button(ui, glyph, name, &tip, on).clicked() && !on {
+            if view_button(ui, glyph, name, &tip, on, width, labels).clicked() && !on {
                 let mode = if is_tree { SidebarMode::Tree } else { SidebarMode::Places };
                 c.cmds.push(Cmd::SetSidebarMode(mode));
             }
@@ -187,9 +196,9 @@ fn view_bar(ui: &mut Ui, c: &mut SidebarCtx<'_>) {
 }
 
 /// One compact icon toggle of the view bar (subtle accent fill when active).
-fn view_button(ui: &mut Ui, glyph: &str, name: &str, tip: &str, on: bool) -> egui::Response {
+fn view_button(ui: &mut Ui, glyph: &str, name: &str, tip: &str, on: bool, width: f32, labels: bool) -> egui::Response {
     let p = palette(ui.ctx());
-    let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 24.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 31.0), Sense::click());
     crate::ui::a11y::toggle(&resp, name, on);
     if ui.is_rect_visible(rect) {
         let rounding = crate::theme::tokens::radius::same(crate::theme::tokens::radius::CONTROL);
@@ -207,7 +216,14 @@ fn view_button(ui: &mut Ui, glyph: &str, name: &str, tip: &str, on: bool) -> egu
             p.text_tertiary
         };
         let font = if on { crate::theme::icons::font_fill(15.0) } else { crate::theme::icons::font(15.0) };
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, font, color);
+        let mut center = rect.center();
+        if labels {
+            let ink = if on { p.text_primary } else { p.text_secondary };
+            let g = ui.painter().layout_no_wrap(name.to_owned(), crate::theme::font::semibold(12.0), ink);
+            center.x -= (g.size().x + 6.0) / 2.0;
+            ui.painter().galley(pos2(center.x + 14.0, center.y - g.size().y / 2.0), g, ink);
+        }
+        ui.painter().text(center, Align2::CENTER_CENTER, glyph, font, color);
         if resp.has_focus() {
             crate::ui::widgets::focus_ring(ui, rect);
         }
@@ -324,19 +340,33 @@ fn favorites(ui: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>) {
     }
     let p = palette(ui.ctx());
     let mut rects: Vec<Rect> = Vec::with_capacity(s.favorites.len());
-    let favs = s.favorites.clone();
-    for (i, f) in favs.iter().enumerate() {
+    for (i, f) in s.favorites.iter().enumerate() {
+        let icon = favorite_glyph(&f.path);
+        let tint = crate::ui::looks::folder_color_of(&f.path, &p).or_else(|| {
+            (c.app_config.appearance.icon_style == soyuz_core::config::IconStyle::Colored).then_some(match icon {
+                ph::HOUSE => p.accent,
+                ph::DOWNLOAD_SIMPLE => p.success,
+                ph::IMAGE => p.glyph_image,
+                ph::MUSIC_NOTES => p.glyph_audio,
+                ph::FILM_STRIP => p.glyph_video,
+                ph::FILE_TEXT => p.glyph_doc,
+                ph::DESKTOP => p.glyph_code,
+                _ => p.glyph_folder,
+            })
+        });
         let r = NavRow {
-            icon: favorite_glyph(&f.path),
+            icon,
             label: &f.name,
             active: is_current(c, &f.path),
             // A folder color tints the favorite's icon.
-            icon_color: crate::ui::looks::folder_color_of(&f.path, &p),
+            icon_color: tint,
             usage: None,
         }
         .show(ui);
         rects.push(r.rect);
-        let r = r.on_hover_text(soyuz_fs::strip_verbatim(&f.path).display().to_string());
+        let r = r.on_hover_ui(|ui| {
+            ui.label(soyuz_fs::strip_verbatim(&f.path).display().to_string());
+        });
         row_clicks(&r, c, &f.path);
         crate::ui::dnd::target_open(ui, &r, &f.path, c.pane, c.cmds);
         if r.drag_started() {
@@ -411,7 +441,9 @@ fn system_folders(ui: &mut Ui, s: &SidebarState, c: &mut SidebarCtx<'_>) {
             usage: None,
         }
         .show(ui);
-        let r = r.on_hover_text(soyuz_fs::strip_verbatim(&f.path).display().to_string());
+        let r = r.on_hover_ui(|ui| {
+            ui.label(soyuz_fs::strip_verbatim(&f.path).display().to_string());
+        });
         row_clicks(&r, c, &f.path);
         crate::ui::dnd::target_open(ui, &r, &f.path, c.pane, c.cmds);
         let cmds = &mut *c.cmds;
@@ -517,24 +549,26 @@ fn devices(ui: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>) {
     if r.clicked() {
         c.cmds.push(Cmd::Action(soyuz_core::config::Action::OpenMonitor));
     }
-    let vols: Vec<VolumeInfo> = c.volumes.to_vec();
+    let vols = c.volumes;
     let desk_devices = devices::block_devices();
-    for v in &vols {
+    for v in vols {
         let usage = (v.total > 0).then(|| 1.0 - v.free as f32 / v.total as f32);
         let label = volume_label(v);
         let active = matches!(c.current, Location::Dir(p) if p == &v.mount);
         let r = NavRow { icon: volume_glyph(v), label: &label, active, icon_color: None, usage }.show(ui);
-        let tip = if v.total > 0 {
-            tr!(
-                "app-sidebar-volume-tip",
-                path = v.mount.display().to_string(),
-                free = format_size(v.free, SizeStyle::Decimal),
-                total = format_size(v.total, SizeStyle::Decimal)
-            )
-        } else {
-            v.mount.display().to_string()
-        };
-        let r = r.on_hover_text(tip);
+        let r = r.on_hover_ui(|ui| {
+            let tip = if v.total > 0 {
+                tr!(
+                    "app-sidebar-volume-tip",
+                    path = v.mount.display().to_string(),
+                    free = format_size(v.free, SizeStyle::Decimal),
+                    total = format_size(v.total, SizeStyle::Decimal)
+                )
+            } else {
+                v.mount.display().to_string()
+            };
+            ui.label(tip);
+        });
         let dev = if desk_devices.is_empty() { None } else { device_at(&desk_devices, &v.mount) };
         let removable_dev = dev.as_ref().filter(|d| eject_plan(d, &desk_devices).is_some());
         // Other platforms: `models::drive_details` knows which volumes eject.

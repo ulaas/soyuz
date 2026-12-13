@@ -170,6 +170,13 @@ impl Selection {
         }
     }
 
+    /// Build the new selection directly from borrowed row names. Inverting only
+    /// allocates keys for rows that will be selected.
+    pub(crate) fn select_visible<'a>(&mut self, names: impl Iterator<Item = &'a str>, invert: bool) {
+        self.keys = names.filter(|name| !invert || !self.keys.contains(*name)).map(EntryKey::from).collect();
+        self.touch();
+    }
+
     pub fn select_all(&mut self, order: &[EntryKey]) {
         self.keys = order.iter().cloned().collect();
         self.touch();
@@ -272,9 +279,14 @@ mod tests {
         let mut s = Selection::default();
         s.insert("b".into());
         s.insert("zzz".into()); // filtered out
+        let mut direct = s.clone();
+        direct.select_visible(order.iter().map(AsRef::as_ref), true);
         s.invert(&order);
+        assert_eq!(direct, s);
         assert_eq!(sel(&s), ["a", "c"]);
+        direct.select_visible(order.iter().map(AsRef::as_ref), false);
         s.select_all(&order);
+        assert_eq!(direct, s);
         assert_eq!(s.len(), 3);
         assert_eq!(s.ordered(&keys(&["c", "a"])), keys(&["c", "a"]));
     }

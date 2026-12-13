@@ -264,8 +264,26 @@ pub fn matches(query: &str, texts: &[&str]) -> bool {
     if query.trim().is_empty() {
         return true;
     }
-    let hay = texts.join(" ").to_lowercase();
-    query.split_whitespace().all(|w| hay.contains(&w.to_lowercase()))
+    // Lowercasing Turkish İ produces i followed by a combining dot. Ignore the
+    // extra mark so typing "işlem" also finds "İşlem".
+    let fold = |s: &str| {
+        let mut lower = s.to_lowercase();
+        if lower.contains('\u{307}') {
+            lower.retain(|c| c != '\u{307}');
+        }
+        lower
+    };
+    let hay = match texts {
+        [only] => fold(only),
+        _ => fold(&texts.join(" ")),
+    };
+    query.split_whitespace().all(|word| {
+        if word.is_ascii() && !word.bytes().any(|b| b.is_ascii_uppercase()) {
+            hay.contains(word)
+        } else {
+            hay.contains(&fold(word))
+        }
+    })
 }
 
 /// How long a change waits before `config.toml` is written.

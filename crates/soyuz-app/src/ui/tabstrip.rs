@@ -555,22 +555,11 @@ fn paint_tab(
     }
 }
 
-/// The active tab: a borderless, slightly recessed ("engraved") well. Layered fills
-/// leave a 1 px inner shadow along the top and a 1 px highlight along the bottom that
-/// follow the rounded corners. High contrast themes add an outline.
+/// A single outlined surface keeps the group stripe visible along the bottom.
 fn paint_well(painter: &egui::Painter, p: &crate::theme::Palette, r: Rect) {
-    let (fill, shadow, highlight) = p.tab_well();
     let cr = crate::theme::tokens::radius::same(radius::CARD);
-    painter.rect_filled(r, cr, highlight);
-    painter.rect_filled(Rect::from_min_max(r.min, pos2(r.max.x, r.max.y - 1.0)), cr, shadow);
-    painter.rect_filled(Rect::from_min_max(pos2(r.min.x, r.min.y + 1.0), pos2(r.max.x, r.max.y - 1.0)), cr, fill);
-    // A softer second shadow row under the first one deepens the inset a touch.
-    let soft = shadow.gamma_multiply(0.35);
-    painter.rect_filled(Rect::from_min_max(pos2(r.min.x, r.min.y + 1.0), pos2(r.max.x, r.max.y - 1.0)), cr, soft);
-    painter.rect_filled(Rect::from_min_max(pos2(r.min.x, r.min.y + 2.0), pos2(r.max.x, r.max.y - 1.0)), cr, fill);
-    if p.high_contrast() {
-        painter.rect_stroke(r, cr, Stroke::new(1.0, p.border_strong), StrokeKind::Inside);
-    }
+    let edge = if p.high_contrast() { p.accent } else { crate::theme::tokens::mix(p.border_subtle, p.accent, 0.32) };
+    painter.rect(r, cr, p.accent_subtle, Stroke::new(1.0, edge), StrokeKind::Inside);
 }
 
 /// The italic (slanted, like "/") separator between two inactive tabs, centered on `x`.

@@ -39,10 +39,11 @@ pub fn group_thousands(n: usize) -> String {
     soyuz_core::locale::group_int(n as u64)
 }
 
-const MODES: [(ViewMode, &str, Action); 4] = [
+const MODES: [(ViewMode, &str, Action); 5] = [
     (ViewMode::Details, ph::LIST, Action::ViewDetails),
     (ViewMode::List, ph::LIST_DASHES, Action::ViewList),
     (ViewMode::Grid, ph::SQUARES_FOUR, Action::ViewGrid),
+    (ViewMode::Gallery, ph::IMAGES, Action::ViewGallery),
     (ViewMode::Miller, ph::COLUMNS, Action::ViewMiller),
 ];
 
@@ -86,7 +87,6 @@ pub fn show(root: &mut Ui, info: &StatusInfo, cmds: &mut Vec<Cmd>, zoom_out: &mu
                     );
                 }
                 if info.selected > 0 {
-                    ui.label(RichText::new("·").color(p.text_tertiary));
                     let s = if info.selected_bytes > 0 {
                         tr!(
                             "app-status-selected-size",
@@ -96,7 +96,13 @@ pub fn show(root: &mut Ui, info: &StatusInfo, cmds: &mut Vec<Cmd>, zoom_out: &mu
                     } else {
                         tr!("app-status-selected", count = info.selected)
                     };
-                    ui.label(RichText::new(s).font(crate::theme::font::numbers(11.5)).color(p.accent));
+                    Frame::new()
+                        .fill(p.accent_subtle)
+                        .corner_radius(crate::theme::tokens::radius::same(6))
+                        .inner_margin(Margin::symmetric(7, 2))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new(s).font(crate::theme::font::numbers(11.5)).color(p.accent));
+                        });
                 }
                 crate::ui::tools::git_chip(ui, info.git_dir.as_deref(), info.pane, cmds);
 
@@ -111,12 +117,8 @@ pub fn show(root: &mut Ui, info: &StatusInfo, cmds: &mut Vec<Cmd>, zoom_out: &mu
                     crate::ui::tools::shelf_toggle(ui, cmds);
                     crate::ui::smart::status_chip(ui, cmds);
                     if info.monitor.is_none() {
-                        let current = MODES.iter().position(|m| m.0 == info.mode).unwrap_or(match info.mode {
-                            ViewMode::Gallery => 2,
-                            _ => 0,
-                        });
-                        let items: Vec<(&str, &str)> =
-                            MODES.iter().map(|m| (m.1, crate::ui::context_menu::mode_label(m.0))).collect();
+                        let current = MODES.iter().position(|m| m.0 == info.mode).unwrap_or(0);
+                        let items = MODES.each_ref().map(|m| (m.1, crate::ui::context_menu::mode_label(m.0)));
                         // `segmented` frames its cells with 2 points all around.
                         let cell = control(ui) - 4.0;
                         if let Some(i) = segmented(ui, &items, current, vec2(cell + 8.0, cell)) {
@@ -137,6 +139,7 @@ pub fn show(root: &mut Ui, info: &StatusInfo, cmds: &mut Vec<Cmd>, zoom_out: &mu
                     }
                     if let Some((total, free)) = info.free
                         && total > 0
+                        && ui.available_width() > crate::theme::font::grow(175.0)
                     {
                         let used = 1.0 - free as f32 / total as f32;
                         let (r, _) = ui.allocate_exact_size(vec2(56.0, 14.0), Sense::hover());

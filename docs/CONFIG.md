@@ -255,6 +255,7 @@ One role's font.
 | `dual_pane` | boolean | `false` | Start new tabs with two panes. |
 | `dual_pane_orientation` | `"vertical"` \| `"horizontal"` | `"vertical"` | Side by side (`vertical` split) or stacked (`horizontal`). |
 | `status_bar` | boolean | `true` | Show the status bar. |
+| `folder_bar` | boolean | `true` | Show the folder title and quick actions in single-pane desktop windows. |
 | `tab_strip` | `"always"` \| `"multiple"` | `"always"` | Show the tab strip `always` or only with `multiple` tabs. |
 | `terminal_height` | float | `260.0` | Height of the terminal / bottom panel in points (120-720). |
 | `min_file_list_width` | float | `320.0` | Width in points the file list keeps when panels docked on the right (editor, assistant, preview, activity, shelf) are open; they stop growing there. 0 = no limit. |

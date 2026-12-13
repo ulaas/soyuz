@@ -242,10 +242,10 @@ pub fn execute(app: &mut AppCore, action: Action, host: &dyn Host) {
         A::ToggleActivityPanel => app.ui.bottom.toggle(crate::models::panels::BottomTab::Activity),
 
         // ---- selection ----
-        A::SelectAll => {
+        A::SelectAll | A::InvertSelection => {
             let pane = app.ws.pane_mut();
-            let order = pane.visible_keys();
-            pane.selection.select_all(&order);
+            let names = pane.visible.iter().map(|&i| pane.entries[i].name.as_str());
+            pane.selection.select_visible(names, action == A::InvertSelection);
         }
         A::SelectNone => {
             let pane = app.ws.pane_mut();
@@ -254,11 +254,6 @@ pub fn execute(app: &mut AppCore, action: Action, host: &dyn Host) {
             } else {
                 pane.selection.clear();
             }
-        }
-        A::InvertSelection => {
-            let pane = app.ws.pane_mut();
-            let order = pane.visible_keys();
-            pane.selection.invert(&order);
         }
         A::SelectSameExtension | A::SelectSameName => {
             let pane = app.ws.pane_mut();
