@@ -4,8 +4,9 @@
 //! the UI, which applies it live or shows the parse error (with line / column) and keeps
 //! the previous configuration.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, unbounded};
 use soyuz_core::config::{self, Config, ConfigError, Loaded};
@@ -19,6 +20,12 @@ use crate::state::view_memory::ViewState;
 /// Debounce for config changes (well inside the 1 s budget).
 const DEBOUNCE: Duration = Duration::from_millis(120);
 
+/// How many of our own earlier writes are remembered, and for how long: long enough for a
+/// late report by the watcher, short enough that putting an old file back by hand counts
+/// as an edit.
+const OWN_WRITES_KEPT: usize = 8;
+const OWN_WRITE_WINDOW: Duration = Duration::from_secs(5);
+
 /// A reload result plus the raw text it came from.
 pub struct Reloaded {
     pub result: Result<Loaded, ConfigError>,
@@ -29,6 +36,10 @@ pub struct ConfigWatch {
     rx: Option<Receiver<Reloaded>>,
     /// Text of the last file we wrote ourselves (or loaded), to ignore our own saves.
     pub last_text: Option<String>,
+    /// Our own recent writes before the last one, with when each was replaced. The watcher
+    /// reads the file some time after a write: when we have written again by then, it
+    /// reports the text of the older write, which is not an edit by somebody else.
+    superseded: VecDeque<(Instant, String)>,
     /// Why the file on disk does not load (at startup or at the last reload). While set,
     /// the active configuration did not come from the file, so saving is refused
     /// ([`crate::models::settings::flush`]) until a reload succeeds.
@@ -83,16 +94,35 @@ impl ConfigWatch {
                 None
             }
         };
-        ConfigWatch { rx, last_text, load_error, path }
+        ConfigWatch { rx, last_text, superseded: VecDeque::new(), load_error, path }
     }
 
     /// A watcher that never reports (tests).
     pub fn disabled(path: PathBuf) -> Self {
-        ConfigWatch { rx: None, last_text: None, load_error: None, path }
+        ConfigWatch { rx: None, last_text: None, superseded: VecDeque::new(), load_error: None, path }
     }
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// We wrote `text` to the file ourselves.
+    pub fn wrote(&mut self, text: String) {
+        if let Some(old) = self.last_text.replace(text)
+            && self.last_text.as_deref() != Some(old.as_str())
+        {
+            self.superseded.push_back((Instant::now(), old));
+            while self.superseded.len() > OWN_WRITES_KEPT {
+                self.superseded.pop_front();
+            }
+        }
+    }
+
+    /// `text` is what one of our own writes left in the file a moment ago, before a newer
+    /// write of ours: a late report by the watcher, not an edit.
+    fn is_stale_own_write(&mut self, text: &str) -> bool {
+        self.superseded.retain(|(at, _)| at.elapsed() < OWN_WRITE_WINDOW);
+        self.superseded.iter().any(|(_, t)| t == text)
     }
 
     /// Latest pending reload (older ones are superseded).
@@ -128,6 +158,9 @@ pub fn pump(app: &mut AppCore, host: &dyn Host) {
     let Some(r) = app.config_watch.poll() else { return };
     if r.text.is_some() && r.text == app.config_watch.last_text {
         return; // our own save (or no real change)
+    }
+    if r.text.as_deref().is_some_and(|t| app.config_watch.is_stale_own_write(t)) {
+        return; // an older save of ours, read before the newer one landed
     }
     app.config_watch.last_text = r.text;
     handle(app, host, r.result, false);
@@ -276,5 +309,24 @@ pub fn apply_config(app: &mut AppCore, host: &dyn Host, new: Config) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod own_write_tests {
+    use super::*;
+
+    #[test]
+    fn an_older_own_write_is_not_an_edit() {
+        let mut w = ConfigWatch::disabled(PathBuf::from("config.toml"));
+        w.wrote("a".into());
+        w.wrote("b".into());
+        w.wrote("b".into());
+        assert_eq!(w.last_text.as_deref(), Some("b"));
+        assert!(w.is_stale_own_write("a"), "replaced a moment ago");
+        assert!(!w.is_stale_own_write("b"), "the current text is compared on its own");
+        assert!(!w.is_stale_own_write("c"), "somebody else's edit");
+        w.superseded[0].0 = Instant::now() - OWN_WRITE_WINDOW;
+        assert!(!w.is_stale_own_write("a"), "after the window an old text is an edit again");
     }
 }

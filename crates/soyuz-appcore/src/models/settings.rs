@@ -458,7 +458,7 @@ fn write_config(path: &Path, config: &Config) -> SaveOutcome {
 fn finish(app: &mut AppCore, written: Config, outcome: SaveOutcome) {
     match outcome {
         SaveOutcome::Written(text) => {
-            app.config_watch.last_text = Some(text);
+            app.config_watch.wrote(text);
             app.config_save.flashed = Some(Instant::now());
             app.config_save.baseline = Some(written);
             app.config_save.held = false;
