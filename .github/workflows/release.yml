@@ -113,7 +113,7 @@ jobs:
       - name: Install the build tools (Linux)
         if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
         run: |
-          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 update || echo "::warning::apt-get update reported errors (a repository on the runner image?); installing from the indexes that loaded"
           sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
             build-essential curl ca-certificates git tar xz-utils gnupg \
             nasm meson ninja-build pkg-config cmake patchelf binutils \
@@ -274,7 +274,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
       - name: Install Linux system libraries and packaging tools
         run: |
-          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 update || echo "::warning::apt-get update reported errors (a repository on the runner image?); installing from the indexes that loaded"
           sudo apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
             pkg-config libasound2-dev \
             libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
