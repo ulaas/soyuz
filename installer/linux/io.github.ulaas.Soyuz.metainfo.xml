@@ -87,6 +87,14 @@
   </requires>
 
   <releases>
+    <release version="0.9.2" date="2026-12-14" type="development">
+      <description>
+        <p>A setting changed right after another one is no longer briefly reverted to
+          its previous value. Updates the P-521 signature library used for SSH keys.
+          This is the first published build with the collapsible system monitor cards
+          and FBX models of 0.9.1.</p>
+      </description>
+    </release>
     <release version="0.9.1" date="2026-12-14" type="development">
       <description>
         <p>System monitor: click the title of a disk, network interface, graphics adapter,

@@ -5,6 +5,18 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.2 (2026-12-14)
+
+### Fixes and security
+
+- fix(app): a late watcher report of an older own save no longer reverts newer settings (4150e83)
+
+### Other
+
+- release: 0.9.1 (collapsible system monitor cards, FBX models, AppImage mounts hidden) (178ccf4)
+- ci: a failing third-party apt repository on the runner image no longer fails the Linux jobs (9c80c99)
+- build(deps): p521 0.14.1 (RUSTSEC-2026-0662), ecdsa 0.17.1, elliptic-curve 0.14.3 (d3df54a)
+
 ## 0.9.1 (2026-12-14)
 
 ### Other features
