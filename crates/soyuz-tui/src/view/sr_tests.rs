@@ -173,6 +173,7 @@ fn screens() -> Vec<(&'static str, ViewModel, Facts)> {
                 mark: sidebar::Mark::None,
                 right: String::new(),
                 eject: false,
+                drag: Default::default(),
             },
             sidebar::SidebarLine {
                 index: 1,
@@ -185,6 +186,7 @@ fn screens() -> Vec<(&'static str, ViewModel, Facts)> {
                 mark: sidebar::Mark::Dot(Tone::Success),
                 right: String::new(),
                 eject: true,
+                drag: Default::default(),
             },
         ],
         focused: true,

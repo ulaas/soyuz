@@ -191,6 +191,44 @@ pub struct SidebarNav {
     pub rows: u16,
     /// Cursor entry the view last scrolled to.
     pub shown_cursor: Option<usize>,
+    /// A section was moved from the keyboard: put the cursor on its header once
+    /// `[sidebar] sections` has it at this index (the command applies after the keys).
+    pub follow: Option<(SidebarSection, usize)>,
+    /// A section header is being dragged with the mouse.
+    pub drag: Option<HeaderDrag>,
+}
+
+/// A section header held down by the mouse (`crate::input::sidebar::drag_mouse`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeaderDrag {
+    pub section: SidebarSection,
+    /// The header's entry.
+    pub index: usize,
+    /// The pointer left the header's row (a release then moves, not toggles).
+    pub moved: bool,
+    /// The listed section under the pointer: the dragged one takes its place.
+    pub target: Option<SidebarSection>,
+}
+
+/// The `[sidebar] sections` entries that have a header in `entries`, in order (an empty
+/// Cloud, an empty Portal or the tree outside "Both" have none).
+pub fn shown_sections(core: &AppCore, entries: &[Entry]) -> Vec<SidebarSection> {
+    let listed = &core.config.sidebar.sections;
+    entries
+        .iter()
+        .filter_map(|e| match e {
+            Entry::Header { section: Section::Of(s), .. } if listed.contains(s) => Some(*s),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The section entry `i` belongs to (the nearest header at or above it).
+pub fn section_of(entries: &[Entry], i: usize) -> Option<Section> {
+    entries.get(..=i)?.iter().rev().find_map(|e| match e {
+        Entry::Header { section, .. } => Some(*section),
+        _ => None,
+    })
 }
 
 /// Whether the folder tree is drawn (and pumped).
@@ -465,6 +503,18 @@ pub fn sync_focus(core: &AppCore, n: &mut SidebarNav, entries: &[Entry]) {
         n.shown_cursor = None;
     }
     n.focused = focused;
+    // A section moved from the keyboard: the cursor follows its header.
+    if let Some((sec, at)) = n.follow
+        && core.config.sidebar.sections.get(at) == Some(&sec)
+    {
+        n.follow = None;
+        if let Some(i) =
+            entries.iter().position(|e| matches!(e, Entry::Header { section: Section::Of(s), .. } if *s == sec))
+        {
+            n.on_tree = false;
+            n.line = i;
+        }
+    }
 }
 
 /// The sidebar's rows.
@@ -497,6 +547,19 @@ pub struct SidebarLine {
     pub right: String,
     /// A mounted volume that can be ejected: the eject mark at the end.
     pub eject: bool,
+    /// A section header drag: this header is dragged, or is where it would go.
+    pub drag: DragMark,
+}
+
+/// A header's part in a section drag ([`HeaderDrag`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DragMark {
+    #[default]
+    None,
+    /// The header being dragged (dimmed).
+    Source,
+    /// The section it would take the place of (accent, underlined).
+    Target,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -549,9 +612,17 @@ impl SidebarVm {
                     mark: Mark::None,
                     right: String::new(),
                     eject: false,
+                    drag: DragMark::None,
                 };
                 Some(match e {
-                    Entry::Header { label, open, .. } => line(LineKind::Header { open: *open }, label.clone(), false),
+                    Entry::Header { label, open, section } => {
+                        let drag = match (n.drag, section) {
+                            (Some(d), Section::Of(s)) if d.section == *s && d.moved => DragMark::Source,
+                            (Some(d), Section::Of(s)) if d.target == Some(*s) => DragMark::Target,
+                            _ => DragMark::None,
+                        };
+                        SidebarLine { drag, ..line(LineKind::Header { open: *open }, label.clone(), false) }
+                    }
                     Entry::Place { label, active, mark, target } => {
                         let eject = match (mark, target) {
                             (Mark::Volume, Target::Go(Location::Dir(p))) => ejectable(&all, p).is_some(),
@@ -818,6 +889,13 @@ pub fn draw_sidebar(f: &mut Frame<'_>, rect: Rect, m: &SidebarVm, theme: &TuiThe
         if line.cursor && m.focused {
             style = style.patch(theme.style(Role::Cursor));
         }
+        match line.drag {
+            DragMark::None => {}
+            DragMark::Source => style = style.patch(theme.style(Role::Muted)).add_modifier(Modifier::DIM),
+            DragMark::Target => {
+                style = style.patch(theme.style(Role::Accent)).add_modifier(Modifier::BOLD | Modifier::UNDERLINED)
+            }
+        }
         f.render_widget(Paragraph::new(line_text(line, w, theme.icons(), theme.screen_reader())), r);
         if line.cursor && m.focused {
             hits.set_caret(Position { x: r.x, y: r.y });
@@ -872,6 +950,7 @@ mod tests {
             mark: Mark::None,
             right: String::new(),
             eject: false,
+            drag: DragMark::None,
         }
     }
 

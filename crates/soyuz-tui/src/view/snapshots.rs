@@ -454,6 +454,7 @@ fn sidebar() -> SidebarVm {
         mark: Mark::None,
         right: String::new(),
         eject: false,
+        drag: Default::default(),
     };
     let folder = |expanded| LineKind::Folder { expandable: true, expanded, loading: false, failed: false };
     SidebarVm {

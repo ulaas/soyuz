@@ -1061,9 +1061,12 @@ tree, the command palette (Ctrl+K), the filter (Ctrl+F), the status line and toa
 the colours of your theme. Move with the arrow keys (or your key preset), Enter opens,
 Backspace goes up, Del and other file commands work as in the window, and Ctrl+Q quits
 (asking first while jobs are running). F12 moves the keyboard to the sidebar (a terminal
-UI default; bind *Focus sidebar* to change it). With the mouse on, clicks select, a double
+UI default; bind *Focus sidebar* to change it). On a sidebar section header, Shift+Up and
+Shift+Down move the section, and Shift+F10 opens its menu (move up, down or to the top, hide
+it, show a hidden one), like the window's. With the mouse on, clicks select, a double
 click opens, a column header sorts (again: the other way round), and the sidebar, tabs,
-crumbs, toasts and Miller columns are clickable.
+crumbs, toasts and Miller columns are clickable. Drag a sidebar section header onto another
+section to move it there.
 
 ![The terminal UI with two panes: the sidebar, the Reports folder and its older copy](../site/assets/shots/tui-browse.svg)
 

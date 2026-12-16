@@ -11,7 +11,7 @@ use soyuz_appcore::state::session::FavoriteEntry;
 use soyuz_core::config::{Config, KeyContext, SidebarMode, SidebarSection};
 use soyuz_tui::app::App;
 use soyuz_tui::layout::HitTarget;
-use soyuz_tui::view::sidebar::LineKind;
+use soyuz_tui::view::sidebar::{DragMark, LineKind};
 
 use crate::common::{self, Run, Step, at, ctrl, key};
 
@@ -128,6 +128,11 @@ fn click(column: u16, row: u16) -> crossterm::event::Event {
     })
 }
 
+fn release(column: u16, row: u16) -> crossterm::event::Event {
+    use crossterm::event::{Event, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    Event::Mouse(MouseEvent { kind: MouseEventKind::Up(MouseButton::Left), column, row, modifiers: KeyModifiers::NONE })
+}
+
 /// Clicks (T2.9 through `input::sidebar::click`): a place opens in the pane, a header
 /// collapses its section.
 #[test]
@@ -160,6 +165,12 @@ fn clicks(data: PathBuf) {
             "the pane in the target folder",
             move |a| at(a, &target) && common::labels(a) == ["inside.txt"] && sidebar_row_at(a, 1, "Favorites"),
             click(2, 1),
+        ),
+        // A header folds on the release (a press may start a drag of the section).
+        Step::new(
+            "the cursor on the held header, the section still open",
+            |a| sidebar_cursor(a).as_deref() == Some("Favorites") && sidebar_has(a, "Target"),
+            release(2, 1),
         ),
         Step::new(
             "the section collapsed",
@@ -304,5 +315,109 @@ fn saved_search(data: PathBuf) {
     });
     assert_eq!(stage, 4);
     assert!(!std::fs::read_to_string(&file).unwrap_or_default().contains("Mine"));
+    common::ok();
+}
+
+#[test]
+fn sidebar_sections_reorder_from_their_headers() {
+    let run = common::relaunch(module_path!(), "sidebar_sections_reorder_from_their_headers", |data| {
+        std::fs::create_dir_all(data.join("first")).unwrap();
+    });
+    if let Run::Child(data) = run {
+        reorder_sections(data);
+    }
+}
+
+/// The sidebar's `[sidebar] sections` in the running app.
+fn sections(a: &App) -> Vec<SidebarSection> {
+    a.core.config.sidebar.sections.clone()
+}
+
+/// Where the sidebar header `label` is drawn (a point of its click target).
+fn header_at(a: &App, label: &str) -> Option<(u16, u16)> {
+    let v = a.view()?;
+    let line = v.sidebar.lines.iter().find(|l| l.label == label && matches!(l.kind, LineKind::Header { .. }))?;
+    let (r, _) = a.hits().iter().find(|(_, t)| *t == HitTarget::SidebarRow(line.index))?;
+    Some((r.x + 2, r.y))
+}
+
+fn header_open(a: &App, label: &str) -> Option<bool> {
+    a.view()?.sidebar.lines.iter().find_map(|l| match l.kind {
+        LineKind::Header { open } if l.label == label => Some(open),
+        _ => None,
+    })
+}
+
+fn mouse(kind: crossterm::event::MouseEventKind, (column, row): (u16, u16)) -> crossterm::event::Event {
+    use crossterm::event::{Event, KeyModifiers, MouseEvent};
+    Event::Mouse(MouseEvent { kind, column, row, modifiers: KeyModifiers::NONE })
+}
+
+/// Shift+Down on a header moves its section (the cursor follows); the header menu moves it
+/// to the top; a mouse drag of a header onto another section takes that one's place; a
+/// click on a header without a drag still folds it.
+fn reorder_sections(data: PathBuf) {
+    use SidebarSection as S;
+    use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind as K};
+    use soyuz_appcore::tr;
+    let mut c = config();
+    c.tui.mouse = true;
+    c.sidebar.sections = vec![S::Favorites, S::Trash, S::Tags];
+    let mut app = super::menu::app(c, &data);
+    app.core.ui.sidebar.favorites = vec![FavoriteEntry { name: "First".into(), path: data.join("first") }];
+    app.core.ui.sidebar.favorites_customized = true;
+    let other = tr!("app-sidebar-other");
+    let tags = tr!("tools-tags-section");
+    let mut phase = 0;
+    super::menu::drive(&mut app, |a| {
+        let step = match phase {
+            0 if sidebar_has(a, "First") => Some(key(KeyCode::F(12))),
+            // On First; Up to the Favorites header.
+            1 if sidebar_cursor(a).as_deref() == Some("First") => Some(key(KeyCode::Up)),
+            2 if sidebar_cursor(a).as_deref() == Some("Favorites") => {
+                Some(common::key_mods(KeyCode::Down, KeyModifiers::SHIFT))
+            }
+            3 if sections(a) == [S::Trash, S::Favorites, S::Tags]
+                && sidebar_cursor(a).as_deref() == Some("Favorites") =>
+            {
+                Some(common::key_mods(KeyCode::F(10), KeyModifiers::SHIFT))
+            }
+            4 => {
+                let want = tr!("app-sidebar-section-top");
+                let e = super::menu::pick(a, want)?;
+                assert!(super::menu::menu_labels(a).iter().any(|l| l == tr!("app-sidebar-section-hide")));
+                if e != key(KeyCode::Enter) {
+                    return Some(e);
+                }
+                Some(e)
+            }
+            // Drag Tags onto Favorites: it takes Favorites' place.
+            5 if sections(a) == [S::Favorites, S::Trash, S::Tags] && !super::menu::menu_open(a) => {
+                Some(mouse(K::Down(MouseButton::Left), header_at(a, tags)?))
+            }
+            6 => Some(mouse(K::Drag(MouseButton::Left), header_at(a, other)?)),
+            7 => Some(mouse(K::Drag(MouseButton::Left), header_at(a, "Favorites")?)),
+            8 if a.view().is_some_and(|v| {
+                v.sidebar.lines.iter().any(|l| l.label == "Favorites" && l.drag == DragMark::Target)
+            }) =>
+            {
+                Some(mouse(K::Up(MouseButton::Left), header_at(a, "Favorites")?))
+            }
+            // A click without a drag folds the header (on release).
+            9 if sections(a) == [S::Tags, S::Favorites, S::Trash] && header_open(a, other) == Some(true) => {
+                Some(mouse(K::Down(MouseButton::Left), header_at(a, other)?))
+            }
+            10 => Some(mouse(K::Up(MouseButton::Left), header_at(a, other)?)),
+            11 if header_open(a, other) == Some(false) && sections(a) == [S::Tags, S::Favorites, S::Trash] => {
+                Some(ctrl('q'))
+            }
+            _ => None,
+        };
+        // The menu pick sends Down until its row is highlighted: stay in phase 4 until Enter.
+        if step.is_some() && (phase != 4 || step == Some(key(KeyCode::Enter))) {
+            phase += 1;
+        }
+        step
+    });
     common::ok();
 }

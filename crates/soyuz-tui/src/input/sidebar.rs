@@ -9,6 +9,7 @@
 //! | Right / Left | expand / collapse a header; Left on a place goes to its header | expand / collapse, child / parent |
 //! | Esc | back to the list (`Action::FocusList`) | the same (the tree's Esc) |
 //! | typing | the next place starting with the letter | type-ahead |
+//! | Shift+Up / Shift+Down | on a section header: move the section ([`move_section`]) | |
 //!
 //! Shift+F10 (or the Menu key, or a right click) opens the row's menu ([`menu`], from the
 //! core's catalogue `models::context_menu`): a place on disk ([`place_menu`]), a saved
@@ -20,6 +21,12 @@
 //! mount read-only, unlock, lock, hide, copy the device path:
 //! `models::devices::candidate_menu`). A click on a volume's eject mark ejects it
 //! ([`on_mouse`]).
+//!
+//! A section header's menu moves the section up, down or to the top, hides it, or shows
+//! a hidden one (`models::context_menu::sidebar_section_menu`, the GUI's; the smart
+//! folders' header keeps its own entries above). Dragging a header with the mouse onto
+//! another section moves it there ([`press_header`], [`drag_mouse`]); a click without
+//! a drag folds it, as before. All of them write `[sidebar] sections`.
 //!
 //! The cursor itself (new compared with the GUI) is a `crate::view::sidebar::SidebarNav`
 //! kept in [`State`], which the view reads too. Enter on a place moves the keyboard to the
@@ -42,7 +49,11 @@ use soyuz_core::config::{Action, KeyName, Mods, SidebarMode, SidebarSection};
 
 use super::{TuiFocus, core_input, key_context};
 use crate::app::App;
-use crate::view::sidebar::{Entry, Mark, Section, SidebarNav, Target, cursor_index, ejectable, entries, sync_focus};
+use crate::view::sidebar::{
+    Entry, HeaderDrag, Mark, Section, SidebarNav, Target, cursor_index, ejectable, entries, section_of, shown_sections,
+    sync_focus,
+};
+use soyuz_appcore::models::sidebar::{SectionCmd, apply_section_cmd, step_gap};
 
 /// What the sidebar keeps between frames.
 #[derive(Debug, Default)]
@@ -60,6 +71,10 @@ pub fn route(app: &mut App, events: &[Event]) {
             return;
         }
         match &frame.events[i] {
+            InputEvent::Chord(c)
+                if c.mods == Mods::SHIFT
+                    && matches!(c.key, KeyName::ArrowUp | KeyName::ArrowDown)
+                    && move_section(app, c.key == KeyName::ArrowDown) => {}
             InputEvent::Chord(c) if !c.mods.intersects(Mods::CTRL | Mods::ALT | Mods::CMD) => key(app, c.key),
             InputEvent::Text(t) if !frame.command_held => typed(&mut app.core, &mut app.input.sidebar.nav, t),
             _ => {}
@@ -144,6 +159,32 @@ fn key(app: &mut App, k: KeyName) {
         (KeyName::Enter, Some(Entry::Device { cand, .. })) => activate_device(core, *cand),
         _ => {}
     }
+}
+
+/// Shift+Up / Shift+Down on a listed section's header: move the section one place among
+/// the sections shown; the cursor follows its header. Returns `false` off a header (the
+/// key then moves the cursor like Up / Down).
+fn move_section(app: &mut App, down: bool) -> bool {
+    let (core, n) = (&mut app.core, &mut app.input.sidebar.nav);
+    let (list, cur) = current(core, n);
+    let Some(Entry::Header { section: Section::Of(sec), .. }) = cur.and_then(|c| list.get(c)) else { return false };
+    let sections = core.config.sidebar.sections.clone();
+    if !sections.contains(sec) {
+        return false;
+    }
+    let shown = shown_sections(core, &list);
+    if let Some(to) = step_gap(&sections, &shown, *sec, down) {
+        push_move(core, n, *sec, to);
+    }
+    true
+}
+
+/// Queue moving `sec` to gap `to` of `[sidebar] sections`; the cursor follows its header.
+fn push_move(core: &mut AppCore, n: &mut SidebarNav, sec: SidebarSection, to: usize) {
+    let cmd = SectionCmd::MoveTo { section: sec, to };
+    let Some(want) = apply_section_cmd(&core.config.sidebar.sections, cmd) else { return };
+    n.follow = want.iter().position(|s| *s == sec).map(|at| (sec, at));
+    core.cmds.push(Cmd::SidebarSection(cmd));
 }
 
 /// Move the cursor to the next selectable entry above / below `c`.
@@ -253,9 +294,21 @@ pub fn menu(core: &AppCore, i: usize) -> Vec<catalogue::Entry> {
             catalogue::remote_connection(&conn, &uri, &state, svc::is_saved(id))
         }
         Some(Entry::Place { target: Target::Smart(i), .. }) => catalogue::smart_folder(*i),
-        Some(Entry::Place { target: Target::NewSmart, .. })
-        | Some(Entry::Header { section: Section::Of(SidebarSection::Smart), .. }) => {
+        Some(Entry::Place { target: Target::NewSmart, .. }) => {
             catalogue::smart_section(soyuz_appcore::models::smart::index_failed())
+        }
+        Some(Entry::Header { section: Section::Of(sec), .. }) => {
+            let shown = shown_sections(core, &list);
+            let mut out = catalogue::sidebar_section_menu(&core.config.sidebar.sections, &shown, *sec);
+            if *sec == SidebarSection::Smart {
+                let mut smart = catalogue::smart_section(soyuz_appcore::models::smart::index_failed());
+                if !out.is_empty() {
+                    smart.push(catalogue::Entry::Separator);
+                }
+                smart.append(&mut out);
+                out = smart;
+            }
+            out
         }
         Some(Entry::Place { target: Target::Search(i), .. }) => {
             catalogue::saved_search(*i, core.ui.search.config_count())
@@ -286,6 +339,74 @@ pub fn click(app: &mut App, index: usize) {
         }
         Entry::Message(_) => {}
     }
+}
+
+/// A left press on entry `index`: on a listed section's header it puts the cursor there
+/// and holds the header for a drag ([`drag_mouse`]; the release folds it when the
+/// pointer stayed on it). Returns `false` elsewhere ([`click`] then runs).
+pub fn press_header(app: &mut App, index: usize) -> bool {
+    let (core, n) = (&mut app.core, &mut app.input.sidebar.nav);
+    let list = entries(core);
+    let Some(Entry::Header { section: Section::Of(sec), .. }) = list.get(index) else { return false };
+    if !core.config.sidebar.sections.contains(sec) {
+        return false;
+    }
+    core.ui.focus = Focus::Sidebar;
+    sync_focus(core, n, &list);
+    select(core, n, &list, index);
+    n.drag = Some(HeaderDrag { section: *sec, index, moved: false, target: None });
+    true
+}
+
+/// Mouse events while a section header is held ([`press_header`]); returns whether it
+/// took `m`. A drag marks the listed section under the pointer; the release moves the
+/// held section to its place (after it when dragging down, before it when up), or folds
+/// the header when the pointer never left it. Any other button ends the drag.
+pub fn drag_mouse(app: &mut App, m: &crossterm::event::MouseEvent) -> bool {
+    use crossterm::event::{MouseButton, MouseEventKind};
+    let Some(mut d) = app.input.sidebar.nav.drag else { return false };
+    let row = match crate::input::mouse::hit(&app.hits, m.column, m.row) {
+        Some((_, crate::layout::HitTarget::SidebarRow(j))) => Some(j),
+        _ => None,
+    };
+    let core = &mut app.core;
+    let n = &mut app.input.sidebar.nav;
+    match m.kind {
+        MouseEventKind::Drag(MouseButton::Left) => {
+            let list = entries(core);
+            if row != Some(d.index) {
+                d.moved = true;
+            }
+            d.target = row.and_then(|j| match section_of(&list, j) {
+                Some(Section::Of(s)) if s != d.section && core.config.sidebar.sections.contains(&s) => Some(s),
+                _ => None,
+            });
+            n.drag = Some(d);
+        }
+        MouseEventKind::Up(MouseButton::Left) => {
+            n.drag = None;
+            if !d.moved {
+                if let Some(Entry::Header { section, open, .. }) = entries(core).get(d.index) {
+                    section.set_open(core, !*open);
+                }
+            } else if let Some(t) = d.target {
+                let list = &core.config.sidebar.sections;
+                let (Some(from), Some(at)) =
+                    (list.iter().position(|s| *s == d.section), list.iter().position(|s| *s == t))
+                else {
+                    return true;
+                };
+                push_move(core, n, d.section, if at > from { at + 1 } else { at });
+            }
+        }
+        // Moves without a button, wheel: keep holding.
+        MouseEventKind::Moved | MouseEventKind::ScrollDown | MouseEventKind::ScrollUp => {}
+        _ => {
+            n.drag = None;
+            return false;
+        }
+    }
+    true
 }
 
 /// A middle click on entry `index` (`HitTarget::SidebarRow`): open a place on disk or on a
