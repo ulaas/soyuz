@@ -86,7 +86,10 @@ pub fn drain(app: &mut SoyuzApp, host: &EguiHost) {
             }
             FrontendCmd::EditorUnsaved(p) => app.gui.dialogs.push(crate::ui::editors::UnsavedDialog::new(p)),
             FrontendCmd::View(crate::models::frontend::ViewRequest::ContextMenu) => {
-                crate::ui::context_menu::request_keyboard_open(host.ctx(), app.core.ws.pane().id);
+                // A focused sidebar section header gets its own menu.
+                if !crate::ui::sidebar::open_header_menu_by_keyboard(host.ctx()) {
+                    crate::ui::context_menu::request_keyboard_open(host.ctx(), app.core.ws.pane().id);
+                }
             }
             // Terminal-UI-only actions (`actions::tui_only`): nothing to do in the GUI.
             FrontendCmd::View(_) => {}

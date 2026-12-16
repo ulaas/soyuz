@@ -126,7 +126,10 @@ pub fn show(root: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>) {
             let tree_listed = c.sections.contains(&SidebarSection::Tree);
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
+                let mut drawn: Vec<Drawn> = Vec::new();
                 for &sec in c.sections {
+                    crate::ui::widgets::take_last_header();
+                    let top = ui.cursor().top();
                     match sec {
                         SidebarSection::Tree if c.tree.mode == SidebarMode::Both => tree_section(ui, s, c),
                         SidebarSection::Favorites => favorites(ui, s, c),
@@ -145,14 +148,24 @@ pub fn show(root: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>) {
                         }
                         _ => {}
                     }
+                    note_drawn(ui, &mut drawn, sec, top, true);
                 }
+                // Drawn without being listed: no place in the list to move (menu: show only).
                 if !tree_listed && c.tree.mode == SidebarMode::Both {
+                    crate::ui::widgets::take_last_header();
+                    let top = ui.cursor().top();
                     tree_section(ui, s, c);
+                    note_drawn(ui, &mut drawn, SidebarSection::Tree, top, false);
                 }
                 if !c.sections.contains(&SidebarSection::Smart) {
+                    crate::ui::widgets::take_last_header();
+                    let top = ui.cursor().top();
                     crate::ui::smart::sidebar_section(ui, &mut s.collapsed, c.current, c.cmds, false);
+                    note_drawn(ui, &mut drawn, SidebarSection::Smart, top, false);
                 }
                 crate::ui::search::sidebar_section(ui, c.saved_searches, &mut s.collapsed, c.cmds, c.saved_config);
+                crate::ui::widgets::take_last_header();
+                section_headers(ui, s, c, &drawn);
                 ui.add_space(8.0);
             });
         });
@@ -313,6 +326,139 @@ fn header(ui: &mut Ui, s: &mut SidebarState, sec: SidebarSection) -> bool {
     collapsible_header(ui, section_name(sec), &mut open);
     s.set_open(sec, open);
     open
+}
+
+/// A section the places view drew this frame.
+struct Drawn {
+    sec: SidebarSection,
+    /// Its header (from [`crate::ui::widgets::take_last_header`]).
+    header: egui::Response,
+    /// Header and rows (from the gap above the header down to the next section).
+    rect: Rect,
+    /// `[sidebar] sections` lists it, so it can move (not: drawn anyway, at the end).
+    listed: bool,
+}
+
+/// Note the section just drawn from `top`, if it drew a header.
+fn note_drawn(ui: &Ui, drawn: &mut Vec<Drawn>, sec: SidebarSection, top: f32, listed: bool) {
+    let Some(header) = crate::ui::widgets::take_last_header() else { return };
+    let bottom = ui.cursor().top().max(header.rect.bottom());
+    let rect = Rect::from_x_y_ranges(header.rect.x_range(), top..=bottom);
+    drawn.push(Drawn { sec, header, rect, listed });
+}
+
+/// Temp data: the section header that had the keyboard focus last frame.
+fn header_focus_key() -> egui::Id {
+    egui::Id::unique("soyuz.sidebar.section_focus")
+}
+
+/// Temp data: the section header whose menu the keyboard asked for.
+fn header_menu_key() -> egui::Id {
+    egui::Id::unique("soyuz.sidebar.section_menu")
+}
+
+/// `ContextMenu` (Shift+F10) while a section header has the keyboard focus: open that
+/// header's menu (below it) instead of the pane's. Returns whether it did.
+pub fn open_header_menu_by_keyboard(ctx: &egui::Context) -> bool {
+    let Some(id) = ctx.data(|d| d.get_temp::<egui::Id>(header_focus_key())) else { return false };
+    if !ctx.memory(|m| m.has_focus(id)) {
+        return false;
+    }
+    ctx.data_mut(|d| d.insert_temp(header_menu_key(), id));
+    ctx.request_repaint();
+    true
+}
+
+/// The section headers' menus (move up / down / to the top, hide, show a hidden one) and
+/// header drags, after every section is drawn.
+fn section_headers(ui: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>, drawn: &[Drawn]) {
+    let shown: Vec<SidebarSection> = drawn.iter().filter(|d| d.listed).map(|d| d.sec).collect();
+    let ctx = ui.ctx().clone();
+    let by_key = ctx.data_mut(|d| {
+        d.remove::<egui::Id>(header_focus_key());
+        let id = d.get_temp::<egui::Id>(header_menu_key());
+        d.remove::<egui::Id>(header_menu_key());
+        id
+    });
+    for d in drawn {
+        if d.header.has_focus() {
+            ctx.data_mut(|m| m.insert_temp(header_focus_key(), d.header.id));
+        }
+        let open_at = (by_key == Some(d.header.id)).then(|| d.header.rect.left_bottom() + vec2(8.0, 2.0));
+        let cmds = &mut *c.cmds;
+        crate::ui::native::popup::context_menu_at(&d.header, open_at, |ui| {
+            ui.set_width(200.0);
+            let entries = crate::models::context_menu::sidebar_section_menu(c.sections, &shown, d.sec);
+            crate::ui::context_menu::draw_entries(ui, entries, cmds);
+        });
+        if d.listed && d.header.drag_started() {
+            s.section_drag = Some(d.sec);
+        }
+    }
+    drag_section(ui, s, c, drawn);
+}
+
+/// Drag a section header to a new place: an accent line marks the gap, Esc cancels, and
+/// the list scrolls near its edges.
+fn drag_section(ui: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>, drawn: &[Drawn]) {
+    let Some(sec) = s.section_drag else { return };
+    let targets: Vec<&Drawn> = drawn.iter().filter(|d| d.listed).collect();
+    let Some(dragged) = targets.iter().find(|d| d.sec == sec) else {
+        s.section_drag = None;
+        return;
+    };
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        s.section_drag = None;
+        return;
+    }
+    let p = palette(ui.ctx());
+    ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+    let rounding = crate::theme::tokens::radius::same(crate::theme::tokens::radius::ROW);
+    ui.painter().rect_stroke(
+        dragged.header.rect.shrink2(vec2(2.0, 0.0)),
+        rounding,
+        Stroke::new(1.0, p.accent.gamma_multiply(0.6)),
+        egui::StrokeKind::Inside,
+    );
+    let pointer = ui.input(|i| i.pointer.latest_pos());
+    let down = ui.input(|i| i.pointer.primary_down());
+    // The gap before the first section whose middle is below the pointer.
+    let at = pointer.map(|pos| targets.iter().position(|d| pos.y < d.rect.center().y).unwrap_or(targets.len()));
+    if let (Some(at), Some(last)) = (at, targets.last()) {
+        let y = match targets.get(at) {
+            Some(d) => (d.rect.top() + d.header.rect.top()) / 2.0,
+            None => last.rect.bottom() + 2.0,
+        };
+        let x = dragged.header.rect.x_range();
+        ui.painter().line_segment([pos2(x.min + 6.0, y), pos2(x.max - 6.0, y)], Stroke::new(2.0, p.accent));
+        ui.painter().circle_filled(pos2(x.min + 6.0, y), 3.0, p.accent);
+    }
+    if let Some(pos) = pointer {
+        let clip = ui.clip_rect();
+        let dy = if pos.y < clip.top() + 28.0 {
+            8.0
+        } else if pos.y > clip.bottom() - 28.0 {
+            -8.0
+        } else {
+            0.0
+        };
+        if dy != 0.0 && down {
+            ui.scroll_with_delta(vec2(0.0, dy));
+            ui.ctx().request_repaint();
+        }
+    }
+    if !down {
+        let list = c.sections;
+        let index = |sec: SidebarSection| list.iter().position(|s| *s == sec);
+        let to = at.and_then(|at| match targets.get(at) {
+            Some(d) => index(d.sec),
+            None => targets.last().and_then(|d| index(d.sec)).map(|i| i + 1),
+        });
+        if let Some(to) = to {
+            c.cmds.push(Cmd::SidebarSection(crate::models::sidebar::SectionCmd::MoveTo { section: sec, to }));
+        }
+        s.section_drag = None;
+    }
 }
 
 fn is_current(c: &SidebarCtx<'_>, path: &Path) -> bool {

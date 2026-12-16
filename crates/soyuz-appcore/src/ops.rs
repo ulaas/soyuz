@@ -958,6 +958,7 @@ pub fn apply(app: &mut AppCore, cmd: Cmd, host: &dyn Host) {
             crate::models::settings::update_config(app, host, |c| c.sidebar.system_folders = on);
         }
         Cmd::Portal(c) => crate::models::portal::apply(app, host, c),
+        Cmd::SidebarSection(c) => crate::models::sidebar::apply(app, host, c),
         Cmd::SetSidebarMode(m) => crate::models::tree::set_mode(app, host, m),
         Cmd::Device(c) => crate::models::devices::apply(app, host, c),
         Cmd::Batch(cmds) => {

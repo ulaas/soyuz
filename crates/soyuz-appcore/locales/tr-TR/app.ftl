@@ -174,6 +174,14 @@ app-sidebar-view-tree-tip = Disk ağacı: sürücüleriniz ve giriş klasörün�
 # $tip yukarıdaki ipuçlarından biri, $key bir klavye kısayoludur ("Ctrl+Shift+E").
 app-sidebar-view-tip-key = { $tip }  ({ $key })
 
+## Kenar çubuğu bölüm başlıkları: sağ tık menüsü ve sürükleyerek sıralama (ui/sidebar.rs)
+
+app-sidebar-section-up = Yukarı taşı
+app-sidebar-section-down = Aşağı taşı
+app-sidebar-section-top = En üste taşı
+app-sidebar-section-hide = Bölümü gizle
+app-sidebar-section-show = Bölümü göster
+
 ## Portal: kenar çubuğu bölümüne bırakılarak sabitlenen klasörler (ui/portal.rs)
 
 app-sidebar-portal = Portal

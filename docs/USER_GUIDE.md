@@ -74,7 +74,10 @@ toggles too):
 
 - **Places**: collapsible sections, from top to bottom **Favorites**, **Devices**,
   **Portal**, **Tags**, **Other** (Recent, Timeline, Trash), **Network**, **Cloud** and
-  Smart folders. Choose and reorder them in *Settings → Views → Sidebar sections*.
+  Smart folders. Drag a section's header to move the section, or right-click the header
+  (`Shift+F10` when it has the focus) for **Move up**, **Move down**, **Move to top**,
+  **Hide section** and **Show section** (the hidden ones). *Settings → Views → Sidebar
+  sections* does the same.
 - **Disk tree**: your drives and home folder as one folder tree that fills the whole
   sidebar (with a filter box on top). *Settings → Views → Sidebar content → Both* shows the
   tree as a section below the places instead.

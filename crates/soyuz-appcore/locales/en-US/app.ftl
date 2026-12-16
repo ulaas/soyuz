@@ -180,6 +180,14 @@ app-sidebar-view-tree-tip = Disk tree: your drives and home folder as one folder
 # $tip is one of the tips above, $key a keyboard shortcut ("Ctrl+Shift+E").
 app-sidebar-view-tip-key = { $tip }  ({ $key })
 
+## Sidebar section headers: right-click menu and drag to reorder (ui/sidebar.rs)
+
+app-sidebar-section-up = Move up
+app-sidebar-section-down = Move down
+app-sidebar-section-top = Move to top
+app-sidebar-section-hide = Hide section
+app-sidebar-section-show = Show section
+
 ## Portal: folders pinned by dropping them on the sidebar section (ui/portal.rs)
 
 app-sidebar-portal = Portal

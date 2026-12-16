@@ -32,6 +32,7 @@ icon_ids! {
     ArrowBendUpRight,
     ArrowClockwise,
     ArrowCounterClockwise,
+    ArrowDown,
     ArrowFatLeft,
     ArrowFatRight,
     ArrowLeft,

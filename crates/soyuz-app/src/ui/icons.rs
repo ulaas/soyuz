@@ -17,6 +17,7 @@ pub fn glyph(id: IconId) -> &'static str {
         IconId::ArrowCounterClockwise => ph::ARROW_COUNTER_CLOCKWISE,
         IconId::ArrowFatLeft => ph::ARROW_FAT_LEFT,
         IconId::ArrowFatRight => ph::ARROW_FAT_RIGHT,
+        IconId::ArrowDown => ph::ARROW_DOWN,
         IconId::ArrowLeft => ph::ARROW_LEFT,
         IconId::ArrowLineDown => ph::ARROW_LINE_DOWN,
         IconId::ArrowLineUp => ph::ARROW_LINE_UP,

@@ -71,6 +71,8 @@ pub enum Cmd {
     ShowSystemFolders(bool),
     /// Sidebar Portal: pin / unpin / reorder / relabel folders (`[[sidebar.portal]]`).
     Portal(crate::models::portal::PortalCmd),
+    /// Sidebar section header menu / drag: reorder, hide or show sections (`[sidebar] sections`).
+    SidebarSection(crate::models::sidebar::SectionCmd),
     /// Sidebar icon bar: show the places sections or the disk tree (`[sidebar] mode`).
     SetSidebarMode(soyuz_core::config::SidebarMode),
     SelectTab(usize),

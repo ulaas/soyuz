@@ -57,12 +57,23 @@ pub fn section_header(ui: &mut Ui, text: &str) {
     ui.add_space(space::XS);
 }
 
+thread_local! {
+    /// The response of the last [`collapsible_header`] drawn (UI thread only).
+    static LAST_HEADER: std::cell::RefCell<Option<Response>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Takes the response of the last [`collapsible_header`] drawn since the previous call:
+/// the sidebar adds its section menu and header drag to headers drawn by other modules.
+pub fn take_last_header() -> Option<Response> {
+    LAST_HEADER.with_borrow_mut(Option::take)
+}
+
 /// Collapsible section caption with a chevron that appears on hover. Returns the
-/// header response (click toggles `open`).
+/// header response (click toggles `open`; it also senses drags, see [`take_last_header`]).
 pub fn collapsible_header(ui: &mut Ui, text: &str, open: &mut bool) -> Response {
     let p = palette(ui.ctx());
     ui.add_space(space::MD);
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click_and_drag());
     if resp.clicked() {
         *open = !*open;
     }
@@ -94,6 +105,7 @@ pub fn collapsible_header(ui: &mut Ui, text: &str, open: &mut bool) -> Response 
             ui.painter().text(c, Align2::CENTER_CENTER, g, icons::font(11.0), p.text_tertiary.gamma_multiply(a));
         }
     }
+    LAST_HEADER.with_borrow_mut(|h| *h = Some(resp.clone()));
     resp
 }
 

@@ -22,7 +22,7 @@
 
 use std::path::PathBuf;
 
-use soyuz_core::config::{Action, CommandContext, Config, Keymap};
+use soyuz_core::config::{Action, CommandContext, Config, Keymap, SidebarSection};
 use soyuz_core::{Column, HashAlgo, Location, SortDir, ViewMode};
 
 use crate::actions::GROUPS;
@@ -147,6 +147,8 @@ pub enum SubmenuKind {
     More,
     /// The system's tools on This PC (`models::system_tools`).
     System,
+    /// "Show section" (sidebar section header): the hidden sidebar sections.
+    SidebarSections,
 }
 
 /// What a [`Entry::Strip`] holds.
@@ -1098,6 +1100,55 @@ pub fn system_folder_menu(path: &std::path::Path) -> Vec<Entry> {
     let mut out = place_menu(path, false);
     out.push(Entry::Separator);
     out.push(hide_system_folders_item());
+    out
+}
+
+/// The menu of a sidebar section header: move it up / down among the sections drawn
+/// (`shown`, in order), hide it, and a submenu that shows the hidden ones again. A section
+/// drawn without being listed (smart folders, the disk tree in "Both") only gets the
+/// submenu, which leaves out the disk tree (the view bar switches to it). Writes `[sidebar] sections` (`models::sidebar::SectionCmd`).
+pub fn sidebar_section_menu(list: &[SidebarSection], shown: &[SidebarSection], section: SidebarSection) -> Vec<Entry> {
+    use crate::models::sidebar::{ALL_SECTIONS, SectionCmd, section_name, step_gap};
+    use IconId as I;
+    let run = |c: SectionCmd| Some(Run::Cmd(Cmd::SidebarSection(c)));
+    let mut out = Vec::new();
+    if list.contains(&section) {
+        let up = step_gap(list, shown, section, false);
+        let down = step_gap(list, shown, section, true);
+        let to = |gap: Option<usize>| gap.and_then(|to| run(SectionCmd::MoveTo { section, to }));
+        out.push(item(I::ArrowUp.into(), tr!("app-sidebar-section-up"), None, up.is_some(), to(up)));
+        out.push(item(I::ArrowDown.into(), tr!("app-sidebar-section-down"), None, down.is_some(), to(down)));
+        let first = shown.iter().position(|s| list.contains(s));
+        let top = first.and_then(|i| list.iter().position(|s| *s == shown[i])).filter(|_| up.is_some());
+        out.push(item(I::ArrowLineUp.into(), tr!("app-sidebar-section-top"), None, top.is_some(), to(top)));
+        out.push(Entry::Separator);
+        // Keep one listed section drawn (its header is where they come back from).
+        let others = shown.iter().any(|s| *s != section && list.contains(s));
+        out.push(item(
+            I::EyeSlash.into(),
+            tr!("app-sidebar-section-hide"),
+            None,
+            others,
+            run(SectionCmd::Hide(section)),
+        ));
+    }
+    let hidden: Vec<Entry> = ALL_SECTIONS
+        .into_iter()
+        // The disk tree has its own switch (the sidebar's view bar); listing it changes nothing shown.
+        .filter(|s| !list.contains(s) && *s != SidebarSection::Tree)
+        .map(|s| item(MenuIcon::None, section_name(s), None, true, run(SectionCmd::Show(s))))
+        .collect();
+    if !hidden.is_empty() {
+        if !out.is_empty() {
+            out.push(Entry::Separator);
+        }
+        out.push(Entry::Submenu(Submenu {
+            kind: SubmenuKind::SidebarSections,
+            icon: I::Eye.into(),
+            label: tr!("app-sidebar-section-show").to_string(),
+            items: hidden,
+        }));
+    }
     out
 }
 

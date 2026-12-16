@@ -185,6 +185,8 @@ pub struct SidebarState {
     pub collapsed: BTreeSet<String>,
     /// Favorite being dragged (index).
     pub drag: Option<usize>,
+    /// Section whose header is being dragged to a new place (`[sidebar] sections`).
+    pub section_drag: Option<SidebarSection>,
     /// Default favorites were refreshed from the background places probe.
     places_applied: bool,
     /// `i18n::generation()` the default favorites were labelled in.
@@ -208,6 +210,7 @@ impl SidebarState {
             favorites_customized: false,
             collapsed: BTreeSet::new(),
             drag: None,
+            section_drag: None,
             places_applied: places_probed(),
             lang_gen: crate::i18n::generation(),
             portal: Default::default(),
@@ -291,9 +294,180 @@ pub fn section_key(s: SidebarSection) -> &'static str {
     }
 }
 
+/// Every section, in the default order of `[sidebar] sections` (the Disk tree last).
+pub const ALL_SECTIONS: [SidebarSection; 9] = [
+    SidebarSection::Favorites,
+    SidebarSection::Devices,
+    SidebarSection::Portal,
+    SidebarSection::Tags,
+    SidebarSection::Trash,
+    SidebarSection::Network,
+    SidebarSection::Cloud,
+    SidebarSection::Smart,
+    SidebarSection::Tree,
+];
+
+/// A section header's menu or drag: rewrites `[sidebar] sections`, like Settings → Views →
+/// Sidebar sections.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SectionCmd {
+    /// Move a listed section to gap `to` of the list (0 = first, `len` = after the last).
+    MoveTo { section: SidebarSection, to: usize },
+    /// Take a section out of the list (it no longer shows).
+    Hide(SidebarSection),
+    /// Put a section back, at the end of the list.
+    Show(SidebarSection),
+}
+
+/// `list` after `cmd`, or `None` when nothing changes.
+pub fn apply_section_cmd(list: &[SidebarSection], cmd: SectionCmd) -> Option<Vec<SidebarSection>> {
+    let mut v = list.to_vec();
+    match cmd {
+        SectionCmd::MoveTo { section, to } => {
+            let from = v.iter().position(|s| *s == section)?;
+            let to = to.min(v.len());
+            // The gap right before or after the section itself: it stays put.
+            if to == from || to == from + 1 {
+                return None;
+            }
+            let s = v.remove(from);
+            v.insert(if to > from { to - 1 } else { to }, s);
+        }
+        SectionCmd::Hide(section) => {
+            let from = v.iter().position(|s| *s == section)?;
+            v.remove(from);
+        }
+        SectionCmd::Show(section) => {
+            if v.contains(&section) {
+                return None;
+            }
+            v.push(section);
+        }
+    }
+    Some(v)
+}
+
+/// The gap of `list` that moves `section` one place up (or down) among the sections the
+/// sidebar draws (`shown`, in drawing order): sections listed but not drawn (an empty
+/// Cloud, the Disk tree outside "Both") are stepped over. `None` at either end.
+pub fn step_gap(
+    list: &[SidebarSection],
+    shown: &[SidebarSection],
+    section: SidebarSection,
+    down: bool,
+) -> Option<usize> {
+    let at = shown.iter().position(|s| *s == section)?;
+    let neighbour = if down { shown.get(at + 1)? } else { shown.get(at.checked_sub(1)?)? };
+    let n = list.iter().position(|s| s == neighbour)?;
+    Some(if down { n + 1 } else { n })
+}
+
+/// Apply a header command to the config (one `config.toml` write).
+pub fn apply(app: &mut crate::core::AppCore, host: &dyn crate::host::Host, cmd: SectionCmd) {
+    if let Some(v) = apply_section_cmd(&app.config.sidebar.sections, cmd) {
+        crate::models::settings::update_config(app, host, |c| c.sidebar.sections = v);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use SidebarSection as S;
+
+    #[test]
+    fn sections_move_hide_and_show() {
+        let list = [S::Favorites, S::Devices, S::Portal, S::Tags];
+        let mv = |section, to| apply_section_cmd(&list, SectionCmd::MoveTo { section, to });
+        assert_eq!(mv(S::Tags, 0).unwrap(), [S::Tags, S::Favorites, S::Devices, S::Portal]);
+        assert_eq!(mv(S::Favorites, 4).unwrap(), [S::Devices, S::Portal, S::Tags, S::Favorites]);
+        assert_eq!(mv(S::Favorites, 2).unwrap(), [S::Devices, S::Favorites, S::Portal, S::Tags]);
+        assert_eq!(mv(S::Devices, 99).unwrap(), [S::Favorites, S::Portal, S::Tags, S::Devices], "clamped");
+        assert_eq!(mv(S::Devices, 1), None, "own gap above");
+        assert_eq!(mv(S::Devices, 2), None, "own gap below");
+        assert_eq!(mv(S::Cloud, 0), None, "not listed");
+        let hidden = apply_section_cmd(&list, SectionCmd::Hide(S::Devices)).unwrap();
+        assert_eq!(hidden, [S::Favorites, S::Portal, S::Tags]);
+        assert_eq!(apply_section_cmd(&hidden, SectionCmd::Hide(S::Devices)), None);
+        assert_eq!(
+            apply_section_cmd(&hidden, SectionCmd::Show(S::Devices)).unwrap(),
+            [S::Favorites, S::Portal, S::Tags, S::Devices]
+        );
+        assert_eq!(apply_section_cmd(&list, SectionCmd::Show(S::Tags)), None);
+    }
+
+    #[test]
+    fn steps_skip_sections_that_are_not_drawn() {
+        // Cloud is listed but empty, so not drawn.
+        let list = [S::Favorites, S::Cloud, S::Devices, S::Tags];
+        let shown = [S::Favorites, S::Devices, S::Tags];
+        assert_eq!(step_gap(&list, &shown, S::Devices, false), Some(0));
+        assert_eq!(step_gap(&list, &shown, S::Favorites, true), Some(3), "after Devices");
+        assert_eq!(step_gap(&list, &shown, S::Favorites, false), None);
+        assert_eq!(step_gap(&list, &shown, S::Tags, true), None);
+        let up = apply_section_cmd(&list, SectionCmd::MoveTo { section: S::Devices, to: 0 }).unwrap();
+        assert_eq!(up, [S::Devices, S::Favorites, S::Cloud, S::Tags]);
+        let down = apply_section_cmd(&list, SectionCmd::MoveTo { section: S::Favorites, to: 3 }).unwrap();
+        assert_eq!(down, [S::Cloud, S::Devices, S::Favorites, S::Tags]);
+    }
+
+    #[test]
+    fn header_menu_moves_hides_and_shows() {
+        use crate::cmd::Cmd;
+        use crate::models::context_menu::{Entry, Run, sidebar_section_menu};
+        let list = [S::Favorites, S::Cloud, S::Devices, S::Tags];
+        let shown = [S::Favorites, S::Devices, S::Tags];
+        let items = |menu: &[Entry]| -> Vec<(bool, Option<SectionCmd>)> {
+            menu.iter()
+                .filter_map(|e| match e {
+                    Entry::Item(i) => Some((
+                        i.enabled,
+                        match &i.run {
+                            Some(Run::Cmd(Cmd::SidebarSection(c))) => Some(*c),
+                            _ => None,
+                        },
+                    )),
+                    _ => None,
+                })
+                .collect()
+        };
+        // Devices: up to the top (over Favorites), down past Tags, hide.
+        let menu = sidebar_section_menu(&list, &shown, S::Devices);
+        let to = |to| Some(SectionCmd::MoveTo { section: S::Devices, to });
+        assert_eq!(
+            items(&menu),
+            [(true, to(0)), (true, to(4)), (true, to(0)), (true, Some(SectionCmd::Hide(S::Devices)))]
+        );
+        let Some(Entry::Submenu(sub)) = menu.last() else { panic!("no Show section submenu") };
+        let hidden: Vec<_> = items(&sub.items).into_iter().filter_map(|(_, c)| c).collect();
+        assert!(hidden.contains(&SectionCmd::Show(S::Portal)));
+        assert!(!hidden.contains(&SectionCmd::Show(S::Tree)), "the disk tree has its own switch");
+        // The first section can't go up; the only one drawn can't be hidden.
+        let first = items(&sidebar_section_menu(&list, &shown, S::Favorites));
+        assert!(!first[0].0 && first[1].0 && !first[2].0);
+        let alone = items(&sidebar_section_menu(&[S::Tags], &[S::Tags], S::Tags));
+        assert!(alone.iter().all(|(on, _)| !on));
+        // Drawn without being listed (smart folders): only the submenu.
+        assert!(matches!(sidebar_section_menu(&list, &shown, S::Smart).as_slice(), [Entry::Submenu(_)]));
+    }
+
+    #[test]
+    fn all_sections_cover_the_enum() {
+        for s in ALL_SECTIONS {
+            match s {
+                S::Favorites
+                | S::Devices
+                | S::Portal
+                | S::Cloud
+                | S::Tags
+                | S::Network
+                | S::Trash
+                | S::Tree
+                | S::Smart => {}
+            }
+        }
+        let set: BTreeSet<_> = ALL_SECTIONS.iter().map(|s| section_key(*s)).collect();
+        assert_eq!(set.len(), ALL_SECTIONS.len());
+    }
 
     #[test]
     fn xdg_folders_replace_the_english_defaults() {

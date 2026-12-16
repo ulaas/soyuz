@@ -77,6 +77,7 @@ fn table(id: IconId) -> (&'static str, &'static str, &'static str) {
         I::ArrowLeft => ("\u{f060}", "←", "<-"),
         I::ArrowRight => ("\u{f061}", "→", "->"),
         I::ArrowUp => ("\u{f062}", "↑", "^"),
+        I::ArrowDown => ("\u{f063}", "↓", "v"),
         I::ArrowLineDown => ("\u{f175}", "⤓", "v_"),
         I::ArrowLineUp => ("\u{f176}", "⤒", "^-"),
         I::ArrowSquareOut | I::ArrowSquareUpRight => ("\u{f08e}", "↗", "^>"),
@@ -265,7 +266,7 @@ mod tests {
 
     #[test]
     fn every_glyph_is_narrow_and_safe() {
-        assert_eq!(IconId::ALL.len(), 173);
+        assert_eq!(IconId::ALL.len(), 174);
         for set in SETS {
             for &id in IconId::ALL {
                 let g = glyph(id, set);
