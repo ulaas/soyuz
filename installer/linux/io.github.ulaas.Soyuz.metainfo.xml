@@ -87,6 +87,14 @@
   </requires>
 
   <releases>
+    <release version="0.9.3" date="2026-12-16" type="development">
+      <description>
+        <p>Sidebar sections can be reordered from their headers: drag a header to move
+          its section, or right-click it to move it up, down or to the top, hide it, or
+          show a hidden section again. The terminal UI does the same from the keyboard
+          (Shift+Up / Shift+Down on a header, Shift+F10 for its menu) and the mouse.</p>
+      </description>
+    </release>
     <release version="0.9.2" date="2026-12-14" type="development">
       <description>
         <p>A setting changed right after another one is no longer briefly reverted to

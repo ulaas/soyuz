@@ -5,6 +5,18 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.3 (2026-12-16)
+
+### Other features
+
+- feat(app): reorder sidebar sections from their headers (d24e3c4)
+- feat(tui): reorder sidebar sections from their headers (9b9065f)
+
+### Other
+
+- release: 0.9.2 (settings no longer briefly reverted after a save; p521 security update) (7ad5aca)
+- build(deps): replace yanked serde 1.0.229 and owned_ttf_parser 0.25.1 (serde 1.0.230, owned_ttf_parser 0.25.3, ab_glyph 0.2.33) (22b3230)
+
 ## 0.9.2 (2026-12-14)
 
 ### Fixes and security

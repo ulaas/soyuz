@@ -3,13 +3,13 @@
 #
 #   scripts/package.sh --rpm                       # builds the tarball, then this spec
 #   rpmbuild -bb installer/linux/soyuz.spec \
-#       --define "_sourcedir $PWD/dist" --define "soyuz_version 0.9.2"
+#       --define "_sourcedir $PWD/dist" --define "soyuz_version 0.9.3"
 #
 # The org.freedesktop.FileManager1 D-Bus activation file is deliberately NOT installed:
 # Soyuz writes it to the user's ~/.local/share/dbus-1/services/ only on opt-in
 # (docs/RELEASING.md, "Linux").
 
-%{!?soyuz_version: %global soyuz_version 0.9.2}
+%{!?soyuz_version: %global soyuz_version 0.9.3}
 %{!?soyuz_arch: %global soyuz_arch %{_arch}}
 # 1 when the tarball carries the FFmpeg runtime (scripts/package.sh --ffmpeg-dir sets it):
 # lib/soyuz/lib*.so.* go to %{_libdir}/soyuz/ (private; the exe looks in
@@ -114,6 +114,10 @@ fi
 %endif
 
 %changelog
+* Wed Dec 16 2026 The Soyuz contributors - 0.9.3-1
+- Version 0.9.3: sidebar sections reorder from their headers (drag, or the
+  header's menu), in the window and the terminal UI.
+
 * Mon Dec 14 2026 The Soyuz contributors - 0.9.2-1
 - Version 0.9.2: a setting changed right after another one is no longer briefly
   reverted; p521 0.14.1 (RUSTSEC-2026-0662).
