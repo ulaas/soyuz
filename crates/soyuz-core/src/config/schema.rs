@@ -416,6 +416,22 @@ pub enum CloseWindowTabs {
     Close,
 }
 
+/// Closing the main window while other windows are open: the window that stays takes
+/// over another window's tabs, and with them…
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum MainWindowTakeover {
+    /// `in_place` where the window manager places the windows itself (a tiling window
+    /// manager, any Wayland session), `move` elsewhere.
+    #[default]
+    Auto,
+    /// …that window's place, size and maximized state, so it looks as if the main
+    /// window closed.
+    Move,
+    /// …nothing else: its own place, size and state stay as the window manager has them.
+    InPlace,
+}
+
 /// `[workspace]`: windows, tab groups, saved workspaces, synchronized browsing, the
 /// per-tab history graph and the timeline.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -432,6 +448,10 @@ pub struct WorkspaceConfig {
     pub tear_off_distance: f32,
     /// Closing a window that still has tabs.
     pub close_window_tabs: CloseWindowTabs,
+    /// Closing the main window while other windows are open: whether the window that
+    /// stays also moves to the place, size and maximized state of the window whose tabs
+    /// it takes over (`auto` | `move` | `in_place`).
+    pub main_window_takeover: MainWindowTakeover,
     /// Reopen the other windows (with their positions) when the session is restored.
     pub restore_windows: bool,
     /// The editors, the assistant panel, the drop shelf and the tool windows open in the

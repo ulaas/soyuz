@@ -94,6 +94,12 @@ pub struct WindowSession {
     pub preview: Option<PanelSession>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bottom: Option<PanelSession>,
+    /// Secondary windows: the sidebar and the status bar are shown (`None` = as the
+    /// window that opens it has them).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sidebar: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_bar: Option<bool>,
     /// Secondary windows: this window shows the editors (`models::owners`; `false` = the
     /// main window does).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -250,6 +256,8 @@ mod tests {
                 preview: Some(PanelSession { open: true, size: 410.0 }),
                 editors: true,
                 bottom: Some(PanelSession { open: false, size: 300.0 }),
+                sidebar: Some(false),
+                status_bar: Some(true),
             }],
             ..Default::default()
         }

@@ -162,6 +162,7 @@ impl Default for WorkspaceConfig {
             tear_off: true,
             tear_off_distance: 48.0,
             close_window_tabs: CloseWindowTabs::Ask,
+            main_window_takeover: MainWindowTakeover::Auto,
             restore_windows: true,
             panels_follow_window: true,
             sync_relative: true,

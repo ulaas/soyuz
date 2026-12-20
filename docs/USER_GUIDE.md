@@ -53,6 +53,14 @@ of the *Explorer* preset; the command palette always shows the active ones.
   panels, the status bar and the tab strip, leaving the toolbar and the listing; press it
   again to bring back what was shown. *Settings → Views → Focus mode hides* picks the parts
   (`[layout] focus_mode_hides`).
+- **Every window is its own.** The sidebar, the status bar, the panels and focus mode
+  belong to the window you change them in: hiding the sidebar or entering focus mode in
+  one window, or closing that window, leaves the other windows as they are. A new window
+  starts with the sidebar and status bar of the window that opened it. When the main
+  window closes while others are open, one window stays and shows another window's tabs;
+  under tiling window managers and Wayland it keeps its own place, size and maximized
+  state (*Settings → Views → Closing the main window*, `[workspace] main_window_takeover`:
+  `auto`, `move` or `in_place`).
 - **One Soyuz at a time.** Starting Soyuz while it already runs (Start menu, taskbar,
   "Open with", `soyuz <folder>`) opens a new window of the running Soyuz rather than a
   second copy in memory, then the new launch exits. A file argument opens its folder with

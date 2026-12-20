@@ -1,6 +1,7 @@
 //! In-process windows, model side. Every extra window owns a [`Workspace`] (tabs, groups)
-//! plus its per-window UI state ([`WindowUi`]: address bar, focus, preview pane, Quick
-//! Look, search bar, bottom / activity panel, terminal focus, focus mode). While a window
+//! plus its per-window UI state ([`WindowUi`]: address bar, focus, sidebar and status bar
+//! shown, preview pane, Quick Look, search bar, bottom / activity panel, terminal focus,
+//! focus mode). What a window shows or hides never changes another window. While a window
 //! is handled its workspace and UI state are swapped into `app.ws` / `app.ui`
 //! ([`with_window`]), so the whole app logic runs unchanged. Jobs, services, settings,
 //! the configuration, the terminal sessions and the media player are shared (terminal
@@ -23,7 +24,9 @@
 //! terminal shells asks again (`[terminal] close_window_with_sessions`). Moved tabs take
 //! their terminal sessions along, and the window's shared sessions go with them. Closing
 //! the *main* window while others are open hands the main window over to the next
-//! window (with its sessions). "Quit" closes everything.
+//! window (with its sessions); whether it also moves to that window's place and size is
+//! `[workspace] main_window_takeover` (not where the window manager places the windows
+//! itself). "Quit" closes everything.
 
 use soyuz_core::Location;
 use soyuz_core::config::{CloseWindowSessions, CloseWindowTabs};
@@ -46,11 +49,15 @@ use crate::state::workspace::{ClosedTab, Tab, TabGroup, TabId, Workspace};
 use crate::state::workspace_windows::{DropTarget, WindowId};
 
 /// Per-window UI state, swapped into `app.ui` while the window is handled ([`swap_ui`]).
-/// The rest of `UiState` (toasts, volumes, cloud, theme, sidebar, tree, hidden / system
-/// files, checkbox mode, welcome card, settings, terminal sessions, player) is shared.
+/// The rest of `UiState` (toasts, volumes, cloud, theme, the sidebar's contents, tree,
+/// hidden / system files, checkbox mode, welcome card, settings, terminal sessions, player)
+/// is shared.
 pub struct WindowUi {
     pub address: AddressState,
     pub focus: Focus,
+    /// The sidebar and the status bar are shown in this window.
+    pub sidebar_visible: bool,
+    pub status_visible: bool,
     pub title: String,
     pub filter_focus: bool,
     pub preview: PreviewModel,
@@ -66,14 +73,17 @@ pub struct WindowUi {
 }
 
 impl WindowUi {
-    /// A new window: the preview pane per `[layout] preview_pane` at the main window's
-    /// width, a closed search bar and a closed bottom panel.
+    /// A new window: the sidebar and the status bar as the window that opens it has them
+    /// (outside focus mode), the preview pane per `[layout] preview_pane` at that
+    /// window's width, a closed search bar and a closed bottom panel.
     pub fn new(app: &AppCore) -> Self {
         let mut preview = PreviewModel::new(app.config.layout.preview_pane);
         preview.width = app.ui.preview.width;
         WindowUi {
             address: AddressState::default(),
             focus: Focus::List,
+            sidebar_visible: super::focus_mode::sidebar_visible(app),
+            status_visible: super::focus_mode::status_visible(app),
             title: String::new(),
             filter_focus: false,
             preview,
@@ -92,6 +102,8 @@ impl WindowUi {
 pub fn swap_ui(ui: &mut UiState, w: &mut WindowUi) {
     std::mem::swap(&mut ui.address, &mut w.address);
     std::mem::swap(&mut ui.focus, &mut w.focus);
+    std::mem::swap(&mut ui.sidebar_visible, &mut w.sidebar_visible);
+    std::mem::swap(&mut ui.status_visible, &mut w.status_visible);
     std::mem::swap(&mut ui.title, &mut w.title);
     std::mem::swap(&mut ui.filter_focus, &mut w.filter_focus);
     std::mem::swap(&mut ui.preview, &mut w.preview);
@@ -472,6 +484,17 @@ fn promote(app: &mut AppCore, host: &dyn Host, k: usize) {
     if app.workspaces.player_window == w.id {
         app.workspaces.player_window = WindowId::MAIN;
     }
+    use soyuz_core::config::MainWindowTakeover as T;
+    let in_place = match app.config.workspace.main_window_takeover {
+        T::Auto => wm_places_windows(),
+        T::Move => false,
+        T::InPlace => true,
+    };
+    if in_place {
+        // The window manager decides where this window is, how large and in which state:
+        // it keeps all of that, and only its contents change.
+        return;
+    }
     let root = crate::host::WindowId::Root;
     if w.maximized {
         host.window(root, WindowCmd::Maximized(true));
@@ -483,6 +506,46 @@ fn promote(app: &mut AppCore, host: &dyn Host, k: usize) {
         host.window(root, WindowCmd::InnerSize(w.size));
     }
     host.window(root, WindowCmd::Focus);
+}
+
+/// The window manager places the windows itself (`[workspace] main_window_takeover =
+/// "auto"`): any Wayland session (a client cannot move its windows there) and the tiling
+/// window managers of X11. Reads the session's environment only.
+fn wm_places_windows() -> bool {
+    if !cfg!(all(unix, not(target_os = "macos"))) {
+        return false;
+    }
+    let var = |k: &str| std::env::var(k).unwrap_or_default();
+    let desktops = [var("XDG_CURRENT_DESKTOP"), var("XDG_SESSION_DESKTOP"), var("DESKTOP_SESSION")].join(":");
+    places_windows(std::env::var_os("WAYLAND_DISPLAY").is_some(), &desktops)
+}
+
+/// [`wm_places_windows`] for a session: on Wayland, or one of `desktops` (names separated
+/// by anything but letters and digits) is a tiling window manager.
+fn places_windows(wayland: bool, desktops: &str) -> bool {
+    const TILING: &[&str] = &[
+        "niri",
+        "sway",
+        "hyprland",
+        "river",
+        "i3",
+        "bspwm",
+        "dwm",
+        "dwl",
+        "xmonad",
+        "awesome",
+        "qtile",
+        "herbstluftwm",
+        "leftwm",
+        "spectrwm",
+        "ratpoison",
+        "stumpwm",
+        "notion",
+    ];
+    wayland
+        || desktops
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|d| TILING.iter().any(|t| d.eq_ignore_ascii_case(t)))
 }
 
 fn close_window(app: &mut AppCore, host: &dyn Host, id: WindowId, merge: bool) {
@@ -712,6 +775,14 @@ pub fn session_windows(app: &AppCore) -> Vec<WindowSession> {
             s.maximized = w.maximized;
             s.preview = Some(PanelSession { open: w.ui.preview.open, size: w.ui.preview.width });
             s.bottom = Some(PanelSession { open: w.ui.bottom.open, size: w.ui.bottom.height });
+            // As they are outside focus mode (it does not outlive the session).
+            let (sidebar, status) = super::focus_mode::outside(
+                &app.config.layout.focus_mode_hides,
+                w.ui.focus_mode.as_ref(),
+                w.ui.sidebar_visible,
+                w.ui.status_visible,
+            );
+            (s.sidebar, s.status_bar) = (Some(sidebar), Some(status));
             s.editors = app.workspaces.panels.editors == w.id && !app.editors.docs.is_empty();
             s
         })
@@ -742,8 +813,10 @@ fn restore_window(app: &mut AppCore, host: &dyn Host, screen: &Screen, s: &Windo
     }
 }
 
-/// The preview pane and the bottom panel of a restored window.
+/// The sidebar, the status bar, the preview pane and the bottom panel of a restored window.
 fn restore_panels(ui: &mut WindowUi, s: &WindowSession) {
+    ui.sidebar_visible = s.sidebar.unwrap_or(ui.sidebar_visible);
+    ui.status_visible = s.status_bar.unwrap_or(ui.status_visible);
     if let Some(p) = s.preview {
         ui.preview.open = p.open;
         ui.preview.width = p.size.clamp(240.0, 760.0);
@@ -766,6 +839,17 @@ fn on_some_screen(screen: &Screen, p: Point) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tiling_and_wayland_sessions_place_their_windows() {
+        assert!(places_windows(true, ""), "Wayland: a client cannot move its windows");
+        for d in ["niri", "sway:wlroots", "Hyprland", "i3", "none+i3", "/usr/share/xsessions/bspwm", "::qtile"] {
+            assert!(places_windows(false, d), "{d}");
+        }
+        for d in ["", "GNOME", "KDE", "ubuntu:GNOME", "XFCE", "i3status-fan"] {
+            assert!(!places_windows(false, d), "{d}");
+        }
+    }
 
     #[test]
     fn saved_positions_far_off_screen_are_dropped() {
@@ -1224,8 +1308,25 @@ mod tests {
             app.ui.bottom.tab = super::super::panels::BottomTab::Activity;
             crate::models::focus_mode::toggle(app);
             assert!(crate::models::focus_mode::active(app) && !app.ui.preview.open && !app.ui.bottom.open);
+            assert!(!app.ui.sidebar_visible && !app.ui.status_visible);
         });
         assert!(!crate::models::focus_mode::active(&app), "the main window is not in focus mode");
+        assert!(app.ui.sidebar_visible && app.ui.status_visible, "the main window keeps its sidebar and status bar");
+        // The session remembers `w` as it is outside focus mode.
+        let s = session_windows(&app);
+        assert_eq!((s[0].sidebar, s[0].status_bar), (Some(true), Some(true)));
+        // The sidebar hidden in the main window stays shown in `w`, and a window opened
+        // from the main window starts like it.
+        app.ui.sidebar_visible = false;
+        assert!(WindowUi::new(&app).status_visible && !WindowUi::new(&app).sidebar_visible);
+        with_window(&mut app, w, |app| {
+            assert!(!app.ui.sidebar_visible, "still in focus mode");
+            crate::models::focus_mode::toggle(app);
+            assert!(app.ui.sidebar_visible && app.ui.status_visible, "what focus mode hid in `w` is back");
+            crate::models::focus_mode::toggle(app);
+        });
+        assert!(!app.ui.sidebar_visible, "the main window's own choice stays");
+        app.ui.sidebar_visible = true;
         with_window(&mut app, w, |app| {
             crate::models::focus_mode::toggle(app);
             assert!(!crate::models::focus_mode::active(app));
@@ -1275,8 +1376,19 @@ mod tests {
         use crate::models::terminal::Owner;
         let w_sessions = app.ui.terminal.visible_ids(Owner::Window(w));
         assert_eq!(w_sessions.len(), 1);
+        // The main window is in focus mode and closes: what it hid is its own business,
+        // the windows that stay keep their sidebar and status bar. In place: the window
+        // that stays is not moved, resized, (un)maximized or focused.
+        crate::models::focus_mode::toggle(&mut app);
+        assert!(!app.ui.sidebar_visible && !app.ui.status_visible);
+        app.config.workspace.main_window_takeover = soyuz_core::config::MainWindowTakeover::InPlace;
+        host.windows.lock().unwrap().clear();
         app.workspaces.ops.push(WinOp::Close { id: WindowId::MAIN, merge: false });
         apply_ops(&mut app, &host, &Screen::default());
+        assert!(host.windows.lock().unwrap().is_empty(), "{:?}", host.windows.lock().unwrap());
+        assert!(!crate::models::focus_mode::active(&app) && app.ui.sidebar_visible && app.ui.status_visible);
+        let other = &app.workspaces.windows[0].ui;
+        assert!(other.focus_mode.is_none() && other.sidebar_visible && other.status_visible);
         assert_eq!(app.ui.terminal.visible_ids(Owner::Window(WindowId::MAIN)), w_sessions);
         assert!(app.ui.terminal.visible_ids(Owner::Window(w)).is_empty());
         assert!(app.ui.terminal.sessions.iter().all(|s| s.owner == Owner::Window(WindowId::MAIN)));

@@ -382,7 +382,7 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         });
     });
     any |= group(ui, q, ctx, tr!("settings-views-windows"), |r| {
-        use soyuz_core::config::{CloseWindowTabs, NewWindowMode};
+        use soyuz_core::config::{CloseWindowTabs, MainWindowTakeover, NewWindowMode};
         r.adv().row_kw(
             tr!("settings-views-new-window"),
             tr!("settings-views-new-window-desc"),
@@ -438,6 +438,22 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                         (CloseWindowTabs::Ask, tr!("settings-ask")),
                         (CloseWindowTabs::Merge, tr!("settings-views-move-tabs")),
                         (CloseWindowTabs::Close, tr!("settings-views-close-tabs")),
+                    ],
+                );
+            },
+        );
+        r.adv().row_kw(
+            tr!("settings-views-takeover"),
+            tr!("settings-views-takeover-desc"),
+            "tiling wayland maximize position size close main window",
+            |ui| {
+                segmented(
+                    ui,
+                    &mut d.workspace.main_window_takeover,
+                    &[
+                        (MainWindowTakeover::Auto, tr!("settings-auto")),
+                        (MainWindowTakeover::Move, tr!("settings-views-takeover-move")),
+                        (MainWindowTakeover::InPlace, tr!("settings-views-takeover-in-place")),
                     ],
                 );
             },

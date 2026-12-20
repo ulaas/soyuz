@@ -2,6 +2,10 @@
 //! listing — the parts named by `[layout] focus_mode_hides` — and brings back exactly
 //! what was shown before when it is toggled again. The breadcrumb / toolbar and the
 //! listing always stay. Parts opened while focus mode is on stay open when it ends.
+//!
+//! Focus mode belongs to one window: everything it hides is that window's own state
+//! (`models::windows::WindowUi`), so the other windows keep their sidebar, status bar and
+//! panels, also when the window in focus mode closes.
 
 use crate::core::AppCore;
 use crate::models::toasts::Toast;
@@ -39,9 +43,33 @@ pub fn hides(app: &AppCore, part: &str) -> bool {
 
 /// The sidebar as the session should remember it (what focus mode will restore).
 pub fn sidebar_visible(app: &AppCore) -> bool {
-    match &app.ui.focus_mode {
-        Some(s) if hides(app, "sidebar") => s.sidebar,
-        _ => app.ui.sidebar_visible,
+    outside(
+        &app.config.layout.focus_mode_hides,
+        app.ui.focus_mode.as_ref(),
+        app.ui.sidebar_visible,
+        app.ui.status_visible,
+    )
+    .0
+}
+
+/// The status bar as a new window should start with it (what focus mode will restore).
+pub fn status_visible(app: &AppCore) -> bool {
+    outside(
+        &app.config.layout.focus_mode_hides,
+        app.ui.focus_mode.as_ref(),
+        app.ui.sidebar_visible,
+        app.ui.status_visible,
+    )
+    .1
+}
+
+/// `(sidebar, status bar)` shown in a window once its focus mode (`saved`, if on) ends,
+/// given what it shows now.
+pub fn outside(hides: &[String], saved: Option<&Saved>, sidebar: bool, status: bool) -> (bool, bool) {
+    let on = |p: &str| hides.iter().any(|x| x == p);
+    match saved {
+        Some(s) => (sidebar || (on("sidebar") && s.sidebar), status || (on("status_bar") && s.status)),
+        None => (sidebar, status),
     }
 }
 

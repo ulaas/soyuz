@@ -126,6 +126,7 @@ launch = "new_window"            # starting soyuz while it runs: new_window | ne
 tear_off = true                  # drag a tab out of the strip to open it in its own window
 tear_off_distance = 48           # points away from the strip before a tab tears off
 close_window_tabs = "ask"        # closing a window with tabs: ask | merge (move them) | close
+main_window_takeover = "auto"    # main window closed, others open: the one that stays takes another's place and size (move) or keeps its own (in_place); auto = in_place under tiling window managers and Wayland
 restore_windows = true           # reopen the other windows (and their positions) with the session
 panels_follow_window = true      # editors, assistant, shelf and tool windows open in the window that asks (false: main window)
 sync_relative = true             # synchronized browsing follows sibling / multi-level moves too

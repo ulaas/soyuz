@@ -264,7 +264,16 @@ pub fn apply_config(app: &mut AppCore, host: &dyn Host, new: Config) {
         (old.layout.terminal_height != c.layout.terminal_height).then(|| c.layout.terminal_height.clamp(120.0, 720.0));
     let placement = (app.ui.bottom.activity_placement, c.layout.activity_panel);
     let preview = (old.layout.preview_pane != c.layout.preview_pane).then_some(c.layout.preview_pane);
+    // So are the sidebar and the status bar.
+    let sidebar = (old.layout.sidebar != c.layout.sidebar).then_some(c.layout.sidebar);
+    let status = (old.layout.status_bar != c.layout.status_bar).then_some(c.layout.status_bar);
     crate::models::windows::for_each_window(app, |app| {
+        if let Some(on) = sidebar {
+            app.ui.sidebar_visible = on;
+        }
+        if let Some(on) = status {
+            app.ui.status_visible = on;
+        }
         if let Some(h) = height {
             // The panel remembers a size the user dragged; the setting is the default height.
             app.ui.bottom.height = h;
@@ -294,12 +303,6 @@ pub fn apply_config(app: &mut AppCore, host: &dyn Host, new: Config) {
     if old.general.show_system != c.general.show_system {
         app.ui.show_system = c.general.show_system;
         relist = true;
-    }
-    if old.layout.sidebar != c.layout.sidebar {
-        app.ui.sidebar_visible = c.layout.sidebar;
-    }
-    if old.layout.status_bar != c.layout.status_bar {
-        app.ui.status_visible = c.layout.status_bar;
     }
     if relist || old.general.folders_first != c.general.folders_first {
         for ws in crate::models::windows::all_workspaces_mut(app) {
