@@ -7,10 +7,12 @@
 //!   moves it there ([`toggle_closes`]: a toggle in a window that doesn't show the panel
 //!   brings it over instead of closing it). Requests from outside a window (an MCP
 //!   approval) open it in the focused window ([`summon`]).
-//! * When its window closes, the panel goes to the main window ([`Owners::hand_over`]);
-//!   when the main window closes and another takes over, the panels of both end up in the
-//!   new main window. Unsaved editor documents simply move along (nothing is closed, so
-//!   nothing is asked); quitting still asks (`editors::intercept_close`).
+//! * When its window closes ([`window_gone`]), the assistant, the shelf and the tool
+//!   windows close with it (a window that closes changes nothing in the others; the
+//!   conversation and the shelf's items are kept), and the editors go to the main window:
+//!   unsaved documents simply move along (nothing is closed, so nothing is asked);
+//!   quitting still asks (`editors::intercept_close`). When the main window closes and
+//!   another takes over, that window keeps its own panels and gets the editors.
 //! * Keys reach a panel only in its own window ([`here`]).
 //! * The session remembers the editors' window (`WindowSession::editors`).
 //! * `[workspace] panels_follow_window = false` keeps them all in the main window.
@@ -64,7 +66,8 @@ impl Owners {
         }
     }
 
-    /// Window `gone` closed (or was taken over): what it showed goes to `heir`.
+    /// Window `gone` closed (or was taken over): what it showed goes to `heir` (see
+    /// [`window_gone`] for a window that closes).
     pub fn hand_over(&mut self, gone: WindowId, heir: WindowId) {
         for p in [Panel::Editors, Panel::Assistant, Panel::Shelf, Panel::Tools] {
             let s = self.slot(p);
@@ -73,6 +76,28 @@ impl Owners {
             }
         }
     }
+}
+
+/// Window `gone` is closing: the assistant, the shelf and the tool windows it shows close
+/// with it. (The assistant's conversation and the shelf's items stay.)
+pub fn close_with_window(app: &mut AppCore, gone: WindowId) {
+    let o = app.workspaces.panels;
+    if o.assistant == gone {
+        app.ai.panel.open = false;
+    }
+    if o.shelf == gone {
+        super::tools::close_shelf();
+    }
+    if o.tools == gone {
+        super::tools::close_windows();
+    }
+}
+
+/// Window `gone` closed: its assistant, shelf and tool windows close with it
+/// ([`close_with_window`]), its editors go to `heir`.
+pub fn window_gone(app: &mut AppCore, gone: WindowId, heir: WindowId) {
+    close_with_window(app, gone);
+    app.workspaces.panels.hand_over(gone, heir);
 }
 
 /// The window that shows `p` (the main window when its window is gone).

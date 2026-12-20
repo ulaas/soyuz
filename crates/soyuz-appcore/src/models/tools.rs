@@ -75,6 +75,7 @@ thread_local! {
     static WAKE: RefCell<Option<Wake>> = const { RefCell::new(None) };
     static SHELF: RefCell<ShelfData> = RefCell::new(ShelfData::default());
     static WINDOW_OPEN: Cell<bool> = const { Cell::new(false) };
+    static CLOSE_WINDOWS: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Queue a tool command (applied at the start of the next frame; a tool window it opens
@@ -189,6 +190,24 @@ pub fn any_window_open() -> bool {
 /// The frontend reports whether a tool window is open (after it opened / closed one).
 pub fn set_window_open(open: bool) {
     WINDOW_OPEN.set(open);
+}
+
+/// Close every tool window: the window that showed them closed (`models::owners`). The
+/// frontend, which keeps them, does it on its next frame ([`take_close_windows`]).
+pub fn close_windows() {
+    if WINDOW_OPEN.get() {
+        CLOSE_WINDOWS.set(true);
+    }
+}
+
+/// [`close_windows`] was asked since the last call.
+pub fn take_close_windows() -> bool {
+    CLOSE_WINDOWS.replace(false)
+}
+
+/// Close the shelf (its items stay on it).
+pub fn close_shelf() {
+    SHELF.with_borrow_mut(|s| s.open = false);
 }
 
 // ---------------------------------------------------------------------------------------

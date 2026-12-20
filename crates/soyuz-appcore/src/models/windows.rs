@@ -7,7 +7,8 @@
 //! the configuration, the terminal sessions and the media player are shared (terminal
 //! sessions belong to a tab or a window, `models::terminal::Owner`; the player shows in
 //! one window, [`player_here`]; the editors, the assistant, the shelf and the tool windows
-//! show in the window that owns them, `models::owners`). The GUI draws each extra window
+//! show in the window that owns them and, the editors apart, close with it,
+//! `models::owners`). The GUI draws each extra window
 //! as a viewport (`ui::workspaces::windows`).
 //!
 //! Routing: mailbox / watcher messages for a pane run in the window holding it
@@ -479,7 +480,13 @@ fn promote(app: &mut AppCore, host: &dyn Host, k: usize) {
     // Its shared terminal sessions are the main window's now.
     app.ui.terminal.rekey_window(w.id, WindowId::MAIN);
     app.workspaces.promoted = Some(w.id);
-    // Its shared panels (editors, assistant…) stay in it: it is the main window now.
+    // The window that goes away is the old main window: its assistant, shelf and tool
+    // windows close with it (not with `panels_follow_window = false`: they belong to
+    // "the main window", which stays). Its editors stay.
+    if app.config.workspace.panels_follow_window {
+        super::owners::close_with_window(app, WindowId::MAIN);
+    }
+    // The shared panels of `w` (editors, assistant…) stay in it: it is the main window now.
     app.workspaces.panels.hand_over(w.id, WindowId::MAIN);
     if app.workspaces.player_window == w.id {
         app.workspaces.player_window = WindowId::MAIN;
@@ -575,8 +582,9 @@ fn close_window(app: &mut AppCore, host: &dyn Host, id: WindowId, merge: bool) {
             dispose_workspace(app, &mut w.ws);
             app.ui.terminal.drop_window(id);
         }
-        // Its shared panels go to the main window (unsaved documents move along).
-        app.workspaces.panels.hand_over(id, WindowId::MAIN);
+        // Its assistant, shelf and tool windows close with it; its editors go to the main
+        // window (unsaved documents move along).
+        super::owners::window_gone(app, id, WindowId::MAIN);
     }
     app.workspaces.geoms.retain(|g| g.id.is_main() || g.id != id);
     if app.workspaces.owner == id || index(app, app.workspaces.owner).is_none() {
@@ -633,7 +641,7 @@ pub fn apply_ops(app: &mut AppCore, host: &dyn Host, screen: &Screen) {
                 }
                 // The window's shared terminal sessions go with its last tab.
                 app.ui.terminal.rekey_window(from, to);
-                app.workspaces.panels.hand_over(from, to);
+                super::owners::window_gone(app, from, to);
                 if app.workspaces.owner == from {
                     app.workspaces.owner = WindowId::MAIN;
                 }
@@ -667,7 +675,7 @@ fn merge_into(app: &mut AppCore, host: &dyn Host, into: WindowId) {
     for mut w in others {
         move_all(&mut w.ws, &mut app.ws);
         app.ui.terminal.rekey_window(w.id, WindowId::MAIN);
-        app.workspaces.panels.hand_over(w.id, WindowId::MAIN);
+        super::owners::window_gone(app, w.id, WindowId::MAIN);
     }
     app.workspaces.owner = WindowId::MAIN;
     app.workspaces.geoms.retain(|g| g.id.is_main());
@@ -1066,7 +1074,8 @@ mod tests {
 
     /// The shared panels (S3c): editors, assistant, shelf and tool windows show in the
     /// window they were opened from, move to a window that invokes them, take keys only
-    /// there, and go to the main window when theirs closes (unsaved documents move along).
+    /// there; when their window closes, the editors go to the main window (unsaved documents
+    /// move along) and the others close with it.
     fn shared_panels_per_window(app: &mut AppCore, host: &crate::host::NullHost, w: WindowId, sub: &std::path::Path) {
         use soyuz_core::config::Action;
 
@@ -1130,12 +1139,21 @@ mod tests {
         assert!(!crate::models::tools::shelf_open());
 
         // A third window with an unsaved document closes: the editors go to the main
-        // window, the document stays (and stays unsaved), nothing is asked.
+        // window, the document stays (and stays unsaved), nothing is asked. Its assistant,
+        // shelf and tool windows close with it: the main window does not change.
         open_location(app, Location::Dir(sub.to_path_buf()));
         apply_ops(app, host, &Screen::default());
         let w3 = app.workspaces.windows.last().unwrap().id;
         with_window(app, w3, |app| crate::editors::execute(app, Action::FocusEditor));
         with_window(app, w3, toggle_ai);
+        with_window(app, w3, |app| crate::models::tools::execute(app, Action::ToggleShelf, host));
+        with_window(app, w3, |_| {
+            crate::models::tools::queue(crate::models::tools::ToolCmd::Treemap(sub.to_path_buf()))
+        });
+        crate::models::tools::take_queue_for(app);
+        crate::models::tools::set_window_open(true); // as the frontend reports it
+        assert!(app.ai.panel.open && crate::models::tools::shelf_open());
+        assert_eq!((owners::owner(app, Panel::Shelf), owners::owner(app, Panel::Tools)), (w3, w3));
         assert_eq!(owners::owner(app, Panel::Editors), w3);
         match &mut app.editors.docs[0].kind {
             crate::editors::DocKind::Text(t) => t.devscript_type("x"),
@@ -1150,7 +1168,19 @@ mod tests {
         assert_eq!(app.workspaces.panels.assistant, WindowId::MAIN);
         assert!(app.editors.open && app.editors.dirty_count() == 1, "the unsaved document moved along");
         crate::editors::close(app, 0, true);
-        crate::ai::state::execute_action(app, Action::ToggleAiPanel, host);
+        assert!(!app.ai.panel.open, "the assistant closed with its window");
+        assert!(!crate::models::tools::shelf_open(), "so did the shelf");
+        assert!(crate::models::tools::take_close_windows(), "and the frontend is asked to close the tool windows");
+        crate::models::tools::set_window_open(false);
+        // A window that shows none of them closes: the main window's own panels stay.
+        toggle_ai(app);
+        open_location(app, Location::Dir(sub.to_path_buf()));
+        apply_ops(app, host, &Screen::default());
+        let w4 = app.workspaces.windows.last().unwrap().id;
+        close(app, w4, false);
+        apply_ops(app, host, &Screen::default());
+        assert!(!exists(app, w4) && app.ai.panel.open && owners::here(app, Panel::Assistant));
+        toggle_ai(app);
         assert!(!app.ai.panel.open);
 
         // The editors back in `w` for the session / promote checks.

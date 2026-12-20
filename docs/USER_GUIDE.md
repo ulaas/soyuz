@@ -55,7 +55,10 @@ of the *Explorer* preset; the command palette always shows the active ones.
   (`[layout] focus_mode_hides`).
 - **Every window is its own.** The sidebar, the status bar, the panels and focus mode
   belong to the window you change them in: hiding the sidebar or entering focus mode in
-  one window, or closing that window, leaves the other windows as they are. A new window
+  one window, or closing that window, leaves the other windows as they are. The assistant,
+  the shelf and the tool windows close with the window that shows them (the conversation
+  and the shelf's items are kept); only the editors move to another window, so unsaved
+  documents are never lost. A new window
   starts with the sidebar and status bar of the window that opened it. When the main
   window closes while others are open, one window stays and shows another window's tabs;
   under tiling window managers and Wayland it keeps its own place, size and maximized

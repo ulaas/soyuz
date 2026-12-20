@@ -90,7 +90,13 @@ pub fn begin_frame(app: &mut SoyuzApp, ctx: &egui::Context) {
     // Config edits, tags and version actions run outside the tools borrow (they touch
     // many modules); the rest open tool windows.
     let cmds = crate::models::tools::apply_model_cmds(&mut app.core, &crate::host::EguiHost::new(ctx), cmds);
+    // The window that showed the tool windows closed: they close with it.
+    let close = crate::models::tools::take_close_windows();
     TOOLS.with_borrow_mut(|t| {
+        if close {
+            let shelf = std::mem::take(&mut t.shelf);
+            *t = Tools { shelf, ..Default::default() };
+        }
         for c in cmds {
             apply(t, app, c);
         }
