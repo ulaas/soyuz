@@ -162,11 +162,15 @@ fn setup_tree(data: &Path) {
     {
         std::fs::write(p, b"x").unwrap();
     }
+    // Not media, and a hidden folder: left out of the gallery's tree.
+    std::fs::write(data.join("sketches").join("notes.txt"), b"x").unwrap();
+    std::fs::create_dir(data.join(".git")).unwrap();
+    std::fs::write(data.join(".git").join("c.png"), b"x").unwrap();
 }
 
-/// The gallery shows the files of every subfolder (`[general] gallery_subfolders`) while
-/// the pane stays on its folder; the other views, and the gallery with the setting off,
-/// show the folder's own items.
+/// The gallery shows the media files of every subfolder (`[general] gallery_subfolders`,
+/// `gallery_media_only`), never hidden ones, while the pane stays on its folder; the other
+/// views, and the gallery with the setting off, show the folder's own items.
 #[test]
 fn tui_gallery_shows_subfolders() {
     match common::relaunch(module_path!(), "tui_gallery_shows_subfolders", setup_tree) {
@@ -184,8 +188,11 @@ fn gallery_subfolders(data: PathBuf) {
     let mut app = common::new_app(common::test_config(), &data);
     let mut t = Terminal::new(TestBackend::new(80, 24)).unwrap();
     let mut io = NullIo::default();
-    let own = ["sketches", "cover.png"].map(str::to_string);
-    until(&mut app, &mut t, &mut io, &[], "the listing", |a, _| listed(a).is_some_and(|n| n == own));
+    // The folder's own items (`.git` among them where a dot does not hide a name).
+    until(&mut app, &mut t, &mut io, &[], "the listing", |a, _| {
+        listed(a).is_some_and(|n| n.contains(&"sketches".to_string()) && n.contains(&"cover.png".to_string()))
+    });
+    let own = listed(&app).unwrap();
 
     until(&mut app, &mut t, &mut io, &[ctrl_shift('5')], "the gallery with subfolders", |a, _| {
         mode(a) == Some(PaneMode::Gallery)
@@ -202,6 +209,15 @@ fn gallery_subfolders(data: PathBuf) {
     until(&mut app, &mut t, &mut io, &[], "the refreshed gallery", |a, _| {
         listed(a).is_some_and(|n| n.contains(&"sketches/c.png".to_string()))
     });
+
+    // Every file, not only media (hidden ones still left out).
+    app.core.config.general.gallery_media_only = false;
+    until(&mut app, &mut t, &mut io, &[], "the gallery with every file", |a, _| {
+        listed(a)
+            .is_some_and(|n| n.contains(&"sketches/notes.txt".to_string()) && !n.iter().any(|x| x.contains(".git")))
+    });
+    app.core.config.general.gallery_media_only = true;
+    until(&mut app, &mut t, &mut io, &[], "media only again", |a, _| listed(a).is_some_and(|n| n.len() == 4));
 
     // Another view: the folder's own items again.
     until(&mut app, &mut t, &mut io, &[ctrl_shift('1')], "the details view", |a, _| {

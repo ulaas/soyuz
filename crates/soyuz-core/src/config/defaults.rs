@@ -80,6 +80,7 @@ impl Default for General {
             date_format: DateFormat::default(),
             default_view: ViewMode::Details,
             gallery_subfolders: true,
+            gallery_media_only: true,
             double_click_speed_ms: 400,
             language: "auto".into(),
             strict_windows_names: false,

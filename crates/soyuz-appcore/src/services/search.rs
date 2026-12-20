@@ -317,11 +317,22 @@ pub fn subtree_query(root: &Path, include_hidden: bool) -> SearchQuery {
     }
 }
 
-/// List every file below `root` into `pane`, which stays on its folder (the gallery view
-/// with `[general] gallery_subfolders`): the flat view's walk, streamed like search
-/// results, with names relative to `root`. `soft`: the pane keeps what it shows until the
-/// walk is complete. The walk ends when the pane starts another listing.
-pub fn attach_subtree(pane: &mut Pane, root: &Path, include_hidden: bool, soft: bool) {
+/// The gallery's walk ([`attach_subtree`]): no hidden files and no hidden folders (not
+/// entered), and with `media_only` only media (`file_class::media_exts`).
+pub fn gallery_query(root: &Path, media_only: bool) -> SearchQuery {
+    let mut q = subtree_query(root, false);
+    if media_only {
+        q.extensions = crate::file_class::media_exts().into_iter().map(str::to_string).collect();
+    }
+    q
+}
+
+/// List the files below `root` into `pane`, which stays on its folder (the gallery view
+/// with `[general] gallery_subfolders`; [`gallery_query`]): the flat view's walk,
+/// streamed like search results, with names relative to `root`. `soft`: the pane keeps
+/// what it shows until the walk is complete. The walk ends when the pane starts another
+/// listing.
+pub fn attach_subtree(pane: &mut Pane, root: &Path, media_only: bool, soft: bool) {
     let id = soyuz_search::next_search_id();
     REG.with_borrow_mut(|r| {
         // One walk per pane.
@@ -333,7 +344,7 @@ pub fn attach_subtree(pane: &mut Pane, root: &Path, include_hidden: bool, soft: 
             !stale
         });
         let wake = r.wake.clone().unwrap_or_else(|| Arc::new(|| {}));
-        match soyuz_search::start(subtree_query(root, include_hidden), r.threads, wake) {
+        match soyuz_search::start(gallery_query(root, media_only), r.threads, wake) {
             Ok(handle) => {
                 r.active.insert(
                     id,

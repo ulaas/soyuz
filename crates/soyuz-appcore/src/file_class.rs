@@ -21,6 +21,40 @@ pub const AUDIO_EXT: &[&str] = &["mp3", "wav", "flac", "ogg", "oga", "opus", "m4
 pub const AUDIO_EXT_FFMPEG: &[&str] =
     &["ape", "mka", "amr", "au", "dsf", "dff", "ac3", "eac3", "dts", "tta", "wv", "mpc", "spx", "caf", "alac"];
 
+/// Still images (any that gets the image glyph; the previews read most of them).
+pub const IMAGE_EXT: &[&str] = &[
+    "png", "jpg", "jpeg", "jfif", "gif", "webp", "bmp", "svg", "ico", "tif", "tiff", "heic", "heif", "avif", "jxl",
+    "qoi", "tga", "exr", "hdr", "raw", "dng", "cr2", "cr3", "nef", "arw", "orf", "raf", "rw2", "psd", "xcf", "ai",
+    "eps", "kra", "sketch", "fig",
+];
+/// 3D models (meshes, CAD solids).
+pub const MODEL_EXT: &[&str] = &[
+    "stl", "obj", "gltf", "glb", "ply", "3mf", "fbx", "dae", "3ds", "blend", "step", "stp", "iges", "igs", "usdz",
+    "usd", "off",
+];
+/// 2D CAD drawings.
+pub const DRAWING_EXT: &[&str] = &["dxf", "dwg", "dwf", "dgn"];
+
+/// Media: the files the gallery's tree lists with `[general] gallery_media_only`
+/// (images, video, audio, 3D models, drawings, PDF), lower-case, no dot.
+pub fn media_exts() -> Vec<&'static str> {
+    let mut v: Vec<&str> = [
+        IMAGE_EXT,
+        VIDEO_EXT,
+        VIDEO_EXT_FFMPEG,
+        AUDIO_EXT,
+        AUDIO_EXT_FFMPEG,
+        &["mid", "midi"],
+        MODEL_EXT,
+        DRAWING_EXT,
+        &["pdf"],
+    ]
+    .concat();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
 /// `ext` (lower-case, no dot) is a video container: the base table, plus the FFmpeg one
 /// when `ffmpeg` (the libraries are loaded).
 pub fn is_video_ext(ext: &str, ffmpeg: bool) -> bool {
@@ -71,9 +105,7 @@ pub fn classify(e: &EntryInfo) -> FileClass {
 
 pub fn classify_ext(ext: &str) -> FileClass {
     match ext {
-        "png" | "jpg" | "jpeg" | "jfif" | "gif" | "webp" | "bmp" | "svg" | "ico" | "tif" | "tiff" | "heic" | "heif"
-        | "avif" | "jxl" | "qoi" | "tga" | "exr" | "hdr" | "raw" | "dng" | "cr2" | "cr3" | "nef" | "arw" | "orf"
-        | "raf" | "rw2" | "psd" | "xcf" | "ai" | "eps" | "kra" | "sketch" | "fig" => FileClass::Image,
+        _ if IMAGE_EXT.contains(&ext) => FileClass::Image,
         // Icons are static: every container the previews may handle gets the video glyph.
         _ if is_video_ext(ext, true) => FileClass::Video,
         "mid" | "midi" => FileClass::Audio,
@@ -91,9 +123,8 @@ pub fn classify_ext(ext: &str) -> FileClass {
         | "wat" | "asm" | "s" | "ipynb" | "lock" | "env" | "editorconfig" | "gitignore" | "dockerfile" => {
             FileClass::Code
         }
-        "stl" | "obj" | "gltf" | "glb" | "ply" | "3mf" | "fbx" | "dae" | "3ds" | "blend" | "step" | "stp" | "iges"
-        | "igs" | "usdz" | "usd" => FileClass::Model3d,
-        "dxf" | "dwg" | "dwf" | "dgn" => FileClass::Cad,
+        _ if MODEL_EXT.contains(&ext) => FileClass::Model3d,
+        _ if DRAWING_EXT.contains(&ext) => FileClass::Cad,
         "cer" | "crt" | "der" | "pem" | "csr" | "p7b" | "p7c" | "p12" | "pfx" | "jks" | "keystore" => FileClass::Cert,
         "pdf" => FileClass::Pdf,
         "doc" | "docx" | "odt" | "rtf" | "pages" | "tex" | "epub" | "mobi" | "azw3" | "djvu" | "xps" => FileClass::Doc,
@@ -128,6 +159,15 @@ mod tests {
         assert_eq!(classify_ext("rs"), FileClass::Code);
         assert_eq!(classify_ext("mxf"), FileClass::Video, "FFmpeg-only containers still get the video glyph");
         assert_eq!(classify_ext("ape"), FileClass::Audio);
+        assert_eq!(classify_ext("glb"), FileClass::Model3d);
+        assert_eq!(classify_ext("dxf"), FileClass::Cad);
+        let media = media_exts();
+        for e in ["png", "cr3", "mp4", "mxf", "mp3", "flac", "ape", "mid", "glb", "off", "dxf", "pdf"] {
+            assert!(media.contains(&e), "{e}");
+        }
+        for e in ["txt", "zip", "rs", "docx"] {
+            assert!(!media.contains(&e), "{e}");
+        }
         assert_eq!(classify_ext("mid"), FileClass::Audio);
         assert_eq!(classify_ext("ts"), FileClass::Code, "never a video by extension");
     }

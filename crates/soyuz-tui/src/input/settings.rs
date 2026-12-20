@@ -372,6 +372,7 @@ fn simple_field(path: &str) -> bool {
             | "general.date_format"
             | "general.default_view"
             | "general.gallery_subfolders"
+            | "general.gallery_media_only"
             | "general.folders_first"
             | "general.open_folders_in"
             | "general.single_click_open"

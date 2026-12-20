@@ -66,9 +66,9 @@ pub fn start_listing(pane: &mut Pane, services: &mut Services, soft: bool) {
                 pane.status = ListingStatus::Loading { since: Instant::now() };
                 services.watcher.watch(pane.id, &path);
             }
-            if let Some(hidden) = pane.subtree {
+            if let Some(media_only) = pane.subtree {
                 // The gallery: the files of every subfolder too.
-                crate::services::search::attach_subtree(pane, &path, hidden, soft);
+                crate::services::search::attach_subtree(pane, &path, media_only, soft);
             } else {
                 let ctl = OpControl::new();
                 pane.ctl = Some(ctl.clone());
@@ -125,24 +125,24 @@ pub fn start_listing(pane: &mut Pane, services: &mut Services, soft: bool) {
 }
 
 /// Does `pane` list its folder with the files of all subfolders? The gallery view of a
-/// local folder with `[general] gallery_subfolders`: `Some(hidden items included)`.
-pub(crate) fn subtree_wanted(config: &soyuz_core::config::Config, show_hidden: bool, pane: &Pane) -> Option<bool> {
+/// local folder with `[general] gallery_subfolders`: `Some(media only)`
+/// (`[general] gallery_media_only`). Hidden items are never listed there.
+pub(crate) fn subtree_wanted(config: &soyuz_core::config::Config, pane: &Pane) -> Option<bool> {
     (config.general.gallery_subfolders
         && pane.view.mode == soyuz_core::ViewMode::Gallery
         && matches!(pane.location, Location::Dir(_)))
-    .then_some(show_hidden)
+    .then_some(config.general.gallery_media_only)
 }
 
 /// Keep every folder pane's listing in step with its view (every frame, all windows): a
-/// pane that entered or left the gallery, or whose gallery must show or hide hidden
-/// items, is listed again, and so is a subfolder listing that a change or a finished job
-/// asked to repeat while it was running.
+/// pane that entered or left the gallery, or whose gallery switched between media only
+/// and every file, is listed again, and so is a subfolder listing that a change or a
+/// finished job asked to repeat while it was running.
 pub fn sync_subtree_listings(app: &mut AppCore) {
-    let show_hidden = app.ui.show_hidden;
     let AppCore { ws, workspaces, services, config, .. } = app;
     let all = std::iter::once(&mut *ws).chain(workspaces.windows.iter_mut().map(|w| &mut w.ws));
     for pane in all.flat_map(|ws| ws.tabs.iter_mut()).flat_map(|t| t.panes.iter_mut()) {
-        let want = subtree_wanted(config, show_hidden, pane);
+        let want = subtree_wanted(config, pane);
         if pane.subtree != want {
             pane.subtree = want;
             // A pane not shown yet lists itself on first show. The others keep what they
@@ -204,7 +204,7 @@ pub fn navigate(app: &mut AppCore, id: PaneId, loc: Location, opts: NavOpts) {
         pane.location = loc.clone();
         pane.typed_location = opts.typed;
         pane.view = view;
-        pane.subtree = subtree_wanted(&app.config, app.ui.show_hidden, pane);
+        pane.subtree = subtree_wanted(&app.config, pane);
         pane.pending_selection.clear();
         pane.collapsed_groups.clear();
         pane.pending_cursor = opts.select.clone().or_else(|| opts.restore.as_ref().and_then(|r| r.cursor.clone()));

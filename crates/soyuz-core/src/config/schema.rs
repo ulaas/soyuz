@@ -119,6 +119,9 @@ pub struct General {
     /// The gallery view also shows the files inside every subfolder, as one wall of
     /// thumbnails (off: only the folder's own items).
     pub gallery_subfolders: bool,
+    /// The gallery's subfolder view lists only media: images, video, audio, 3D models,
+    /// drawings and PDF (off: every file). Hidden files and folders are never listed there.
+    pub gallery_media_only: bool,
     /// Longest gap between the two clicks of a double click (ms).
     pub double_click_speed_ms: u32,
     /// UI language: `"auto"` (the OS display language), `"en-US"` or `"tr-TR"`. Switches live.

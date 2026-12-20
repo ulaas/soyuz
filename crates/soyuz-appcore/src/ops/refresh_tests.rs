@@ -351,10 +351,23 @@ fn subtree_listing_shows_and_follows_the_subfolders() {
     std::fs::write(d.path().join("a.png"), b"1").unwrap();
     std::fs::write(d.path().join("sub").join("b.png"), b"1").unwrap();
     std::fs::write(deep.join("c.png"), b"1").unwrap();
+    // Not media, hidden, or in a hidden folder: never in the gallery.
+    std::fs::write(d.path().join("sub").join("notes.txt"), b"1").unwrap();
+    std::fs::write(d.path().join(".secret.png"), b"1").unwrap();
+    std::fs::create_dir(d.path().join(".cache")).unwrap();
+    std::fs::write(d.path().join(".cache").join("d.png"), b"1").unwrap();
+    #[cfg(windows)]
+    {
+        // A folder with the hidden attribute (no dot) is skipped as well.
+        let h = d.path().join("thumbs");
+        std::fs::create_dir(&h).unwrap();
+        std::fs::write(h.join("e.png"), b"1").unwrap();
+        assert!(std::process::Command::new("attrib").arg("+h").arg(&h).status().unwrap().success());
+    }
 
     let mut s = services();
     let mut p = Pane::new(Location::Dir(d.path().to_path_buf()), ViewState::default());
-    p.subtree = Some(false);
+    p.subtree = Some(true);
     let id = p.id;
     start_listing(&mut p, &mut s, false);
     let mut ws = Workspace::new(Tab::new(p));
@@ -377,7 +390,7 @@ fn subtree_listing_shows_and_follows_the_subfolders() {
     let rel = |p: &Pane| names(p).iter().map(|n| n.replace('\\', "/")).collect::<Vec<_>>();
     assert!(walked(&mut ws, id, |_| true), "the walk never completed");
     let p = ws.find_pane_mut(id).unwrap();
-    assert_eq!(rel(p), ["a.png", "sub/b.png", "sub/deep/c.png"], "files only, folders are not listed");
+    assert_eq!(rel(p), ["a.png", "sub/b.png", "sub/deep/c.png"], "media files only, nothing hidden, no folders");
     assert!(p.entries.iter().all(|e| e.path.is_file()));
 
     // A job that changed something below the folder relists the pane; a pane on a

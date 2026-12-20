@@ -141,7 +141,10 @@ whole project's artwork at a glance, whatever folders it is sorted into. The pan
 the folder (the address bar, *Up* and paste work as usual), each item is named by its file
 name and its tooltip tells the subfolder; sorting by name keeps the subfolders together.
 Folders themselves are not listed there. Changes made in Soyuz show at once; a change made
-by another program inside a subfolder shows after a refresh (`Ctrl+R`). Turn
+by another program inside a subfolder shows after a refresh (`Ctrl+R`). Hidden files and
+hidden folders (and everything in them) are never listed there, and by default only media
+is: images, videos, audio, 3D models, drawings and PDFs (*Settings → Views → Subfolder
+gallery shows media only*, `[general] gallery_media_only = false` for every file). Turn
 *Settings → Views → Gallery shows subfolders* off (`[general] gallery_subfolders`) for a
 gallery of the folder's own items only.
 

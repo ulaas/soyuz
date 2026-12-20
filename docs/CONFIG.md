@@ -119,6 +119,7 @@ written as a list of quoted values is an enumeration: use one of them.
 | `date_format` | string | `"relative"` | relative \| short \| long \| iso \| "%Y-%m-%d %H:%M" |
 | `default_view` | `"details"` \| `"grid"` \| `"list"` \| `"miller"` \| `"gallery"` | `"details"` | View for folders without a remembered view. |
 | `gallery_subfolders` | boolean | `true` | The gallery view also shows the files inside every subfolder, as one wall of thumbnails (off: only the folder's own items). |
+| `gallery_media_only` | boolean | `true` | The gallery's subfolder view lists only media: images, video, audio, 3D models, drawings and PDF (off: every file). Hidden files and folders are never listed there. |
 | `double_click_speed_ms` | integer | `400` | Longest gap between the two clicks of a double click (ms). |
 | `language` | string | `"auto"` | UI language: `"auto"` (the OS display language), `"en-US"` or `"tr-TR"`. Switches live. |
 | `strict_windows_names` | boolean | `false` | Apply Windows file-name rules on every OS (see `validate_name_with`). |

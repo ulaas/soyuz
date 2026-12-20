@@ -274,6 +274,14 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut d.general.gallery_subfolders);
             },
         );
+        r.row_kw(
+            tr!("settings-views-gallery-media-only"),
+            tr!("settings-views-gallery-media-only-desc"),
+            "recursive pictures images video 3d pdf filter",
+            |ui| {
+                ui.add_enabled_ui(d.general.gallery_subfolders, |ui| switch(ui, &mut d.general.gallery_media_only));
+            },
+        );
         r.row(tr!("settings-views-folders-first"), tr!("settings-views-folders-first-desc"), |ui| {
             switch(ui, &mut d.general.folders_first);
         });

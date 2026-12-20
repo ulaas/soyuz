@@ -128,7 +128,7 @@ pub struct Pane {
     /// A soft relist (refresh / rescan) is running; contents stay visible.
     pub refreshing: bool,
     /// The folder is listed with the files of all its subfolders (the gallery view with
-    /// `[general] gallery_subfolders`): `Some(hidden items included)`. Entry names are
+    /// `[general] gallery_subfolders`): `Some(media only)`, hidden items never. Entry names are
     /// then paths below the folder. Kept in step with the view by
     /// `ops::sync_subtree_listings`.
     pub subtree: Option<bool>,
