@@ -294,9 +294,15 @@ fn desktop_entry_with_path(text: &str, exe: &Path) -> String {
 // Paths
 // ---------------------------------------------------------------------------
 
+/// The workspace folder. `cargo run` (the `cargo xtask` alias) sets `CARGO_MANIFEST_DIR`
+/// for the running binary too: that one is read first, because the path baked in at
+/// compile time goes stale when the checkout moves and cargo does not rebuild xtask.
 fn workspace_root() -> PathBuf {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-    manifest.parent().unwrap_or(manifest).to_path_buf()
+    let manifest = env::var_os("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.join("Cargo.toml").is_file())
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+    manifest.parent().map(Path::to_path_buf).unwrap_or(manifest)
 }
 
 /// `CARGO_TARGET_DIR` when set (relative to the workspace), else `<root>/target`.
