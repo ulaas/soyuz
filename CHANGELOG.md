@@ -5,6 +5,16 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.5 (2026-12-20)
+
+### Other features
+
+- feat(app): the gallery's subfolder view shows media only, never hidden items (880d2ea)
+
+### Other
+
+- release: 0.9.4 (gallery shows every subfolder; windows no longer change each other; 3D previews on the GPU) (f2291ec)
+
 ## 0.9.4 (2026-12-20)
 
 ### Other features

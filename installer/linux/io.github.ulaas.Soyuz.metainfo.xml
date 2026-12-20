@@ -87,6 +87,13 @@
   </requires>
 
   <releases>
+    <release version="0.9.5" date="2026-12-20" type="development">
+      <description>
+        <p>The gallery's subfolder view never shows hidden files or hidden folders, and by
+          default lists only media: images, video, audio, 3D models, drawings and PDFs
+          (Settings, Views, to list every file).</p>
+      </description>
+    </release>
     <release version="0.9.4" date="2026-12-20" type="development">
       <description>
         <p>The gallery view shows the pictures of every subfolder as one wall of
