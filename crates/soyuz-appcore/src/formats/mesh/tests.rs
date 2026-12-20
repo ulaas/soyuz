@@ -312,6 +312,31 @@ fn legacy_parse_and_display_copy() {
     let m = parse(&binary_stl(&big), "stl", None, u64::MAX).unwrap();
     assert_eq!(m.total_tris, DISPLAY_TRIS + 500);
     assert!(m.tris.len() <= DISPLAY_TRIS);
+    assert!(!m.tris.is_empty());
+    // A dense surface stays closed: a 300 x 300 grid of quads (180 000 triangles) becomes
+    // a coarser grid that still covers the whole square, not every n-th triangle of it.
+    let n = 300;
+    let at = |x: usize, y: usize| [x as f32, y as f32, 0.0];
+    let sheet: Vec<[[f32; 3]; 3]> = (0..n * n)
+        .flat_map(|i| {
+            let (x, y) = (i % n, i / n);
+            [[at(x, y), at(x + 1, y), at(x + 1, y + 1)], [at(x, y), at(x + 1, y + 1), at(x, y + 1)]]
+        })
+        .collect();
+    let m = parse(&binary_stl(&sheet), "stl", None, u64::MAX).unwrap();
+    assert!(m.tris.len() <= DISPLAY_TRIS && m.tris.len() > DISPLAY_TRIS / 4, "{}", m.tris.len());
+    let area: f32 = m
+        .tris
+        .iter()
+        .map(|t| {
+            let [a, b, c] = t.map(|i| m.positions[i as usize]);
+            let (u, v) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+            let x = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            0.5 * (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt()
+        })
+        .sum();
+    // The square's side is sqrt(2) in unit-sphere units: its area is 2.
+    assert!((1.8..=2.05).contains(&area), "the display copy covers the surface: {area}");
     let cube = parse(&binary_stl(&cube_tris()), "stl", None, 1 << 20).unwrap();
     let mut mesh = gfx::TriList::default();
     project(&cube, View::default(), [100.0, 100.0], 50.0, [1.0; 3], &mut mesh);

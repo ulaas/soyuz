@@ -223,12 +223,14 @@ impl<'c> Builder<'c> {
 }
 
 /// The decimated unit-sphere copy for the preview's turntable painter.
+///
+/// A model over [`super::DISPLAY_TRIS`] is reduced by vertex clustering: the corners
+/// that fall into one cell of a grid become one corner, so the surface stays closed.
+/// (Drawing every n-th triangle instead leaves a cloud of specks.)
 fn display(m: &MeshModel) -> Model {
     let g = &m.geometry;
     let (c, r) = m.frame();
     let z_up = super::default_z_up(m.format);
-    let step = g.tris.len().div_ceil(super::DISPLAY_TRIS).max(1);
-    let mut map = vec![u32::MAX; g.positions.len()];
     let mut out = Model {
         format: m.format.label(),
         colors: g.colors.clone(),
@@ -237,21 +239,112 @@ fn display(m: &MeshModel) -> Model {
         meshes: m.parts.len().max(1),
         ..Model::default()
     };
-    for (t, &part) in g.tris.iter().zip(&g.tri_part).step_by(step) {
-        let mut tri = [0u32; 3];
-        for (k, &i) in t.iter().enumerate() {
-            let slot = &mut map[i as usize];
-            if *slot == u32::MAX {
-                let p = g.positions[i as usize];
-                *slot = out.positions.len() as u32;
-                let q = [(p[0] - c[0]) / r, (p[1] - c[1]) / r, (p[2] - c[2]) / r];
-                // The turntable turns around Y: Z-up files (all but glTF) stand up.
-                out.positions.push(if z_up { [q[0], q[2], -q[1]] } else { q });
-            }
-            tri[k] = *slot;
+    // The turntable turns around Y: Z-up files (all but glTF) stand up.
+    let unit = |p: [f32; 3]| {
+        let q = [(p[0] - c[0]) / r, (p[1] - c[1]) / r, (p[2] - c[2]) / r];
+        if z_up { [q[0], q[2], -q[1]] } else { q }
+    };
+    let budget = super::DISPLAY_TRIS;
+    if g.tris.len() <= budget {
+        let mut map = vec![u32::MAX; g.positions.len()];
+        for (t, &part) in g.tris.iter().zip(&g.tri_part) {
+            let tri = t.map(|i| {
+                let slot = &mut map[i as usize];
+                if *slot == u32::MAX {
+                    *slot = out.positions.len() as u32;
+                    out.positions.push(unit(g.positions[i as usize]));
+                }
+                *slot
+            });
+            out.tris.push(tri);
+            out.tri_color.push(part);
         }
-        out.tris.push(tri);
-        out.tri_color.push(part);
+        return out;
+    }
+
+    // The cell of every corner in a grid with `n` cells along the longest side.
+    let (min, e) = (m.stats.min, m.stats.extent);
+    let longest = e[0].max(e[1]).max(e[2]).max(f32::MIN_POSITIVE);
+    let cells = |n: u32, into: &mut Vec<u64>| {
+        let k = n as f32 / longest;
+        into.clear();
+        into.extend(g.positions.iter().map(|p| {
+            let ax = |a: usize| (((p[a] - min[a]) * k) as u64).min(u64::from(n));
+            ax(0) | ax(1) << 21 | ax(2) << 42
+        }));
+    };
+    // Triangles left by that grid (an upper bound: equal ones are counted apiece).
+    let left = |cell: &[u64]| {
+        g.tris
+            .iter()
+            .filter(|t| {
+                let [a, b, c] = t.map(|i| cell[i as usize]);
+                a != b && b != c && a != c
+            })
+            .count()
+    };
+    // The finest grid within the budget.
+    let mut cell = Vec::with_capacity(g.positions.len());
+    let (mut lo, mut hi) = (8u32, 4096u32);
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        cells(mid, &mut cell);
+        if left(&cell) <= budget { lo = mid } else { hi = mid - 1 }
+    }
+    cells(lo, &mut cell);
+
+    let mut slot_of: HashMap<u64, u32> = HashMap::new();
+    let mut sums: Vec<([f64; 3], u32)> = Vec::new();
+    let slots: Vec<u32> = cell
+        .iter()
+        .zip(&g.positions)
+        .map(|(&k, p)| {
+            let s = *slot_of.entry(k).or_insert_with(|| {
+                sums.push(([0.0; 3], 0));
+                sums.len() as u32 - 1
+            });
+            let (sum, n) = &mut sums[s as usize];
+            for a in 0..3 {
+                sum[a] += f64::from(p[a]);
+            }
+            *n += 1;
+            s
+        })
+        .collect();
+    // Each cell's corner: the middle of the corners it replaces.
+    out.positions = sums
+        .iter()
+        .map(|(s, n)| {
+            let n = f64::from((*n).max(1));
+            unit([(s[0] / n) as f32, (s[1] / n) as f32, (s[2] / n) as f32])
+        })
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    for (t, &part) in g.tris.iter().zip(&g.tri_part) {
+        let tri = t.map(|i| slots[i as usize]);
+        if tri[0] == tri[1] || tri[1] == tri[2] || tri[0] == tri[2] {
+            continue;
+        }
+        let mut key = tri;
+        key.sort_unstable();
+        if seen.insert(key) {
+            out.tris.push(tri);
+            out.tri_color.push(part);
+        }
+    }
+    // Triangles far smaller than any cell (a long thin strip of them): nothing a grid
+    // can keep, so every n-th one is shown.
+    if out.tris.len() < budget / 16 {
+        out.positions.clear();
+        out.tris.clear();
+        out.tri_color.clear();
+        let step = g.tris.len().div_ceil(budget).max(1);
+        for (t, &part) in g.tris.iter().zip(&g.tri_part).step_by(step) {
+            let at = out.positions.len() as u32;
+            out.positions.extend(t.map(|i| unit(g.positions[i as usize])));
+            out.tris.push([at, at + 1, at + 2]);
+            out.tri_color.push(part);
+        }
     }
     out
 }
