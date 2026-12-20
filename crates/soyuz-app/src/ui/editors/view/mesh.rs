@@ -9,10 +9,12 @@
 //!   wheel zooms, a double click resets; the keys are the core's (`KeyContext::Viewer`).
 //!   The axes gizmo follows `show_axes`; the sidebar (`S`) lists the statistics, the parts
 //!   with their colours and the reader's warnings.
-//! * [`preview`] keeps the preview pane's turntable painter (painter's algorithm over the
-//!   model's decimated display copy, spinning with `[preview] model_turntable`): small
-//!   panes and Quick Look need no offscreen targets of their own, and it looks the same
-//!   on every backend.
+//! * [`preview`] draws the preview pane and Quick Look. Quick Look draws every triangle
+//!   on the GPU like the viewer tab, under the same `[viewers.mesh_view]` rules
+//!   (`renderer`, `gpu_max_triangles`, `msaa`, `display`, `up_axis`; [`set_quick_look`]).
+//!   The preview pane, and Quick Look where the GPU path is not used, keep the turntable
+//!   painter (painter's algorithm over the model's reduced display copy, spinning with
+//!   `[preview] model_turntable`): small panes need no offscreen targets of their own.
 
 use egui::{Align2, Color32, CornerRadius, Id, PointerButton, Rect, Sense, Shape, Stroke, Ui, UiBuilder, pos2, vec2};
 use soyuz_core::config::MeshDisplay;
@@ -315,7 +317,55 @@ struct PreviewState {
     touched: f64,
 }
 
-/// The preview pane (`interactive`: Quick Look): the turntable painter.
+/// Quick Look hands the `[viewers.mesh_view]` settings to [`preview`] (once a frame,
+/// before it draws).
+pub fn set_quick_look(ctx: &egui::Context, cfg: &soyuz_core::config::ViewersMesh) {
+    ctx.data_mut(|d| d.insert_temp(Id::unique("soyuz.mesh.quicklook"), cfg.clone()));
+}
+
+/// Quick Look's GPU drawing of every triangle of `model`. `false`: not drawn (no wgpu
+/// renderer, `renderer = "cpu"`, past `gpu_max_triangles`, or the vertex data is still
+/// being built), the turntable painter draws its reduced copy instead.
+fn quick_look_gpu(ui: &Ui, rect: Rect, model: &MeshModel, view: View, id: Id, p: &Palette) -> bool {
+    use soyuz_core::config::{MeshRenderer, UpAxis, ViewersMesh};
+    let Some(cfg) = ui.data(|d| d.get_temp::<ViewersMesh>(Id::unique("soyuz.mesh.quicklook"))) else { return false };
+    let wanted = match cfg.renderer {
+        MeshRenderer::Cpu => false,
+        MeshRenderer::Gpu => true,
+        MeshRenderer::Auto => model.stats.triangles as u64 <= cfg.gpu_max_triangles_clamped(),
+    };
+    if !wanted || !mesh_gpu::available() {
+        return false;
+    }
+    let Some(bytes) = mesh_gpu::mesh_bytes(model, ui.ctx()) else {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        return false;
+    };
+    let z_up = !crate::formats::mesh::fixed_y_up(model.format) && cfg.up_axis == UpAxis::Z;
+    let cam = Camera { yaw: view.yaw, pitch: view.pitch, zoom: view.zoom, pan: [0.0; 2], z_up };
+    let (center, radius) = model.frame();
+    let ppp = ui.ctx().pixels_per_point();
+    let size = [(rect.width() * ppp).round() as u32, (rect.height() * ppp).round() as u32];
+    let fr = cam.frame(center, radius, rect.width() / rect.height().max(1.0));
+    let u = mesh_gpu::Uniforms {
+        view: fr.view,
+        proj: fr.proj,
+        tint: tint(p),
+        wire: wire(p, cfg.display),
+        mode: match cfg.display {
+            MeshDisplay::Shaded => 0,
+            MeshDisplay::Wireframe => 1,
+            MeshDisplay::Both => 2,
+        },
+        line_px: (0.6 * ppp).max(0.6),
+    };
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    mesh_gpu::paint(&painter, rect, id.with("mesh.quicklook").value(), bytes, size, cfg.msaa_samples(), u);
+    true
+}
+
+/// The preview pane (`interactive`: Quick Look, on the GPU when it can): the turntable
+/// painter.
 pub fn preview(ui: &mut Ui, rect: Rect, model: &MeshModel, id: Id, p: &Palette, interactive: bool) {
     backdrop(ui, rect, p);
     let now = ui.input(|i| i.time);
@@ -347,22 +397,24 @@ pub fn preview(ui: &mut Ui, rect: Rect, model: &MeshModel, id: Id, p: &Palette, 
     }
     ui.data_mut(|d| d.insert_temp(id, st));
 
-    let radius = rect.width().min(rect.height()) * 0.36;
-    let center = rect.center() - vec2(0.0, rect.height() * 0.02);
-    // Soft ground shadow: stacked ellipses fading outwards.
-    let sc = center + vec2(0.0, radius * 0.95);
-    for k in 0..6 {
-        let f = 1.0 - k as f32 * 0.12;
-        ui.painter().add(Shape::ellipse_filled(
-            sc,
-            vec2(radius * 0.75, radius * 0.1) * f * 1.25,
-            Color32::from_black_alpha(if p.dark { 22 } else { 12 }),
-        ));
+    if !(interactive && quick_look_gpu(ui, rect, model, st.view, id, p)) {
+        let radius = rect.width().min(rect.height()) * 0.36;
+        let center = rect.center() - vec2(0.0, rect.height() * 0.02);
+        // Soft ground shadow: stacked ellipses fading outwards.
+        let sc = center + vec2(0.0, radius * 0.95);
+        for k in 0..6 {
+            let f = 1.0 - k as f32 * 0.12;
+            ui.painter().add(Shape::ellipse_filled(
+                sc,
+                vec2(radius * 0.75, radius * 0.1) * f * 1.25,
+                Color32::from_black_alpha(if p.dark { 22 } else { 12 }),
+            ));
+        }
+        let tint = to_f(p.accent).map(|a| 0.75 + 0.25 * a);
+        let mut mesh = crate::ui::gfx::MeshSink(egui::epaint::Mesh::default());
+        crate::formats::mesh::project(&model.display, st.view, [center.x, center.y], radius, tint, &mut mesh);
+        ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).add(Shape::mesh(mesh.0));
     }
-    let tint = to_f(p.accent).map(|a| 0.75 + 0.25 * a);
-    let mut mesh = crate::ui::gfx::MeshSink(egui::epaint::Mesh::default());
-    crate::formats::mesh::project(&model.display, st.view, [center.x, center.y], radius, tint, &mut mesh);
-    ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).add(Shape::mesh(mesh.0));
     let hint = if interactive { tr!("views-rich-model-hint-full") } else { tr!("views-rich-model-hint") };
     ui.painter().text(
         rect.left_bottom() + vec2(12.0, -12.0),

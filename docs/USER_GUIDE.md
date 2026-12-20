@@ -352,7 +352,10 @@ after asking. Your files stay as they are, but those operations can no longer be
   - **Fonts** (ttf, otf, ttc, woff, woff2): a specimen, the character set and a glyph grid.
   - **3D models** (glTF / GLB, STL, OBJ, PLY, 3MF, OFF, FBX): a shaded quick render; drag to rotate, scroll to
     zoom in Quick Look, double-click to reset. Models spin slowly unless reduced motion or
-    `model_turntable = false`.
+    `model_turntable = false`. Quick Look draws every triangle on the GPU, like the 3D
+    viewer and under its settings (`[viewers.mesh_view]`: `renderer`, `gpu_max_triangles`,
+    `msaa`, `display`, `up_axis`); the preview pane, and Quick Look without the GPU, show a
+    reduced copy of models over 80 000 triangles.
     FBX files, binary or text, show their meshes placed by the scene's models, with the
     materials' diffuse colours; animation, textures and skinning are not shown.
     The grid and gallery views show models (a 3MF's own picture when it carries one) as a

@@ -638,7 +638,7 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 
 ## `[viewers.mesh_view]`
 
-`[viewers.mesh_view]`: the 3D viewer.
+`[viewers.mesh_view]`: the 3D viewer, and 3D models in Quick Look.
 
 | Key | Type | Default | Description |
 |---|---|---|---|

@@ -348,6 +348,8 @@ fn show_open(ctx: &egui::Context, app: &mut SoyuzApp, v: &mut View, player: bool
         );
         let mut child = ui.new_child(UiBuilder::new().max_rect(body));
         child.set_clip_rect(body);
+        // 3D models are drawn like the viewer tab draws them (`[viewers.mesh_view]`).
+        crate::ui::editors::view::mesh::set_quick_look(child.ctx(), &app.core.config.viewers.mesh_view);
         let media = if settled_video {
             st.entry.as_ref().zip(st.loaded.as_ref()).and_then(|(e, l)| video::Media::of(e, l))
         } else {

@@ -88,7 +88,7 @@ pub enum ViewerLinks {
     Off,
 }
 
-/// `[viewers.mesh_view]`: the 3D viewer.
+/// `[viewers.mesh_view]`: the 3D viewer, and 3D models in Quick Look.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ViewersMesh {
