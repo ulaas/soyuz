@@ -678,6 +678,12 @@ sets the decoder and encoder threads of the media tools too.
 All from the palette or the context menu:
 
 - **Disk usage treemap** — where the space went; click to zoom in, sidebar lists the largest items.
+  Below the scanned folder it skips system mounts (`/proc`, `/sys`, `/dev`, `/run`, tmpfs,
+  automount points), network shares and other drives (removable media, `/mnt`, `/media`,
+  `/run/media`), so analyzing `/` measures your system disk only; the status line says
+  how many folders were left out. **Settings → Search → Analyze disk usage**
+  (`[search.disk_usage]`) turns each off, adds *Stay on one filesystem* (`du -x`) and
+  lists folders never measured (default `/proc`, `/sys`, `/dev`, `/run`, `/.snapshots`).
 - **Ask in plain words** — type `?` in the command palette and say what to do with files
   ("? move the PDFs here into Documents", "? zip last month's screenshots"). The assistant
   looks around and proposes each operation as a plan card in its panel: nothing runs until

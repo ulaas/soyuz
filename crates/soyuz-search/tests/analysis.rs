@@ -9,6 +9,7 @@ use std::time::{Duration, SystemTime};
 use soyuz_core::OpControl;
 use soyuz_search::{
     CompareResult, DupeEvent, SizeEvent, TreeNode, compare_dirs, find_duplicates, folder_sizes, size_tree,
+    size_tree_skipping,
 };
 
 fn write(root: &Path, rel: &str, data: &[u8]) {
@@ -134,6 +135,21 @@ fn size_tree_totals_and_folding() {
     cancelled.cancel();
     assert!(size_tree(t.path(), 2, &cancelled).unwrap_err().is_cancel());
     assert!(size_tree(&t.path().join("missing"), 2, &ctl).is_err());
+}
+
+#[test]
+fn size_tree_skips_listed_folders() {
+    let t = tempfile::tempdir().unwrap();
+    write(t.path(), "keep/a", &[1u8; 1000]);
+    write(t.path(), "mnt/usb/huge", &[1u8; 50_000]);
+    write(t.path(), "deep/proc/x", &[1u8; 7000]);
+    let skip = [t.path().join("mnt/usb"), t.path().join("deep/proc")].into_iter().collect();
+    let tree = size_tree_skipping(t.path(), 3, &OpControl::default(), &skip).unwrap();
+    assert_eq!((tree.bytes, tree.files), (1000, 1));
+    // The scanned folder itself is measured even when listed.
+    let usb = [t.path().join("mnt/usb")].into_iter().collect();
+    let tree = size_tree_skipping(&t.path().join("mnt/usb"), 3, &OpControl::default(), &usb).unwrap();
+    assert_eq!(tree.bytes, 50_000);
 }
 
 fn dupes(roots: Vec<PathBuf>, min: u64) -> (Vec<Vec<PathBuf>>, u64, u64) {

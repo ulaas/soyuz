@@ -32,7 +32,7 @@ use crate::models::tools::{ToolCmd, queue};
 use crate::ops::fileops::FileOpCmd;
 use crate::ops::fileops::names::show_path;
 use diff::{Diff, Mark};
-use scan::{ScanMsg, Tree};
+use scan::{ScanMsg, SkipSet, Tree};
 
 /// The legend's colour buckets: the GUI's `class_color` groups (documents, PDFs, sheets,
 /// slides and text are one "Documents" colour; fonts, links and the rest "Other").
@@ -190,6 +190,12 @@ impl TreemapItem {
 /// The disk usage treemap of one folder.
 pub struct TreemapModel {
     root: PathBuf,
+    /// What a scan leaves out (`[search.disk_usage]`).
+    rules: soyuz_core::config::DiskUsage,
+    /// The folders the running scan leaves out (drill-ins reuse them).
+    skip: SkipSet,
+    /// How many of them exist (the status line).
+    skipped: usize,
     pub tree: Tree,
     /// The level shown.
     pub current: usize,
@@ -228,13 +234,16 @@ impl Drop for TreemapModel {
 }
 
 impl TreemapModel {
-    /// The treemap of `root`; the scan starts at once (`wake` redraws the frontend as
-    /// results come in).
-    pub fn new(root: PathBuf, wake: Wake) -> Self {
+    /// The treemap of `root`; the scan starts at once, leaving out what `rules` skips
+    /// (`wake` redraws the frontend as results come in).
+    pub fn new(root: PathBuf, rules: soyuz_core::config::DiskUsage, wake: Wake) -> Self {
         let (tx, rx) = unbounded();
         let mut m = TreemapModel {
             tree: Tree::new(&root),
             root,
+            rules,
+            skip: SkipSet::default(),
+            skipped: 0,
             current: 0,
             tx,
             rx,
@@ -320,6 +329,8 @@ impl TreemapModel {
         self.errors = 0;
         self.failed = None;
         self.finished_in = None;
+        self.skip = SkipSet::default();
+        self.skipped = 0;
         self.sub_ctl = OpControl::new();
         if let Some(d) = self.diff.take() {
             let show = d.show;
@@ -328,7 +339,7 @@ impl TreemapModel {
             self.diff = Some(fresh);
         }
         let ctl = OpControl::new();
-        scan::start_scan(self.root.clone(), self.tx.clone(), ctl.clone(), self.wake.clone());
+        scan::start_scan(self.root.clone(), self.rules.clone(), self.tx.clone(), ctl.clone(), self.wake.clone());
         self.scanning = Some(Scanning { ctl, started: Instant::now(), total: 0, done: 0, current: PathBuf::new() });
     }
 
@@ -348,7 +359,9 @@ impl TreemapModel {
         }
         for msg in self.rx.try_iter() {
             match msg {
-                ScanMsg::Begin { files, dirs } => {
+                ScanMsg::Begin { files, dirs, skip, skipped } => {
+                    self.skip = skip;
+                    self.skipped = skipped;
                     for f in files {
                         self.tree.add_child(0, f);
                     }
@@ -411,7 +424,7 @@ impl TreemapModel {
         if shallow && !n.loading {
             let path = n.path.clone();
             self.tree.nodes[id].loading = true;
-            scan::scan_subtree(path, self.tx.clone(), self.sub_ctl.clone(), self.wake.clone());
+            scan::scan_subtree(path, self.skip.clone(), self.tx.clone(), self.sub_ctl.clone(), self.wake.clone());
         }
         self.current = id;
         self.selected = None;
@@ -620,11 +633,15 @@ impl TreemapModel {
             Status::Failed(tr!("tools-treemap-failed", error = e))
         } else if let Some(secs) = self.finished_in {
             let secs = soyuz_core::locale::format_decimal(f64::from(secs), 1);
-            Status::Done(if self.errors > 0 {
+            let mut text = if self.errors > 0 {
                 tr!("tools-treemap-scanned-errors", secs = secs, errors = self.errors)
             } else {
                 tr!("tools-treemap-scanned", secs = secs)
-            })
+            };
+            if self.skipped > 0 {
+                text = format!("{text} · {}", tr!("tools-treemap-skipped", count = self.skipped));
+            }
+            Status::Done(text)
         } else {
             Status::Idle
         }
@@ -679,7 +696,7 @@ mod tests {
         std::fs::create_dir_all(root.join("b").join("c")).unwrap();
         std::fs::write(root.join("b").join("x.bin"), vec![0u8; 1000]).unwrap();
         std::fs::write(root.join("b").join("c").join("y.bin"), vec![0u8; 1000]).unwrap();
-        let mut m = TreemapModel::new(root.clone(), crate::host::no_wake());
+        let mut m = TreemapModel::new(root.clone(), Default::default(), crate::host::no_wake());
         wait(&mut m);
         assert!(!m.is_scanning());
         assert!(matches!(m.status(SizeStyle::Binary), Status::Done(_)));
@@ -738,7 +755,8 @@ mod tests {
         write(&b.join("sub").join("edited.bin"), 1500, false);
         write(&a.join("new").join("x.bin"), 500, false);
         write(&b.join("gone.bin"), 10, false);
-        let mut m = TreemapModel::new(a.clone(), crate::host::no_wake()).with_diff(b.clone(), false);
+        let mut m =
+            TreemapModel::new(a.clone(), Default::default(), crate::host::no_wake()).with_diff(b.clone(), false);
         assert_eq!(m.diff_other(), Some(b.as_path()));
         wait(&mut m);
         let id = |m: &TreemapModel, p: &Path| m.tree.find(p).unwrap();

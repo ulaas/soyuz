@@ -109,13 +109,17 @@ fn apply(t: &mut Tools, app: &mut SoyuzApp, c: ToolCmd) {
     match c {
         ToolCmd::Treemap(path) => match &mut t.treemap {
             Some(w) if w.root_path() == path.as_path() && w.diff_other().is_none() => w.open = true,
-            _ => t.treemap = Some(treemap::TreemapWindow::new(path)),
+            _ => {
+                let rules = app.core.config.search.disk_usage.clone();
+                t.treemap = Some(treemap::TreemapWindow::new(path, rules));
+            }
         },
         ToolCmd::TreemapDiff(path, other) => match &mut t.treemap {
             Some(w) if w.root_path() == path.as_path() && w.diff_other() == Some(other.as_path()) => w.open = true,
             _ => {
                 let by_content = app.core.config.sync.treemap_diff_content;
-                t.treemap = Some(treemap::TreemapWindow::new_diff(path, other, by_content));
+                let rules = app.core.config.search.disk_usage.clone();
+                t.treemap = Some(treemap::TreemapWindow::new_diff(path, other, by_content, rules));
             }
         },
         ToolCmd::Compare(l, r) => {

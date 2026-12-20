@@ -25,7 +25,7 @@ pub use compare::{CompareResult, compare_dirs};
 pub use dupes::{DupeEvent, find_duplicates};
 pub use matcher::{FuzzyScorer, fuzzy_score};
 pub use query::{ContentPatternSpec, SavedSearch, SearchQuery};
-pub use sizes::{SizeEvent, TreeNode, folder_sizes, size_tree};
+pub use sizes::{SizeEvent, TreeNode, folder_sizes, size_tree, size_tree_skipping};
 
 /// One content hit inside a file.
 #[derive(Clone, Debug)]

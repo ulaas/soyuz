@@ -119,13 +119,14 @@ pub struct TreemapWindow {
 }
 
 impl TreemapWindow {
-    pub fn new(root: PathBuf) -> Self {
-        Self::with_model(TreemapModel::new(root, super::wake()))
+    /// The treemap of `root`, leaving out what `rules` skips (`[search.disk_usage]`).
+    pub fn new(root: PathBuf, rules: soyuz_core::config::DiskUsage) -> Self {
+        Self::with_model(TreemapModel::new(root, rules, super::wake()))
     }
 
     /// Compare as treemap: `root` coloured by its differences from `other`.
-    pub fn new_diff(root: PathBuf, other: PathBuf, by_content: bool) -> Self {
-        Self::with_model(TreemapModel::new(root, super::wake()).with_diff(other, by_content))
+    pub fn new_diff(root: PathBuf, other: PathBuf, by_content: bool, rules: soyuz_core::config::DiskUsage) -> Self {
+        Self::with_model(TreemapModel::new(root, rules, super::wake()).with_diff(other, by_content))
     }
 
     fn with_model(model: TreemapModel) -> Self {

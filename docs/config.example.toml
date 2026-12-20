@@ -275,6 +275,14 @@ respect_gitignore = false
 content_max_mib = 8
 document_text = true             # content search and the index also read PDF text (files up to [preview] max_document_mib)
 
+[search.disk_usage]              # Analyze disk usage: what a scan skips below the scanned folder
+skip_system_mounts = true        # /proc, /sys, /dev, /run, tmpfs, overlay / squashfs images, automount points
+skip_network_mounts = true       # NFS, SMB, SSHFS and other network shares
+skip_drive_mounts = true         # removable media and drives mounted under /mnt, /media, /run/media
+one_filesystem = false           # skip every mount of another device, like du -x (btrfs subvolumes stay)
+exclude = ["/proc", "/sys", "/dev", "/run", "/.snapshots"]
+                                 # folders never measured (absolute paths, ~ = home; exact match)
+
 [search.index]                   # background index (SQLite + FTS5): instant search + smart folders
 enabled = false
 roots = ["~"]                    # folders to index

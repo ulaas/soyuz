@@ -327,45 +327,48 @@ pub(crate) fn parse_mountinfo(text: &str) -> Vec<MountInfo> {
     out
 }
 
+/// Kernel, memory-image and plumbing filesystems: never user-visible volumes.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const PSEUDO_FS: &[&str] = &[
+    "proc",
+    "sysfs",
+    "cgroup",
+    "cgroup2",
+    "devpts",
+    "devtmpfs",
+    "securityfs",
+    "debugfs",
+    "tracefs",
+    "pstore",
+    "bpf",
+    "mqueue",
+    "hugetlbfs",
+    "configfs",
+    "fusectl",
+    "autofs",
+    "binfmt_misc",
+    "efivarfs",
+    "nsfs",
+    "ramfs",
+    "rpc_pipefs",
+    "selinuxfs",
+    "squashfs",
+    "fuse.gvfsd-fuse",
+    "fuse.portal",
+    "fuse.snapfuse",
+    "nfsd",
+    "overlay",
+    "zram",
+];
+
 /// Filesystems that are never user-visible volumes.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn is_pseudo_mount(m: &MountInfo) -> bool {
-    const PSEUDO: &[&str] = &[
-        "proc",
-        "sysfs",
-        "cgroup",
-        "cgroup2",
-        "devpts",
-        "devtmpfs",
-        "securityfs",
-        "debugfs",
-        "tracefs",
-        "pstore",
-        "bpf",
-        "mqueue",
-        "hugetlbfs",
-        "configfs",
-        "fusectl",
-        "autofs",
-        "binfmt_misc",
-        "efivarfs",
-        "nsfs",
-        "ramfs",
-        "rpc_pipefs",
-        "selinuxfs",
-        "squashfs",
-        "fuse.gvfsd-fuse",
-        "fuse.portal",
-        "fuse.snapfuse",
-        "nfsd",
-        "overlay",
-        "zram",
-    ];
     let mount = m.mount.to_string_lossy();
     if m.mount == Path::new("/") {
         return false;
     }
-    if PSEUDO.contains(&m.fstype.as_str()) {
+    if PSEUDO_FS.contains(&m.fstype.as_str()) {
         return true;
     }
     if m.fstype == "tmpfs" || m.fstype == "ramfs" {
@@ -950,6 +953,90 @@ pub(crate) fn may_hang(fstype: &str, source: &str, mount: &Path) -> bool {
     fstype.starts_with("fuse") || kind_for(fstype, source, mount) == VolumeKind::Network
 }
 
+/// What [`skipped_mounts`] leaves out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MountSkip {
+    /// Kernel and memory filesystems (proc, sysfs, devtmpfs, tmpfs, overlay, squashfs,
+    /// automount points, …) and anything mounted under `/proc`, `/sys`, `/dev`, `/run`.
+    pub system: bool,
+    /// Network shares (NFS, SMB, SSHFS, …).
+    pub network: bool,
+    /// Removable and optical media, and anything mounted under `/mnt`, `/media`,
+    /// `/run/media`.
+    pub drives: bool,
+    /// Every mount of another device than the one holding the root (`du -x`); bind
+    /// mounts and btrfs subvolumes of the same filesystem share its device and stay.
+    pub other_devices: bool,
+}
+
+/// Mount points strictly below `root` that a disk usage scan should not enter, spelled
+/// under `root` as given (so they compare equal to the paths a walk from `root` sees).
+/// Reads the mount table (call it off the UI thread). Linux only; elsewhere empty.
+pub fn skipped_mounts(root: &Path, skip: MountSkip) -> Vec<PathBuf> {
+    #[cfg(target_os = "linux")]
+    {
+        if skip == MountSkip::default() {
+            return Vec::new();
+        }
+        let canon = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        let mounts = imp::mounts();
+        skipped_mounts_in(&canon, &mounts, skip, &|m| {
+            m.source.starts_with("/dev/") && imp::block_removable(Path::new(&m.source))
+        })
+        .into_iter()
+        .filter_map(|p| p.strip_prefix(&canon).ok().map(|rel| root.join(rel)))
+        .collect()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (root, skip);
+        Vec::new()
+    }
+}
+
+/// [`skipped_mounts`] over a parsed mount table; `root` is canonical, `removable` asks
+/// sysfs about a mount's block device.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn skipped_mounts_in(
+    root: &Path,
+    mounts: &[MountInfo],
+    skip: MountSkip,
+    removable: &dyn Fn(&MountInfo) -> bool,
+) -> Vec<PathBuf> {
+    let root_dev = mount_for(root, mounts).map(|m| (m.major, m.minor));
+    let under = |m: &Path, base: &str| m == Path::new(base) || m.starts_with(base);
+    // Stacked mounts on one point (a systemd automount with the real filesystem on top):
+    // the topmost one decides, so a mounted `/boot` counts while an idle automount point
+    // is skipped (entering it would mount the drive).
+    let topmost = |i: usize, m: &MountInfo| !mounts[i + 1..].iter().any(|n| n.mount == m.mount);
+    let mut out: Vec<PathBuf> = mounts
+        .iter()
+        .enumerate()
+        .filter(|&(i, m)| topmost(i, m))
+        .map(|(_, m)| m)
+        .filter(|m| m.mount != root && m.mount.starts_with(root))
+        .filter(|m| {
+            let path = m.mount.as_path();
+            let kind = kind_for(&m.fstype, &m.source, path);
+            let system = PSEUDO_FS.contains(&m.fstype.as_str())
+                || m.fstype == "tmpfs"
+                || (["/proc", "/sys", "/dev", "/run"].iter().any(|b| under(path, b))
+                    && !path.starts_with("/run/media"));
+            let drive = matches!(kind, VolumeKind::Removable | VolumeKind::Optical)
+                || ["/mnt", "/media", "/run/media"].iter().any(|b| under(path, b))
+                || removable(m);
+            (skip.system && system)
+                || (skip.network && kind == VolumeKind::Network)
+                || (skip.drives && drive)
+                || (skip.other_devices && root_dev.is_some_and(|d| d != (m.major, m.minor)))
+        })
+        .map(|m| m.mount.clone())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// Mount points of every filesystem backed by a block device (`/dev/…` source), hidden
 /// ones included (e.g. Timeshift's `/run/timeshift/…/backup`). Never a network mount, so
 /// looking inside them cannot hang.
@@ -1116,6 +1203,61 @@ mod tests {
 43 22 7:3 / /snap/core/123 ro,nodev shared:230 - squashfs /dev/loop3 ro
 44 22 8:3 / /home rw,relatime shared:2 - btrfs /dev/sda3 rw,space_cache
 ";
+
+    /// Fedora-like: btrfs `/` and `/home` subvolumes, kernel mounts, an automount point
+    /// and its drive under `/mnt`, a USB stick, an NFS share, `/tmp` in RAM.
+    const DISK_USAGE: &str = "\
+1 0 0:35 /root / rw,relatime - btrfs /dev/nvme0n1p3 rw
+2 1 0:35 /home /home rw,relatime - btrfs /dev/nvme0n1p3 rw
+3 1 0:5 / /dev rw,nosuid - devtmpfs devtmpfs rw
+4 1 0:22 / /proc rw - proc proc rw
+5 1 0:21 / /sys rw - sysfs sysfs rw
+6 1 0:25 / /run rw - tmpfs tmpfs rw
+7 1 0:40 / /tmp rw - tmpfs tmpfs rw
+14 1 0:51 / /boot rw - autofs systemd-1 rw
+8 14 259:1 / /boot rw - ext4 /dev/nvme0n1p2 rw
+15 1 0:52 / /efi rw - autofs systemd-1 rw
+9 1 0:50 / /mnt/data rw - autofs systemd-1 rw
+10 9 8:17 / /mnt/data rw - ext4 /dev/sdb1 rw
+11 6 8:33 / /run/media/u/STICK rw - vfat /dev/sdc1 rw
+12 1 0:60 / /srv/nas rw - nfs4 nas:/export rw
+13 1 7:3 / /var/lib/snapd/snap/core/1 ro - squashfs /dev/loop3 ro
+";
+
+    #[test]
+    fn disk_usage_skips_system_network_and_drive_mounts() {
+        let all = parse_mountinfo(DISK_USAGE);
+        let none = |_: &MountInfo| false;
+        let p = |v: &[&str]| v.iter().map(PathBuf::from).collect::<Vec<_>>();
+        let defaults = MountSkip { system: true, network: true, drives: true, other_devices: false };
+        assert_eq!(
+            skipped_mounts_in(Path::new("/"), &all, defaults, &none),
+            p(&[
+                "/dev",
+                "/efi",
+                "/mnt/data",
+                "/proc",
+                "/run",
+                "/run/media/u/STICK",
+                "/srv/nas",
+                "/sys",
+                "/tmp",
+                "/var/lib/snapd/snap/core/1"
+            ]),
+            "the btrfs /home subvolume and the automounted /boot partition are measured; an idle automount is not entered"
+        );
+        let x = MountSkip { other_devices: true, ..MountSkip::default() };
+        let skipped = skipped_mounts_in(Path::new("/"), &all, x, &none);
+        assert!(skipped.contains(&PathBuf::from("/boot")), "du -x leaves other partitions out");
+        assert!(!skipped.contains(&PathBuf::from("/home")), "but not subvolumes of the same filesystem");
+        // The scanned folder itself is never skipped, only mounts below it.
+        assert!(skipped_mounts_in(Path::new("/mnt/data"), &all, defaults, &none).is_empty());
+        assert!(skipped_mounts_in(Path::new("/"), &all, MountSkip::default(), &none).is_empty());
+        // A removable disk mounted somewhere else (sysfs says so).
+        let usb = |m: &MountInfo| m.source == "/dev/nvme0n1p2";
+        let drives = MountSkip { drives: true, ..MountSkip::default() };
+        assert!(skipped_mounts_in(Path::new("/"), &all, drives, &usb).contains(&PathBuf::from("/boot")));
+    }
 
     #[test]
     fn mountinfo_parsing_and_filtering() {

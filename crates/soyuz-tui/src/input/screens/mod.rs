@@ -98,7 +98,8 @@ pub fn open_treemap(app: &mut App, root: PathBuf) {
         reveal(app);
         return;
     }
-    let st = treemap::State::new(root, app.host.wake());
+    let rules = app.core.config.search.disk_usage.clone();
+    let st = treemap::State::new(root, rules, app.host.wake());
     install(app, Screen::Treemap(Box::new(st)));
 }
 
@@ -113,7 +114,8 @@ pub fn open_treemap_diff(app: &mut App, root: PathBuf, other: PathBuf) {
         return;
     }
     let by_content = app.core.config.sync.treemap_diff_content;
-    let st = treemap::State::new_diff(root, other, by_content, app.host.wake());
+    let rules = app.core.config.search.disk_usage.clone();
+    let st = treemap::State::new_diff(root, other, by_content, rules, app.host.wake());
     install(app, Screen::Treemap(Box::new(st)));
 }
 

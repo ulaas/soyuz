@@ -104,6 +104,7 @@ tools-treemap-scanning = Taranıyor: { $done } / { $total } klasör · şu ana k
 tools-treemap-failed = Bu klasör taranamıyor: { $error }
 tools-treemap-scanned = { $secs } sn'de tarandı
 tools-treemap-scanned-errors = { $secs } sn'de tarandı · { $errors } klasör okunamadı
+tools-treemap-skipped = { $count } klasör atlandı (diğer sürücüler, sistem klasörleri)
 tools-treemap-legend-folders = Klasörler
 tools-treemap-legend-images = Resimler
 tools-treemap-legend-video = Video

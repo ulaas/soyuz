@@ -78,13 +78,19 @@ impl std::fmt::Debug for State {
 
 impl State {
     /// The treemap of `root`; its scan starts now.
-    pub fn new(root: PathBuf, wake: Wake) -> State {
-        State::with_model(TreemapModel::new(root, wake))
+    pub fn new(root: PathBuf, rules: soyuz_core::config::DiskUsage, wake: Wake) -> State {
+        State::with_model(TreemapModel::new(root, rules, wake))
     }
 
     /// Compare as treemap: `root` coloured by its differences from `other`.
-    pub fn new_diff(root: PathBuf, other: PathBuf, by_content: bool, wake: Wake) -> State {
-        State::with_model(TreemapModel::new(root, wake).with_diff(other, by_content))
+    pub fn new_diff(
+        root: PathBuf,
+        other: PathBuf,
+        by_content: bool,
+        rules: soyuz_core::config::DiskUsage,
+        wake: Wake,
+    ) -> State {
+        State::with_model(TreemapModel::new(root, rules, wake).with_diff(other, by_content))
     }
 
     fn with_model(model: TreemapModel) -> State {
@@ -457,7 +463,11 @@ mod tests {
 
     #[test]
     fn arrows_move_to_the_nearest_tile_in_that_direction() {
-        let mut st = State::new(std::env::temp_dir().join("soyuz-no-such-treemap"), soyuz_appcore::host::no_wake());
+        let mut st = State::new(
+            std::env::temp_dir().join("soyuz-no-such-treemap"),
+            Default::default(),
+            soyuz_appcore::host::no_wake(),
+        );
         st.model.cancel();
         //  1 | 2
         //  --+--

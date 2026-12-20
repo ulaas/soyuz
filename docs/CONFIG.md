@@ -54,6 +54,7 @@ written as a list of quoted values is an enumeration: use one of them.
 - [`[search]`](#search)
 - [`[[search.saved]]`](#searchsaved)
 - [`[search.index]`](#searchindex)
+- [`[search.disk_usage]`](#searchdisk_usage)
 - [`[preview]`](#preview)
 - [`[media]`](#media)
 - [`[editor]`](#editor)
@@ -516,6 +517,18 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `smart_refresh_secs` | integer | `2` | Smart folders refresh at most this often while the index changes (seconds). |
 | `use_for_search` | boolean | `true` | Searches use the index when it covers the folder (off = always walk the disk). |
 | `rescan_interval_secs` | integer | `600` | When a root can't be watched for changes (Linux: the inotify watch limit `fs.inotify.max_user_watches` is used up), re-check its folders this often instead (seconds; only folders whose modification time changed are re-read). |
+
+## `[search.disk_usage]`
+
+`[search.disk_usage]`: what Analyze disk usage leaves out when it scans a folder. Mounts and paths are only skipped below the scanned folder: analyzing `/mnt/usb` itself still measures that drive.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `skip_system_mounts` | boolean | `true` | Skip kernel and memory filesystems mounted below the scanned folder (`/proc`, `/sys`, `/dev`, `/run`, tmpfs, overlay and squashfs images, automount points). |
+| `skip_network_mounts` | boolean | `true` | Skip network shares mounted below the scanned folder (NFS, SMB, SSHFS, …). |
+| `skip_drive_mounts` | boolean | `true` | Skip other drives mounted below the scanned folder: removable media and anything mounted under `/mnt`, `/media` or `/run/media`. |
+| `one_filesystem` | boolean | `false` | Stay on the scanned folder's filesystem: skip every mount of another device, like `du -x` (btrfs subvolumes of the same filesystem are still measured). |
+| `exclude` | array of strings | `["/proc", "/sys", "/dev", "/run", "/.snapshots"]` | Folders never measured: absolute paths (`/proc`, `~/.cache`); `~` is the home folder. Matched exactly, so a folder of the same name elsewhere is still measured. |
 
 ## `[preview]`
 

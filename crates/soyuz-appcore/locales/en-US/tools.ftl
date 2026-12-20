@@ -127,6 +127,11 @@ tools-treemap-failed = Can't scan this folder: { $error }
 # $secs: formatted seconds.
 tools-treemap-scanned = Scanned in { $secs } s
 tools-treemap-scanned-errors = Scanned in { $secs } s · { $errors } folders could not be read
+# $count: folders left out ([search.disk_usage]: other drives, system and network mounts, excluded folders).
+tools-treemap-skipped = { $count ->
+    [one] 1 folder skipped (other drive or system folder)
+   *[other] { $count } folders skipped (other drives, system folders)
+}
 tools-treemap-legend-folders = Folders
 tools-treemap-legend-images = Images
 tools-treemap-legend-video = Video

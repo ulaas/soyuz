@@ -211,13 +211,25 @@ impl TreeNode {
 /// children. Unreadable subfolders are skipped; an unreadable root is an error; a cancel
 /// returns `Err(Interrupted)`.
 pub fn size_tree(root: &Path, max_depth: usize, ctl: &OpControl) -> FsResult<TreeNode> {
+    size_tree_skipping(root, max_depth, ctl, &HashSet::new())
+}
+
+/// [`size_tree`] that never enters the folders in `skip` (mount points and excluded
+/// folders, spelled as the walk from `root` sees them); they count for nothing. `root`
+/// itself is measured even when listed.
+pub fn size_tree_skipping(
+    root: &Path,
+    max_depth: usize,
+    ctl: &OpControl,
+    skip: &HashSet<PathBuf>,
+) -> FsResult<TreeNode> {
     let md = std::fs::symlink_metadata(root).map_err(|e| FsError::from_io("size_tree", Some(root), &e))?;
     if !md.is_dir() {
         let bytes = if md.is_file() { md.len() } else { 0 };
         return Ok(TreeNode { path: root.to_path_buf(), bytes, files: 1, children: Vec::new() });
     }
     let seen = Mutex::default();
-    dir_node(root, 0, max_depth, ctl, &seen)
+    dir_node(root, 0, max_depth, ctl, &seen, skip)
 }
 
 fn dir_node(
@@ -226,6 +238,7 @@ fn dir_node(
     max_depth: usize,
     ctl: &OpControl,
     seen: &Mutex<HashSet<(u64, u64)>>,
+    skip: &HashSet<PathBuf>,
 ) -> FsResult<TreeNode> {
     ctl.checkpoint()?;
     let keep = depth < max_depth;
@@ -239,7 +252,10 @@ fn dir_node(
         let Ok(ent) = ent else { continue };
         let Ok(ft) = ent.file_type() else { continue };
         if ft.is_dir() {
-            subdirs.push(ent.path());
+            let p = ent.path();
+            if !skip.contains(&p) {
+                subdirs.push(p);
+            }
             continue;
         }
         let size = match ent.metadata() {
@@ -258,7 +274,7 @@ fn dir_node(
         }
     }
     let subs: Vec<FsResult<TreeNode>> =
-        subdirs.par_iter().map(|p| dir_node(p, depth + 1, max_depth, ctl, seen)).collect();
+        subdirs.par_iter().map(|p| dir_node(p, depth + 1, max_depth, ctl, seen, skip)).collect();
     for r in subs {
         match r {
             Ok(n) => {

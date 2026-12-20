@@ -1159,6 +1159,30 @@ pub struct Search {
     pub saved: Vec<SavedSearchEntry>,
     /// Background index: `[search.index]`.
     pub index: SearchIndex,
+    /// Analyze disk usage (the treemap): `[search.disk_usage]`.
+    pub disk_usage: DiskUsage,
+}
+
+/// `[search.disk_usage]`: what Analyze disk usage leaves out when it scans a folder.
+/// Mounts and paths are only skipped below the scanned folder: analyzing `/mnt/usb`
+/// itself still measures that drive.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiskUsage {
+    /// Skip kernel and memory filesystems mounted below the scanned folder (`/proc`,
+    /// `/sys`, `/dev`, `/run`, tmpfs, overlay and squashfs images, automount points).
+    pub skip_system_mounts: bool,
+    /// Skip network shares mounted below the scanned folder (NFS, SMB, SSHFS, …).
+    pub skip_network_mounts: bool,
+    /// Skip other drives mounted below the scanned folder: removable media and anything
+    /// mounted under `/mnt`, `/media` or `/run/media`.
+    pub skip_drive_mounts: bool,
+    /// Stay on the scanned folder's filesystem: skip every mount of another device, like
+    /// `du -x` (btrfs subvolumes of the same filesystem are still measured).
+    pub one_filesystem: bool,
+    /// Folders never measured: absolute paths (`/proc`, `~/.cache`); `~` is the home
+    /// folder. Matched exactly, so a folder of the same name elsewhere is still measured.
+    pub exclude: Vec<String>,
 }
 
 /// `[search.index]`: the optional background file index (SQLite + FTS5) that makes

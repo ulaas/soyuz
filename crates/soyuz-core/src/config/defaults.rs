@@ -372,6 +372,19 @@ impl Default for Search {
             document_text: true,
             saved: Vec::new(),
             index: SearchIndex::default(),
+            disk_usage: DiskUsage::default(),
+        }
+    }
+}
+
+impl Default for DiskUsage {
+    fn default() -> Self {
+        DiskUsage {
+            skip_system_mounts: true,
+            skip_network_mounts: true,
+            skip_drive_mounts: true,
+            one_filesystem: false,
+            exclude: ["/proc", "/sys", "/dev", "/run", "/.snapshots"].iter().map(|s| s.to_string()).collect(),
         }
     }
 }

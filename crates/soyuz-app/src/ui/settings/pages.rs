@@ -2390,6 +2390,7 @@ pub fn preview(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         }
     });
     any |= crate::ui::smart_settings::index_group(ui, q, d);
+    any |= disk_usage_group(ui, q, ctx, d);
     any |= group(ui, q, ctx, "Git", |r| {
         r.row_kw(tr!("settings-git-status-column"), tr!("settings-git-status-column-desc"), "vcs", |ui| {
             switch(ui, &mut d.git.status_column);
@@ -2399,6 +2400,48 @@ pub fn preview(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         });
     });
     any
+}
+
+/// `[search.disk_usage]`: what Analyze disk usage leaves out below the scanned folder.
+fn disk_usage_group(ui: &mut Ui, q: &str, ctx: &str, d: &mut soyuz_core::config::Config) -> bool {
+    let du = &mut d.search.disk_usage;
+    group(ui, q, ctx, tr!("settings-disk-usage"), |r| {
+        r.row_kw(
+            tr!("settings-disk-usage-system"),
+            tr!("settings-disk-usage-system-desc"),
+            "treemap analyze disk usage proc sys dev run tmpfs mounts skip",
+            |ui| {
+                switch(ui, &mut du.skip_system_mounts);
+            },
+        );
+        r.row_kw(
+            tr!("settings-disk-usage-network"),
+            tr!("settings-disk-usage-network-desc"),
+            "treemap analyze disk usage nfs smb sshfs share mounts skip",
+            |ui| {
+                switch(ui, &mut du.skip_network_mounts);
+            },
+        );
+        r.row_kw(
+            tr!("settings-disk-usage-drives"),
+            tr!("settings-disk-usage-drives-desc"),
+            "treemap analyze disk usage mnt media usb removable drives mounts skip",
+            |ui| {
+                switch(ui, &mut du.skip_drive_mounts);
+            },
+        );
+        r.adv().row_kw(
+            tr!("settings-disk-usage-one-fs"),
+            tr!("settings-disk-usage-one-fs-desc"),
+            "treemap analyze disk usage du -x one file system partition device",
+            |ui| {
+                switch(ui, &mut du.one_filesystem);
+            },
+        );
+        r.adv().block(tr!("settings-disk-usage-exclude"), tr!("settings-disk-usage-exclude-desc"), |ui| {
+            lines_editor(ui, "disk_usage_exclude", &mut du.exclude, 3);
+        });
+    })
 }
 
 /// `[pdf]`: the built-in PDF viewer (F4 on a PDF).

@@ -4,11 +4,13 @@
 //! Moved from the GUI's `ui/tools/treemap/scan.rs` (Phase T7); [`Tree::generation`] lets a
 //! frontend cache a layout until the tree changes.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crossbeam_channel::Sender;
 use soyuz_core::OpControl;
+use soyuz_core::config::DiskUsage;
 use soyuz_search::TreeNode;
 
 use crate::file_class::{FileClass, classify_ext};
@@ -259,12 +261,61 @@ impl Tree {
     }
 }
 
+/// Folders a scan never enters (`[search.disk_usage]`), spelled as the walk sees them.
+pub type SkipSet = Arc<HashSet<PathBuf>>;
+
+/// `~` / `~/x` → the home folder.
+fn expand_home(s: &str) -> PathBuf {
+    if s == "~" {
+        soyuz_fs::home()
+    } else if let Some(rest) = s.strip_prefix("~/").or_else(|| s.strip_prefix("~\\")) {
+        soyuz_fs::home().join(rest)
+    } else {
+        PathBuf::from(s)
+    }
+}
+
+/// The folders a scan of `root` leaves out: the mounts `rules` skips below it, and the
+/// excluded paths below it. Reads the mount table: call it on a worker.
+pub fn skip_set(root: &Path, rules: &DiskUsage) -> HashSet<PathBuf> {
+    let mounts = soyuz_fs::MountSkip {
+        system: rules.skip_system_mounts,
+        network: rules.skip_network_mounts,
+        drives: rules.skip_drive_mounts,
+        other_devices: rules.one_filesystem,
+    };
+    let mut out: HashSet<PathBuf> = soyuz_fs::skipped_mounts(root, mounts).into_iter().collect();
+    let canon = std::fs::canonicalize(root).ok();
+    for e in rules.exclude.iter().map(|e| e.trim()).filter(|e| !e.is_empty()) {
+        let p = expand_home(e);
+        if !p.is_absolute() {
+            continue;
+        }
+        let rel = p.strip_prefix(root).ok().or_else(|| canon.as_deref().and_then(|c| p.strip_prefix(c).ok()));
+        if let Some(rel) = rel.filter(|r| !r.as_os_str().is_empty()) {
+            out.insert(root.join(rel));
+        }
+    }
+    out
+}
+
+/// How many folders of `skip` really are below `root` and not inside another skipped one
+/// (what the status line reports).
+fn skipped_count(skip: &HashSet<PathBuf>) -> usize {
+    skip.iter()
+        .filter(|p| !p.ancestors().skip(1).any(|a| skip.contains(a)) && std::fs::symlink_metadata(p).is_ok())
+        .count()
+}
+
 /// Worker → window messages.
 pub enum ScanMsg {
-    /// Files directly in the root and the number of subfolders to measure.
+    /// Files directly in the root, the number of subfolders to measure, and the folders
+    /// left out (`skipped` of them exist).
     Begin {
         files: Vec<SubTree>,
         dirs: usize,
+        skip: SkipSet,
+        skipped: usize,
     },
     Child(SubTree),
     Progress {
@@ -281,9 +332,17 @@ pub enum ScanMsg {
     },
 }
 
-/// Scan `root` progressively on a worker.
-pub fn start_scan(root: PathBuf, tx: Sender<ScanMsg>, ctl: Arc<OpControl>, wake: Arc<dyn Fn() + Send + Sync>) {
+/// Scan `root` progressively on a worker, leaving out what `rules` skips.
+pub fn start_scan(
+    root: PathBuf,
+    rules: DiskUsage,
+    tx: Sender<ScanMsg>,
+    ctl: Arc<OpControl>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+) {
     let spawned = std::thread::Builder::new().name("soyuz-treemap".into()).spawn(move || {
+        let skip: SkipSet = Arc::new(skip_set(&root, &rules));
+        let skipped = skipped_count(&skip);
         let rd = match std::fs::read_dir(&root) {
             Ok(rd) => rd,
             Err(e) => {
@@ -297,14 +356,17 @@ pub fn start_scan(root: PathBuf, tx: Sender<ScanMsg>, ctl: Arc<OpControl>, wake:
         for ent in rd.flatten() {
             let Ok(ft) = ent.file_type() else { continue };
             if ft.is_dir() {
-                dirs.push(ent.path());
+                let p = ent.path();
+                if !skip.contains(&p) {
+                    dirs.push(p);
+                }
             } else if ft.is_file() {
                 let size = ent.metadata().map(|m| m.len()).unwrap_or(0);
                 files.push(SubTree::file(ent.path(), size));
             }
         }
         dirs.sort();
-        let _ = tx.send(ScanMsg::Begin { files, dirs: dirs.len() });
+        let _ = tx.send(ScanMsg::Begin { files, dirs: dirs.len(), skip: skip.clone(), skipped });
         wake();
         let mut errors = 0u32;
         for (i, d) in dirs.into_iter().enumerate() {
@@ -312,7 +374,7 @@ pub fn start_scan(root: PathBuf, tx: Sender<ScanMsg>, ctl: Arc<OpControl>, wake:
                 return;
             }
             let _ = tx.send(ScanMsg::Progress { done: i, current: d.clone() });
-            match soyuz_search::size_tree(&d, DEPTH, &ctl) {
+            match soyuz_search::size_tree_skipping(&d, DEPTH, &ctl, &skip) {
                 Ok(t) => {
                     if tx.send(ScanMsg::Child(convert(t))).is_err() {
                         return;
@@ -338,10 +400,17 @@ pub fn start_scan(root: PathBuf, tx: Sender<ScanMsg>, ctl: Arc<OpControl>, wake:
     }
 }
 
-/// Measure one folder deeper (drill-in beyond the initial depth).
-pub fn scan_subtree(path: PathBuf, tx: Sender<ScanMsg>, ctl: Arc<OpControl>, wake: Arc<dyn Fn() + Send + Sync>) {
+/// Measure one folder deeper (drill-in beyond the initial depth), leaving out `skip`.
+pub fn scan_subtree(
+    path: PathBuf,
+    skip: SkipSet,
+    tx: Sender<ScanMsg>,
+    ctl: Arc<OpControl>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+) {
     let _ = std::thread::Builder::new().name("soyuz-treemap-sub".into()).spawn(move || {
-        let result = soyuz_search::size_tree(&path, DEPTH, &ctl).map(convert).map_err(|e| e.to_string());
+        let result =
+            soyuz_search::size_tree_skipping(&path, DEPTH, &ctl, &skip).map(convert).map_err(|e| e.to_string());
         if !ctl.is_cancelled() {
             let _ = tx.send(ScanMsg::Subtree { path, result });
         }
@@ -388,6 +457,27 @@ mod tests {
         assert_eq!(t.nodes[0].files, 2);
         // Children now tie at 100; the order stays stable and valid.
         assert_eq!(t.nodes[0].children.len(), 2);
+    }
+
+    #[test]
+    fn skip_set_maps_excludes_below_the_root() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(t.path().join("a/cache")).unwrap();
+        let rules = DiskUsage {
+            skip_system_mounts: false,
+            skip_network_mounts: false,
+            skip_drive_mounts: false,
+            one_filesystem: false,
+            exclude: vec![
+                t.path().join("a/cache").to_string_lossy().into_owned(),
+                t.path().to_string_lossy().into_owned(),
+                "relative/ignored".into(),
+                "/elsewhere".into(),
+            ],
+        };
+        let skip = skip_set(t.path(), &rules);
+        assert_eq!(skip, [t.path().join("a/cache")].into_iter().collect(), "the root itself is never skipped");
+        assert_eq!(skipped_count(&skip), 1);
     }
 
     #[test]
