@@ -5,6 +5,16 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.6 (2026-12-20)
+
+### Other features
+
+- feat(app): Analyze disk usage skips system mounts, network shares and other drives (55154e0)
+
+### Other
+
+- release: 0.9.5 (the gallery's subfolder view shows media only, never hidden items) (2732dfe)
+
 ## 0.9.5 (2026-12-20)
 
 ### Other features

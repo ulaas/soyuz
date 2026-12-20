@@ -87,6 +87,14 @@
   </requires>
 
   <releases>
+    <release version="0.9.6" date="2026-12-20" type="development">
+      <description>
+        <p>Analyze disk usage no longer walks into system folders (/proc, /sys, /dev, /run,
+          tmpfs), network shares or other drives mounted under /mnt, /media or /run/media,
+          so analyzing / measures the system disk only (Settings, Search, Analyze disk
+          usage, to change what is skipped).</p>
+      </description>
+    </release>
     <release version="0.9.5" date="2026-12-20" type="development">
       <description>
         <p>The gallery's subfolder view never shows hidden files or hidden folders, and by
