@@ -371,6 +371,7 @@ fn simple_field(path: &str) -> bool {
             | "general.size_style"
             | "general.date_format"
             | "general.default_view"
+            | "general.gallery_subfolders"
             | "general.folders_first"
             | "general.open_folders_in"
             | "general.single_click_open"

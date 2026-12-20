@@ -266,6 +266,14 @@ pub fn views(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
         r.row(tr!("settings-views-default-view"), tr!("settings-views-default-view-desc"), |ui| {
             choice(ui, "default_view", &mut d.general.default_view, &modes(), 160.0);
         });
+        r.row_kw(
+            tr!("settings-views-gallery-subfolders"),
+            tr!("settings-views-gallery-subfolders-desc"),
+            "recursive flat artwork pictures",
+            |ui| {
+                switch(ui, &mut d.general.gallery_subfolders);
+            },
+        );
         r.row(tr!("settings-views-folders-first"), tr!("settings-views-folders-first-desc"), |ui| {
             switch(ui, &mut d.general.folders_first);
         });

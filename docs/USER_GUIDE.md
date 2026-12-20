@@ -125,6 +125,15 @@ Views: `Ctrl+Shift+1…5` for details, grid, list, Miller columns and gallery. E
 remembers its view, sort and columns; *View → Apply to all folders* makes it the default.
 `Ctrl+Alt+=` / `Ctrl+Alt+-` (or `Ctrl`+wheel) change icon size in grid and gallery.
 
+The gallery shows the files of every subfolder too, as one wall of large thumbnails: a
+whole project's artwork at a glance, whatever folders it is sorted into. The pane stays on
+the folder (the address bar, *Up* and paste work as usual), each item is named by its file
+name and its tooltip tells the subfolder; sorting by name keeps the subfolders together.
+Folders themselves are not listed there. Changes made in Soyuz show at once; a change made
+by another program inside a subfolder shows after a refresh (`Ctrl+R`). Turn
+*Settings → Views → Gallery shows subfolders* off (`[general] gallery_subfolders`) for a
+gallery of the folder's own items only.
+
 ## Selecting and acting on files
 
 Click, `Shift`+click and `Ctrl`+click select; drag on empty space for a rubber band;

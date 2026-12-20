@@ -154,3 +154,70 @@ fn grid(data: PathBuf) {
     app.finish();
     common::ok();
 }
+
+fn setup_tree(data: &Path) {
+    std::fs::create_dir_all(data.join("sketches").join("old")).unwrap();
+    for p in
+        [data.join("cover.png"), data.join("sketches").join("a.png"), data.join("sketches").join("old").join("b.png")]
+    {
+        std::fs::write(p, b"x").unwrap();
+    }
+}
+
+/// The gallery shows the files of every subfolder (`[general] gallery_subfolders`) while
+/// the pane stays on its folder; the other views, and the gallery with the setting off,
+/// show the folder's own items.
+#[test]
+fn tui_gallery_shows_subfolders() {
+    match common::relaunch(module_path!(), "tui_gallery_shows_subfolders", setup_tree) {
+        Run::Child(data) => gallery_subfolders(data),
+        Run::Parent(_) => {}
+    }
+}
+
+fn gallery_subfolders(data: PathBuf) {
+    /// The names listed in the focused pane once its listing is complete.
+    fn listed(a: &App) -> Option<Vec<String>> {
+        let p = a.core.ws.pane();
+        p.accepts_patches().then(|| p.entries.iter().map(|e| e.name.replace('\\', "/")).collect())
+    }
+    let mut app = common::new_app(common::test_config(), &data);
+    let mut t = Terminal::new(TestBackend::new(80, 24)).unwrap();
+    let mut io = NullIo::default();
+    let own = ["sketches", "cover.png"].map(str::to_string);
+    until(&mut app, &mut t, &mut io, &[], "the listing", |a, _| listed(a).is_some_and(|n| n == own));
+
+    until(&mut app, &mut t, &mut io, &[ctrl_shift('5')], "the gallery with subfolders", |a, _| {
+        mode(a) == Some(PaneMode::Gallery)
+            && listed(a).is_some_and(|n| n == ["cover.png", "sketches/a.png", "sketches/old/b.png"])
+    });
+    assert_eq!(app.core.ws.pane().location, soyuz_core::Location::Dir(data.clone()), "the pane stays on its folder");
+    // A cell shows the file name, not the path below the folder.
+    let names: Vec<String> = pane(&app).unwrap().rows().map(|r| r.name.clone()).collect();
+    assert_eq!(names, ["cover.png", "a.png", "b.png"]);
+
+    // A file added in a subfolder shows after a refresh.
+    std::fs::write(data.join("sketches").join("c.png"), b"x").unwrap();
+    soyuz_appcore::ops::refresh(&mut app.core);
+    until(&mut app, &mut t, &mut io, &[], "the refreshed gallery", |a, _| {
+        listed(a).is_some_and(|n| n.contains(&"sketches/c.png".to_string()))
+    });
+
+    // Another view: the folder's own items again.
+    until(&mut app, &mut t, &mut io, &[ctrl_shift('1')], "the details view", |a, _| {
+        listed(a).is_some_and(|n| n == own)
+    });
+
+    // The setting off: a gallery of the folder's own items.
+    app.core.config.general.gallery_subfolders = false;
+    until(&mut app, &mut t, &mut io, &[ctrl_shift('5')], "the plain gallery", |a, _| {
+        mode(a) == Some(PaneMode::Gallery) && a.core.ws.pane().subtree.is_none() && listed(a).is_some_and(|n| n == own)
+    });
+    // …and on again, without leaving the view.
+    app.core.config.general.gallery_subfolders = true;
+    until(&mut app, &mut t, &mut io, &[], "the gallery with subfolders again", |a, _| {
+        listed(a).is_some_and(|n| n.len() == 4)
+    });
+    app.finish();
+    common::ok();
+}

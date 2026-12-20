@@ -553,6 +553,9 @@ impl RowCx<'_> {
         let general = &self.config.general;
         let kind = RowKind::of(e);
         let name = if general.show_extensions || kind == RowKind::Dir { e.name.as_str() } else { e.stem() };
+        // The gallery's subfolder listing names an item by its path below the folder: the
+        // cell shows the file name.
+        let name = if self.pane.subtree.is_some() { soyuz_appcore::ops::fileops::rename::leaf(name) } else { name };
         let class = classify(e);
         let tag_color = match kind {
             RowKind::Dir => match folder_colors::folder_color(&e.path) {

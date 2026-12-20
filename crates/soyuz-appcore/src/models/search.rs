@@ -273,13 +273,7 @@ pub fn toggle_flat_view(app: &mut AppCore) {
         app.ui.toasts.push(Toast::info(tr!("views-search-flat-needs-folder")));
         return;
     };
-    let query = soyuz_search::SearchQuery {
-        roots: vec![root.clone()],
-        include_hidden: app.ui.show_hidden,
-        respect_gitignore: false,
-        kinds: Some(soyuz_core::EntryKindSet::FILE | soyuz_core::EntryKindSet::SYMLINK),
-        ..Default::default()
-    };
+    let query = svc::subtree_query(&root, app.ui.show_hidden);
     let title = tr!("views-search-flat-title", folder = soyuz_core::entry::display_name(&root));
     let id = run_query(app, query, title);
     app.ui.search.flat.insert(id);

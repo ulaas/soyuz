@@ -58,8 +58,6 @@ pub fn start_listing(pane: &mut Pane, services: &mut Services, soft: bool) {
     pane.generation += 1;
     match pane.location.clone() {
         Location::Dir(path) => {
-            let ctl = OpControl::new();
-            pane.ctl = Some(ctl.clone());
             let soft = soft && matches!(pane.status, ListingStatus::Ready);
             if soft {
                 pane.refreshing = true;
@@ -68,7 +66,14 @@ pub fn start_listing(pane: &mut Pane, services: &mut Services, soft: bool) {
                 pane.status = ListingStatus::Loading { since: Instant::now() };
                 services.watcher.watch(pane.id, &path);
             }
-            services.lister.list(pane.id, pane.generation, &path, ctl, soft);
+            if let Some(hidden) = pane.subtree {
+                // The gallery: the files of every subfolder too.
+                crate::services::search::attach_subtree(pane, &path, hidden, soft);
+            } else {
+                let ctl = OpControl::new();
+                pane.ctl = Some(ctl.clone());
+                services.lister.list(pane.id, pane.generation, &path, ctl, soft);
+            }
         }
         Location::Remote(uri) => {
             // Listed on the lister pool through `services::remote` (cached; a soft
@@ -115,6 +120,39 @@ pub fn start_listing(pane: &mut Pane, services: &mut Services, soft: bool) {
             pane.clear_listing();
             pane.status = ListingStatus::Virtual;
             services.watcher.unwatch(pane.id);
+        }
+    }
+}
+
+/// Does `pane` list its folder with the files of all subfolders? The gallery view of a
+/// local folder with `[general] gallery_subfolders`: `Some(hidden items included)`.
+pub(crate) fn subtree_wanted(config: &soyuz_core::config::Config, show_hidden: bool, pane: &Pane) -> Option<bool> {
+    (config.general.gallery_subfolders
+        && pane.view.mode == soyuz_core::ViewMode::Gallery
+        && matches!(pane.location, Location::Dir(_)))
+    .then_some(show_hidden)
+}
+
+/// Keep every folder pane's listing in step with its view (every frame, all windows): a
+/// pane that entered or left the gallery, or whose gallery must show or hide hidden
+/// items, is listed again, and so is a subfolder listing that a change or a finished job
+/// asked to repeat while it was running.
+pub fn sync_subtree_listings(app: &mut AppCore) {
+    let show_hidden = app.ui.show_hidden;
+    let AppCore { ws, workspaces, services, config, .. } = app;
+    let all = std::iter::once(&mut *ws).chain(workspaces.windows.iter_mut().map(|w| &mut w.ws));
+    for pane in all.flat_map(|ws| ws.tabs.iter_mut()).flat_map(|t| t.panes.iter_mut()) {
+        let want = subtree_wanted(config, show_hidden, pane);
+        if pane.subtree != want {
+            pane.subtree = want;
+            // A pane not shown yet lists itself on first show. The others keep what they
+            // show, cursor and selection included, until the new listing is complete.
+            if pane.generation > 0 {
+                start_listing(pane, services, true);
+            }
+        } else if want.is_some() && pane.relist_pending && !pane.is_loading() && !pane.refreshing {
+            pane.relist_pending = false;
+            start_listing(pane, services, true);
         }
     }
 }
@@ -166,6 +204,7 @@ pub fn navigate(app: &mut AppCore, id: PaneId, loc: Location, opts: NavOpts) {
         pane.location = loc.clone();
         pane.typed_location = opts.typed;
         pane.view = view;
+        pane.subtree = subtree_wanted(&app.config, app.ui.show_hidden, pane);
         pane.pending_selection.clear();
         pane.collapsed_groups.clear();
         pane.pending_cursor = opts.select.clone().or_else(|| opts.restore.as_ref().and_then(|r| r.cursor.clone()));
@@ -715,6 +754,12 @@ fn on_watch(app: &mut AppCore, id: PaneId, kind: WatchKind) {
 /// Apply one watcher event to a pane showing a directory.
 pub(crate) fn watch_pane(pane: &mut Pane, services: &mut Services, kind: WatchKind) {
     let Location::Dir(dir) = pane.location.clone() else { return };
+    if pane.subtree.is_some() && !matches!(kind, WatchKind::Lost) {
+        // Names are paths below the folder here: nothing to patch in place, walk again
+        // (after the running walk, if any).
+        relist_for_job(pane, services);
+        return;
+    }
     match kind {
         WatchKind::Changed(paths) => {
             if pane.accepts_patches() {
@@ -807,7 +852,14 @@ pub(crate) fn panes_showing(ws: &Workspace, keys: &HashSet<String>) -> Vec<PaneI
     ws.tabs
         .iter()
         .flat_map(|t| t.panes.iter())
-        .filter(|p| p.generation > 0 && p.location.as_fs_path().is_some_and(|d| keys.contains(&dir_key(d))))
+        .filter(|p| {
+            p.generation > 0
+                && p.location.as_fs_path().is_some_and(|d| {
+                    let key = dir_key(d);
+                    // A pane listing its subfolders too shows what changed anywhere below.
+                    keys.contains(&key) || (p.subtree.is_some() && keys.iter().any(|k| is_below(k, &key)))
+                })
+        })
         .map(|p| p.id)
         .collect()
 }
@@ -859,6 +911,11 @@ fn dir_key(p: &Path) -> String {
     let s = p.to_string_lossy();
     let s = s.trim_end_matches(['/', '\\']);
     if cfg!(any(windows, target_os = "macos")) { s.to_lowercase() } else { s.to_string() }
+}
+
+/// `key` ([`dir_key`]) is a directory somewhere below the directory `parent`.
+fn is_below(key: &str, parent: &str) -> bool {
+    key.strip_prefix(parent).is_some_and(|rest| rest.starts_with(['/', '\\']))
 }
 
 /// Same directory, ignoring a trailing separator (and case on Windows / macOS volumes).

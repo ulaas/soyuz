@@ -338,3 +338,73 @@ fn affected_dirs_of_a_huge_job_is_fast() {
     assert!(keys.contains(&super::dir_key(&root)));
     assert!(elapsed < Duration::from_secs(1), "took {elapsed:?}");
 }
+
+/// The gallery's subfolder listing (`Pane::subtree`): every file below the folder, named
+/// by its path below it; a change reported by the watcher or a job that finished anywhere
+/// below walks the tree again, keeping what is shown meanwhile.
+#[test]
+fn subtree_listing_shows_and_follows_the_subfolders() {
+    let d = tempfile::tempdir().unwrap();
+    let deep = d.path().join("sub").join("deep");
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::create_dir(d.path().join("sub2")).unwrap();
+    std::fs::write(d.path().join("a.png"), b"1").unwrap();
+    std::fs::write(d.path().join("sub").join("b.png"), b"1").unwrap();
+    std::fs::write(deep.join("c.png"), b"1").unwrap();
+
+    let mut s = services();
+    let mut p = Pane::new(Location::Dir(d.path().to_path_buf()), ViewState::default());
+    p.subtree = Some(false);
+    let id = p.id;
+    start_listing(&mut p, &mut s, false);
+    let mut ws = Workspace::new(Tab::new(p));
+    // The walk streams through the search service, like search results.
+    fn walked(ws: &mut Workspace, id: crate::state::pane::PaneId, done: impl Fn(&Pane) -> bool) -> bool {
+        let deadline = Instant::now() + WAIT;
+        loop {
+            crate::services::search::pump(&mut [&mut *ws]);
+            let p = ws.find_pane_mut(id).unwrap();
+            p.refresh_visible(true, true);
+            if p.accepts_patches() && done(p) {
+                return true;
+            }
+            if Instant::now() > deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let rel = |p: &Pane| names(p).iter().map(|n| n.replace('\\', "/")).collect::<Vec<_>>();
+    assert!(walked(&mut ws, id, |_| true), "the walk never completed");
+    let p = ws.find_pane_mut(id).unwrap();
+    assert_eq!(rel(p), ["a.png", "sub/b.png", "sub/deep/c.png"], "files only, folders are not listed");
+    assert!(p.entries.iter().all(|e| e.path.is_file()));
+
+    // A job that changed something below the folder relists the pane; a pane on a
+    // sibling whose name starts the same is left alone.
+    let keys = dir_keys(&affected_dirs(&[deep.join("c.png")]));
+    assert!(panes_showing(&ws, &keys).contains(&id));
+    let plain = Pane::new(Location::Dir(d.path().to_path_buf()), ViewState::default());
+    let mut sibling = Pane::new(Location::Dir(d.path().join("su")), ViewState::default());
+    sibling.subtree = Some(false);
+    let (plain_id, sibling_id) = (plain.id, sibling.id);
+    for mut extra in [plain, sibling] {
+        extra.generation = 1;
+        ws.tabs.push(Tab::new(extra));
+    }
+    let ids = panes_showing(&ws, &keys);
+    assert!(!ids.contains(&plain_id), "a plain listing shows the folder's own items only");
+    assert!(!ids.contains(&sibling_id));
+
+    // A watcher event: the tree is walked again, the contents staying visible.
+    std::fs::write(d.path().join("sub").join("new.png"), b"1").unwrap();
+    let p = ws.find_pane_mut(id).unwrap();
+    watch_pane(p, &mut s, soyuz_fs::WatchKind::Changed(vec![d.path().join("sub")]));
+    assert!(p.refreshing && !p.entries.is_empty());
+    // One more while it runs: remembered, not a second walk.
+    let generation = p.generation;
+    watch_pane(p, &mut s, soyuz_fs::WatchKind::Rescan);
+    assert!(p.relist_pending && p.generation == generation);
+    assert!(walked(&mut ws, id, |p| names(p).len() == 4), "{:?}", names(ws.find_pane_mut(id).unwrap()));
+    assert_eq!(rel(ws.find_pane_mut(id).unwrap()), ["a.png", "sub/b.png", "sub/deep/c.png", "sub/new.png"]);
+}

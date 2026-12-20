@@ -67,7 +67,7 @@ extra ones, see [Terminal UI on legacy terminals and in Windows Terminal](#termi
 | View: Grid | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>2</kbd> | same | Show icons or thumbnails in a grid |
 | View: List | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>3</kbd> | same | Show a compact multi-column list |
 | View: Columns (Miller) | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> | same | Browse with cascading columns |
-| View: Gallery | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> | same | Large preview with a filmstrip |
+| View: Gallery | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>5</kbd> | same | Large thumbnails of the folder and its subfolders |
 | Larger icons | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>+</kbd>, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>=</kbd> | same | Make icons and thumbnails larger |
 | Smaller icons | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>-</kbd> | same | Make icons and thumbnails smaller |
 | Reset icon size | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> | same | Reset the icon size |

@@ -123,6 +123,7 @@ impl Section {
                 "toolbar",
                 "context_menu",
                 "general.default_view",
+                "general.gallery_subfolders",
                 "general.natural_sort",
                 "general.case_insensitive_sort",
                 "general.folders_first",
@@ -189,6 +190,7 @@ impl Section {
                 c.toolbar = d.toolbar;
                 c.context_menu = d.context_menu;
                 c.general.default_view = d.general.default_view;
+                c.general.gallery_subfolders = d.general.gallery_subfolders;
                 c.general.natural_sort = d.general.natural_sort;
                 c.general.case_insensitive_sort = d.general.case_insensitive_sort;
                 c.general.folders_first = d.general.folders_first;

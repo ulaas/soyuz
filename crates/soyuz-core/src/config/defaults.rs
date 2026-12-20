@@ -79,6 +79,7 @@ impl Default for General {
             size_style: SizeStyle::Binary,
             date_format: DateFormat::default(),
             default_view: ViewMode::Details,
+            gallery_subfolders: true,
             double_click_speed_ms: 400,
             language: "auto".into(),
             strict_windows_names: false,

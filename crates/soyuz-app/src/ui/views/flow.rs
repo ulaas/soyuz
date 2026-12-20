@@ -871,12 +871,16 @@ fn paint_grid_cell(
     let color = deco.name_color(p, p.text_primary).gamma_multiply(a);
     let font = crate::theme::font::ui(if zoom < 48.0 { 12.0 } else { 12.5 });
     let rows = if gallery { 1 } else { 2 };
-    let fitted =
-        fit::wrapped_entry_name(painter, &super::display_name(e), e.is_dir_like(), font, color, r.width() - 10.0, rows);
+    let shown = super::display_name(e);
+    // The gallery names an item of a subfolder by its file name alone; its path below the
+    // folder is in the tooltip.
+    let label = if gallery { crate::ops::fileops::rename::leaf(&shown) } else { &shown };
+    let nested = label.len() != shown.len();
+    let fitted = fit::wrapped_entry_name(painter, label, e.is_dir_like(), font, color, r.width() - 10.0, rows);
     let gy = icon_box.bottom() + 6.0;
     paint_name(painter, p, st, pos2(r.center().x, gy), fitted.galley, color);
     paint_hidden_badge(painter, p, pos2(icon_box.left() + 2.0, icon_box.top() + 8.0), &e.name);
-    fitted.elided
+    fitted.elided || nested
 }
 
 /// Edge of the file icon in the details / list / column rows (points).

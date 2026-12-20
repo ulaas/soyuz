@@ -103,6 +103,12 @@ pub fn validate<'a>(
     Ok(())
 }
 
+/// The file name in an entry key: the key itself, except in a listing of a folder with
+/// its subfolders (the gallery), whose keys are paths below the folder.
+pub fn leaf(key: &str) -> &str {
+    Path::new(key).file_name().and_then(|n| n.to_str()).unwrap_or(key)
+}
+
 #[derive(Clone, Debug)]
 pub struct InlineRename {
     pub pane: PaneId,
@@ -124,7 +130,7 @@ impl InlineRename {
             key: e.name.clone(),
             path: e.path.clone(),
             is_dir: e.is_dir_like(),
-            text: e.name.clone(),
+            text: leaf(&e.name).to_string(),
             sel: match selects {
                 RenameSelects::Stem => RenameSel::Stem,
                 RenameSelects::All => RenameSel::All,
@@ -160,7 +166,14 @@ pub fn revalidate(
     // FAT / exFAT / NTFS / SMB volumes compare names case-insensitively, also off Windows.
     let ci = super::names::case_insensitive_fs() || dir.is_some_and(|d| volume_needs_windows_names(volumes, d));
     let text = r.text.trim().to_string();
-    r.error = validate(&text, &r.key, pane.entries.iter().map(|e| e.name.as_str()), windows_rules, ci).err();
+    r.error = if pane.subtree.is_some() {
+        // The item's siblings are the items of its own folder.
+        let dir = r.path.parent();
+        let siblings = pane.entries.iter().filter(|e| e.path.parent() == dir).map(|e| leaf(&e.name));
+        validate(&text, leaf(&r.key), siblings, windows_rules, ci).err()
+    } else {
+        validate(&text, &r.key, pane.entries.iter().map(|e| e.name.as_str()), windows_rules, ci).err()
+    };
     text
 }
 
@@ -194,7 +207,7 @@ pub fn finish(
                 return true;
             }
             let (key, path) = (r.key.clone(), r.path.clone());
-            let changed = text != key;
+            let changed = text != leaf(&key);
             if changed {
                 cmds.push(Cmd::FileOp(FileOpCmd::Rename { pane: pane.id, from: path, to: text.clone() }));
             }
@@ -210,7 +223,12 @@ pub fn finish(
                     *slot = Some(InlineRename::new(pane.id, &next, selects));
                 }
             } else if changed {
-                pane.pending_cursor = Some(text);
+                // In a subfolder listing the key keeps the item's folder.
+                let folder = Path::new(&key).parent().filter(|p| !p.as_os_str().is_empty());
+                pane.pending_cursor = Some(match folder {
+                    Some(f) if pane.subtree.is_some() => f.join(&text).to_string_lossy().into_owned(),
+                    _ => text,
+                });
             }
             false
         }
@@ -220,6 +238,55 @@ pub fn finish(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In the gallery's subfolder listing a key is a path below the folder: the editor
+    /// holds the file name, and its siblings are the items of its own folder.
+    #[test]
+    fn subfolder_items_are_renamed_by_file_name() {
+        use crate::state::view_memory::ViewState;
+        use soyuz_core::{EntryKind, Location};
+        let root = Path::new("/art");
+        let item = |rel: &str| {
+            let mut e = EntryInfo::minimal(root.join(rel), EntryKind::File);
+            e.name = Path::new(rel).to_string_lossy().into_owned();
+            e
+        };
+        let nested = Path::new("sub").join("a.png").to_string_lossy().into_owned();
+        let mut pane = Pane::new(Location::Dir(root.into()), ViewState::default());
+        pane.subtree = Some(false);
+        pane.on_listing(vec![item("a.png"), item("b.png"), item(&nested), item("sub/c.png")], true, None);
+        pane.refresh_visible(true, true);
+        let e = pane.entry(&nested).cloned().unwrap();
+        let mut r = InlineRename::new(pane.id, &e, RenameSelects::Stem);
+        assert_eq!((r.key.as_str(), r.text.as_str()), (nested.as_str(), "a.png"));
+        assert_eq!(leaf("plain.txt"), "plain.txt");
+
+        // Unchanged: no rename at all.
+        let mut cmds = Vec::new();
+        let text = revalidate(&mut r, &pane, false, &[]);
+        let mut slot = Some(r.clone());
+        assert!(!finish(&mut slot, &mut pane, Outcome::Commit, text, false, RenameSelects::Stem, &mut cmds));
+        assert!(cmds.is_empty() && slot.is_none());
+
+        // `b.png` is taken in the folder above only; `c.png` is taken next to the item.
+        r.text = "b.png".into();
+        revalidate(&mut r, &pane, false, &[]);
+        assert_eq!(r.error, None);
+        r.text = "c.png".into();
+        revalidate(&mut r, &pane, false, &[]);
+        assert!(r.error.is_some());
+
+        r.text = "z.png".into();
+        let text = revalidate(&mut r, &pane, false, &[]);
+        let mut slot = Some(r);
+        finish(&mut slot, &mut pane, Outcome::Commit, text, false, RenameSelects::Stem, &mut cmds);
+        assert!(matches!(
+            cmds.as_slice(),
+            [Cmd::FileOp(FileOpCmd::Rename { from, to, .. })] if from == &e.path && to == "z.png"
+        ));
+        let expect = Path::new("sub").join("z.png").to_string_lossy().into_owned();
+        assert_eq!(pane.pending_cursor.as_deref(), Some(expect.as_str()), "the cursor follows the item");
+    }
 
     #[test]
     fn selection_ranges() {

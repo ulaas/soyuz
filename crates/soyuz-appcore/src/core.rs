@@ -480,6 +480,7 @@ impl AppCore {
         crate::palette::begin_frame(self, host);
         crate::models::terminal::pump(self, host);
         crate::models::search::pump(self, host);
+        ops::sync_subtree_listings(self);
         // Decorations every frontend shows: tags, git status, recent files, folder colours.
         crate::models::tools::pump(self, host);
         crate::models::tools::request_os_tags(self);

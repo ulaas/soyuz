@@ -127,6 +127,11 @@ pub struct Pane {
     pub status: ListingStatus,
     /// A soft relist (refresh / rescan) is running; contents stay visible.
     pub refreshing: bool,
+    /// The folder is listed with the files of all its subfolders (the gallery view with
+    /// `[general] gallery_subfolders`): `Some(hidden items included)`. Entry names are
+    /// then paths below the folder. Kept in step with the view by
+    /// `ops::sync_subtree_listings`.
+    pub subtree: Option<bool>,
     /// Typed into the address bar and not listed yet: if it does not exist, stay and show
     /// the error instead of moving to the nearest existing folder.
     pub typed_location: bool,
@@ -234,6 +239,7 @@ impl Pane {
             ctl: None,
             status: ListingStatus::Loading { since: Instant::now() },
             refreshing: false,
+            subtree: None,
             typed_location: false,
             listing_warning: None,
             dirty: true,

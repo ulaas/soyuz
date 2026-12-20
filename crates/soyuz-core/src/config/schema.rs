@@ -116,6 +116,9 @@ pub struct General {
     pub date_format: DateFormat,
     /// View for folders without a remembered view.
     pub default_view: ViewMode,
+    /// The gallery view also shows the files inside every subfolder, as one wall of
+    /// thumbnails (off: only the folder's own items).
+    pub gallery_subfolders: bool,
     /// Longest gap between the two clicks of a double click (ms).
     pub double_click_speed_ms: u32,
     /// UI language: `"auto"` (the OS display language), `"en-US"` or `"tr-TR"`. Switches live.

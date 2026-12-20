@@ -86,6 +86,8 @@ struct Active {
     /// Soft refresh (smart folders): collect everything, then swap it in at once.
     soft: bool,
     buffer: Vec<EntryInfo>,
+    /// The listing of a folder pane with its subfolders ([`attach_subtree`]), not a search.
+    subtree: bool,
 }
 
 struct SizeJob {
@@ -261,6 +263,7 @@ pub fn attach(pane: &mut Pane, id: SearchId) {
                         filter,
                         soft: false,
                         buffer: Vec::new(),
+                        subtree: false,
                     },
                 );
             }
@@ -302,6 +305,70 @@ fn start_handle(
     Ok((handle, spec.query.roots.first().cloned().unwrap_or_default(), None, false))
 }
 
+/// Every file below `root`, whatever its name: the flat view and the gallery's subfolder
+/// listing.
+pub fn subtree_query(root: &Path, include_hidden: bool) -> SearchQuery {
+    SearchQuery {
+        roots: vec![root.to_path_buf()],
+        include_hidden,
+        respect_gitignore: false,
+        kinds: Some(soyuz_core::EntryKindSet::FILE | soyuz_core::EntryKindSet::SYMLINK),
+        ..Default::default()
+    }
+}
+
+/// List every file below `root` into `pane`, which stays on its folder (the gallery view
+/// with `[general] gallery_subfolders`): the flat view's walk, streamed like search
+/// results, with names relative to `root`. `soft`: the pane keeps what it shows until the
+/// walk is complete. The walk ends when the pane starts another listing.
+pub fn attach_subtree(pane: &mut Pane, root: &Path, include_hidden: bool, soft: bool) {
+    let id = soyuz_search::next_search_id();
+    REG.with_borrow_mut(|r| {
+        // One walk per pane.
+        r.active.retain(|_, a| {
+            let stale = a.subtree && a.pane == pane.id;
+            if stale {
+                a.handle.cancel();
+            }
+            !stale
+        });
+        let wake = r.wake.clone().unwrap_or_else(|| Arc::new(|| {}));
+        match soyuz_search::start(subtree_query(root, include_hidden), r.threads, wake) {
+            Ok(handle) => {
+                r.active.insert(
+                    id,
+                    Active {
+                        pane: pane.id,
+                        generation: pane.generation,
+                        handle,
+                        root: root.to_path_buf(),
+                        started: Instant::now(),
+                        progress: Progress::default(),
+                        fuzzy: None,
+                        ranked_sort: None,
+                        rank_dirty: false,
+                        last_rank: Instant::now(),
+                        scores: HashMap::new(),
+                        filter: None,
+                        soft,
+                        buffer: Vec::new(),
+                        subtree: true,
+                    },
+                );
+            }
+            Err(e) => {
+                pane.refreshing = false;
+                pane.status = ListingStatus::Failed(soyuz_core::FsError::with_message(
+                    soyuz_core::FsErrorKind::InvalidName,
+                    "list",
+                    Some(root),
+                    e.to_string(),
+                ));
+            }
+        }
+    });
+}
+
 /// Re-run an index-backed search in place (smart folders): the old results stay until
 /// the new ones arrive, then they are swapped in at once, keeping the selection.
 pub fn refresh_soft(pane: &mut Pane, id: SearchId) {
@@ -331,6 +398,7 @@ pub fn refresh_soft(pane: &mut Pane, id: SearchId) {
                 filter: None,
                 soft: true,
                 buffer: Vec::new(),
+                subtree: false,
             },
         );
     });
@@ -514,7 +582,10 @@ pub fn pump(ws: &mut [&mut Workspace]) -> Vec<String> {
             }
         }
         for id in finished {
-            if let Some(a) = r.active.remove(&id) {
+            if let Some(a) = r.active.remove(&id)
+                && !a.subtree
+            {
+                // Only searches are asked for their progress afterwards.
                 r.finished.insert(id, a.progress);
             }
         }
