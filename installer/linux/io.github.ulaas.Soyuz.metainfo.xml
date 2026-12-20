@@ -87,6 +87,16 @@
   </requires>
 
   <releases>
+    <release version="0.9.4" date="2026-12-20" type="development">
+      <description>
+        <p>The gallery view shows the pictures of every subfolder as one wall of
+          thumbnails (Settings, Views). Every window is its own: hiding the sidebar or the
+          status bar, focus mode, or closing a window no longer changes the other windows,
+          and under tiling window managers and Wayland the window that stays keeps its place
+          and size. Large 3D models preview as a closed surface, and Quick Look draws every
+          triangle on the GPU.</p>
+      </description>
+    </release>
     <release version="0.9.3" date="2026-12-16" type="development">
       <description>
         <p>Sidebar sections can be reordered from their headers: drag a header to move

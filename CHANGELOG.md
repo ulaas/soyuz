@@ -5,6 +5,24 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.4 (2026-12-20)
+
+### Other features
+
+- feat(app): the gallery view shows the files of every subfolder (0ea1b68)
+- feat(app): Quick Look draws 3D models on the GPU, every triangle (d1bdb68)
+
+### Fixes and security
+
+- fix(app): what a window shows or hides stays in that window (18dff62)
+- fix(app): the assistant, the shelf and the tool windows close with their window (eba5003)
+- fix(app): big 3D models preview as a closed surface, not as specks (58690a7)
+- fix(xtask): find the workspace after the checkout moved (6c9ac4f)
+
+### Other
+
+- release: 0.9.3 (reorder sidebar sections from their headers, in the window and the terminal UI) (fc39603)
+
 ## 0.9.3 (2026-12-16)
 
 ### Other features
