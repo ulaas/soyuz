@@ -313,8 +313,7 @@ impl<'a> Extractor<'a> {
             if self.opts.preserve_times
                 && let Some(t) = mtime
             {
-                let ft = filetime::FileTime::from_system_time(t);
-                let _ = filetime::set_file_times(&path, ft, ft);
+                let _ = std::fs::set_times(&path, std::fs::FileTimes::new().set_accessed(t).set_modified(t));
             }
         }
         self.summary
@@ -479,8 +478,7 @@ impl<'a> Extractor<'a> {
         if self.opts.preserve_times
             && let Some(t) = e.modified
         {
-            let ft = filetime::FileTime::from_system_time(t);
-            let _ = filetime::set_file_times(&path, ft, ft);
+            let _ = std::fs::set_times(&path, std::fs::FileTimes::new().set_accessed(t).set_modified(t));
         }
         self.written.insert(rel.to_string(), path);
         Ok(Outcome::Done(bytes))
@@ -682,8 +680,7 @@ impl<'a> Extractor<'a> {
         if self.opts.preserve_times
             && let Some(t) = e.modified
         {
-            let ft = filetime::FileTime::from_system_time(t);
-            let _ = filetime::set_symlink_file_times(&path, ft, ft);
+            let _ = std::fs::set_times_nofollow(&path, std::fs::FileTimes::new().set_accessed(t).set_modified(t));
         }
         Ok(Outcome::Done(0))
     }

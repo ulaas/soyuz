@@ -27,13 +27,13 @@ use crossbeam_channel::{Receiver, Sender, TryRecvError, unbounded};
 use parking_lot::Mutex;
 use soyuz_core::config::{AudioBackend, Media as MediaCfg};
 use soyuz_media::{AudioReader, AudioSink as _, MediaError, Runtime, Source as FfSource};
-use symphonia::core::audio::SampleBuffer;
-use symphonia::core::codecs::{CODEC_TYPE_NULL, DecoderOptions};
+use symphonia::core::codecs::CodecParameters;
+use symphonia::core::codecs::audio::{AudioDecoderOptions, CODEC_ID_NULL_AUDIO};
 use symphonia::core::errors::Error as SymError;
-use symphonia::core::formats::FormatOptions;
+use symphonia::core::formats::probe::Hint;
+use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
-use symphonia::core::meta::{MetadataOptions, MetadataRevision, StandardTagKey};
-use symphonia::core::probe::Hint;
+use symphonia::core::meta::{MetadataContainer, MetadataOptions, MetadataRevision, StandardTag};
 
 use super::media;
 use super::media_player::{self, RingClock, RingSink};
@@ -211,17 +211,23 @@ fn pick() -> Result<(Backend, bool), String> {
 
 // ---- analysis ----------------------------------------------------------------------------
 
-fn tag_label(k: StandardTagKey) -> Option<&'static str> {
-    use StandardTagKey as K;
-    Some(match k {
-        K::TrackTitle => "Title",
-        K::Artist => "Artist",
-        K::Album => "Album",
-        K::AlbumArtist => "Album artist",
-        K::Date | K::ReleaseDate | K::OriginalDate => "Year",
-        K::Genre => "Genre",
-        K::TrackNumber => "Track",
-        K::Composer => "Composer",
+/// The label and value of a standard tag the preview shows.
+fn std_tag(t: &StandardTag) -> Option<(&'static str, String)> {
+    use StandardTag as T;
+    Some(match t {
+        T::TrackTitle(v) => ("Title", v.to_string()),
+        T::Artist(v) => ("Artist", v.to_string()),
+        T::Album(v) => ("Album", v.to_string()),
+        T::AlbumArtist(v) => ("Album artist", v.to_string()),
+        T::RecordingDate(v) | T::ReleaseDate(v) | T::OriginalRecordingDate(v) | T::OriginalReleaseDate(v) => {
+            ("Year", v.to_string())
+        }
+        T::RecordingYear(y) | T::ReleaseYear(y) | T::OriginalRecordingYear(y) | T::OriginalReleaseYear(y) => {
+            ("Year", y.to_string())
+        }
+        T::Genre(v) => ("Genre", v.to_string()),
+        T::TrackNumber(n) => ("Track", n.to_string()),
+        T::Composer(v) => ("Composer", v.to_string()),
         _ => return None,
     })
 }
@@ -250,12 +256,17 @@ fn push_tag(info: &mut AudioInfo, label: &str, v: &str) {
 }
 
 fn read_tags(rev: &MetadataRevision, info: &mut AudioInfo) {
-    for t in rev.tags() {
-        let Some(label) = t.std_key.and_then(tag_label) else { continue };
-        push_tag(info, label, &t.value.to_string());
+    let containers = std::iter::once(&rev.media)
+        .chain(rev.per_track.iter().map(|t| &t.metadata))
+        .collect::<Vec<&MetadataContainer>>();
+    for c in &containers {
+        for t in &c.tags {
+            let Some((label, v)) = t.std.as_ref().and_then(std_tag) else { continue };
+            push_tag(info, label, &v);
+        }
     }
     if info.cover.is_none()
-        && let Some(v) = rev.visuals().iter().find(|v| v.data.len() > 16)
+        && let Some(v) = containers.iter().flat_map(|c| &c.visuals).find(|v| v.data.len() > 16)
     {
         info.cover = Some(v.data.to_vec());
     }
@@ -351,50 +362,48 @@ fn analyze_symphonia(src: &AudioSrc, ext: &str, waveform: bool, stale: &dyn Fn()
     if !ext.is_empty() {
         hint.with_extension(ext);
     }
-    let mut probed = symphonia::default::get_probe()
-        .format(&hint, mss, &FormatOptions { enable_gapless: true, ..Default::default() }, &MetadataOptions::default())
+    let mut format = symphonia::default::get_probe()
+        .probe(&hint, mss, FormatOptions::default(), MetadataOptions::default())
         .map_err(|e| tr!("services-audio-unsupported", error = e.to_string()))?;
     let mut info = AudioInfo { decoder: Decoder::Symphonia, ..Default::default() };
-    if let Some(m) = probed.metadata.get()
-        && let Some(rev) = m.current()
-    {
-        read_tags(rev, &mut info);
-    }
-    let mut format = probed.format;
     if let Some(rev) = format.metadata().current() {
         read_tags(rev, &mut info);
     }
+    let audio = |t: &&symphonia::core::formats::Track| match &t.codec_params {
+        Some(CodecParameters::Audio(p)) => p.codec != CODEC_ID_NULL_AUDIO,
+        _ => false,
+    };
     let track = format
-        .default_track()
-        .filter(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-        .or_else(|| format.tracks().iter().find(|t| t.codec_params.codec != CODEC_TYPE_NULL))
+        .default_track(TrackType::Audio)
+        .filter(audio)
+        .or_else(|| format.tracks().iter().find(audio))
         .ok_or(tr!("services-audio-no-track"))?
         .clone();
-    let cp = &track.codec_params;
+    let Some(CodecParameters::Audio(cp)) = &track.codec_params else {
+        return Err(tr!("services-audio-no-track").to_string());
+    };
     info.sample_rate = cp.sample_rate;
-    info.channels = cp.channels.map(|c| c.count());
+    info.channels = cp.channels.as_ref().map(|c| c.count());
     info.bits = cp.bits_per_sample;
-    info.codec = symphonia::default::get_codecs().get_codec(cp.codec).map(|d| d.long_name.to_string());
-    info.duration = match (cp.n_frames, cp.time_base, cp.sample_rate) {
-        (Some(n), Some(tb), _) => {
-            let t = tb.calc_time(n);
-            Some(t.seconds as f64 + t.frac)
-        }
-        (Some(n), None, Some(sr)) if sr > 0 => Some(n as f64 / sr as f64),
+    info.codec =
+        symphonia::default::get_codecs().get_audio_decoder(cp.codec).map(|d| d.codec.info.long_name.to_string());
+    info.duration = match (track.duration, track.time_base, track.num_frames, cp.sample_rate) {
+        (Some(d), Some(tb), _, _) => tb.calc_duration(d).map(|t| t.as_secs_f64()),
+        (_, _, Some(n), Some(sr)) if sr > 0 => Some(n as f64 / sr as f64),
         _ => None,
     };
     if !waveform {
         return Ok(info);
     }
     let mut decoder = symphonia::default::get_codecs()
-        .make(cp, &DecoderOptions::default())
+        .make_audio_decoder(cp, &AudioDecoderOptions::default())
         .map_err(|e| tr!("services-audio-unsupported-codec", error = e.to_string()))?;
     let started = Instant::now();
     let mut raw: Vec<(f32, f32)> = Vec::new();
     let mut cur = (f32::MAX, f32::MIN);
     let mut in_bucket = 0usize;
     let mut frames: u64 = 0;
-    let mut sbuf: Option<SampleBuffer<f32>> = None;
+    let mut samples: Vec<f32> = Vec::new();
     let mut complete = true;
     loop {
         if stale() {
@@ -405,11 +414,11 @@ fn analyze_symphonia(src: &AudioSrc, ext: &str, waveform: bool, stale: &dyn Fn()
             break;
         }
         let packet = match format.next_packet() {
-            Ok(p) => p,
-            Err(SymError::ResetRequired) | Err(SymError::IoError(_)) => break,
+            Ok(Some(p)) => p,
+            Ok(None) | Err(SymError::ResetRequired) | Err(SymError::IoError(_)) => break,
             Err(_) => break,
         };
-        if packet.track_id() != track.id {
+        if packet.track_id != track.id {
             continue;
         }
         let decoded = match decoder.decode(&packet) {
@@ -417,15 +426,9 @@ fn analyze_symphonia(src: &AudioSrc, ext: &str, waveform: bool, stale: &dyn Fn()
             Err(SymError::DecodeError(_)) => continue,
             Err(_) => break,
         };
-        let spec = *decoded.spec();
-        let cap = decoded.capacity() as u64;
-        if sbuf.as_ref().is_none_or(|b| (b.capacity() as u64) < cap * spec.channels.count() as u64) {
-            sbuf = Some(SampleBuffer::<f32>::new(cap, spec));
-        }
-        let Some(sb) = sbuf.as_mut() else { break };
-        sb.copy_interleaved_ref(decoded);
-        let ch = spec.channels.count().max(1);
-        for frame in sb.samples().chunks(ch) {
+        let ch = decoded.spec().channels().count().max(1);
+        decoded.copy_to_vec_interleaved(&mut samples);
+        for frame in samples.chunks(ch) {
             for &s in frame {
                 cur.0 = cur.0.min(s);
                 cur.1 = cur.1.max(s);
@@ -437,12 +440,13 @@ fn analyze_symphonia(src: &AudioSrc, ext: &str, waveform: bool, stale: &dyn Fn()
                 in_bucket = 0;
             }
         }
-        frames += (sb.samples().len() / ch) as u64;
+        frames += (samples.len() / ch) as u64;
     }
     if in_bucket > 0 {
         raw.push(cur);
     }
-    let total = cp.n_frames.filter(|&n| n > 0);
+    let total = track.num_frames.filter(|&n| n > 0);
+
     info.covered = match total {
         Some(n) if !complete => (frames as f64 / n as f64).clamp(0.0, 1.0) as f32,
         _ => 1.0,

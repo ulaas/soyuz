@@ -171,7 +171,7 @@ mod linux {
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::{Duration, Instant, SystemTime};
 
-    use zbus::zvariant::{OwnedValue, Value};
+    use zbus::{OwnedVariant, Variant};
 
     use super::files;
     use crate::launch::linux::bus;
@@ -188,21 +188,21 @@ mod linux {
     const NS: &str = "org.freedesktop.appearance";
 
     /// Unwrap nested variants (`Read` wraps the value twice).
-    fn inner<'a>(v: &'a Value<'a>) -> &'a Value<'a> {
+    fn inner<'a>(v: &'a Variant<'a>) -> &'a Variant<'a> {
         match v {
-            Value::Value(b) => inner(b),
+            Variant::Variant(b) => inner(b),
             o => o,
         }
     }
 
-    fn apply(key: &str, v: &Value<'_>) {
+    fn apply(key: &str, v: &Variant<'_>) {
         match (key, inner(v)) {
-            ("color-scheme", Value::U32(s)) => SCHEME.store(*s, Ordering::Relaxed),
-            ("accent-color", Value::Structure(st)) => {
+            ("color-scheme", Variant::U32(s)) => SCHEME.store(*s, Ordering::Relaxed),
+            ("accent-color", Variant::Structure(st)) => {
                 let f: Vec<f64> = st
                     .fields()
                     .iter()
-                    .filter_map(|x| if let Value::F64(d) = inner(x) { Some(*d) } else { None })
+                    .filter_map(|x| if let Variant::F64(d) = inner(x) { Some(*d) } else { None })
                     .collect();
                 let rgb = (f.len() == 3).then(|| super::portal_rgb(f[0], f[1], f[2])).flatten();
                 ACCENT.store(
@@ -214,9 +214,13 @@ mod linux {
         }
     }
 
-    fn read_one(conn: &zbus::blocking::Connection, key: &str) -> Option<OwnedValue> {
-        let call = |m: &str| -> Option<OwnedValue> {
-            conn.call_method(Some(DEST), PATH, Some(IFACE), m, &(NS, key)).ok()?.body().deserialize::<OwnedValue>().ok()
+    fn read_one(conn: &bus::Connection, key: &str) -> Option<OwnedVariant> {
+        let call = |m: &str| -> Option<OwnedVariant> {
+            conn.call_method(Some(DEST), PATH, Some(IFACE), m, &(NS, key))
+                .ok()?
+                .body()
+                .deserialize::<OwnedVariant>()
+                .ok()
         };
         call("ReadOne").or_else(|| call("Read"))
     }
@@ -231,15 +235,23 @@ mod linux {
         }
         let rule = format!("type='signal',interface='{IFACE}',member='SettingChanged',path='{PATH}',arg0='{NS}'");
         let Ok(rule) = zbus::MatchRule::try_from(rule.as_str()) else { return };
-        let Ok(iter) = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, Some(16)) else { return };
-        for msg in iter {
-            let Ok(msg) = msg else { break };
-            if let Ok((ns, key, v)) = msg.body().deserialize::<(String, String, OwnedValue)>()
-                && ns == NS
-            {
-                apply(&key, &v);
+        // This thread does nothing else: follow the signals inside one `block_on`.
+        zbus::block_on(async {
+            use futures_util::StreamExt;
+            let Ok(mut stream) =
+                zbus::MessageStream::for_match_rule(rule, conn.inner(), std::num::NonZeroUsize::new(16)).await
+            else {
+                return;
+            };
+            while let Some(msg) = stream.next().await {
+                let Ok(msg) = msg else { break };
+                if let Ok((ns, key, v)) = msg.body().deserialize::<(String, String, OwnedVariant)>()
+                    && ns == NS
+                {
+                    apply(&key, &v);
+                }
             }
-        }
+        });
     }
 
     fn start() {

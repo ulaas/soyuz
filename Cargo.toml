@@ -7,7 +7,7 @@ exclude = ["fuzz"]
 [workspace.package]
 version = "0.9.6"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.99"
 publish = false
 license = "MIT"
 authors = ["The Soyuz contributors"]
@@ -35,33 +35,33 @@ soyuz-sysmon = { path = "crates/soyuz-sysmon" }
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 crossterm = { version = "0.29.0", features = ["bracketed-paste", "osc52"] }
 # Images in the terminal (kitty / sixel / iTerm2 / half-blocks; `[tui] images`).
-ratatui-image = { version = "11.1.0", default-features = false, features = ["crossterm"] }
+ratatui-image = { version = "12.0.0", default-features = false, features = ["crossterm"] }
 
 # --- GUI (pinned exactly) ---
-eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "x11", "wayland", "persistence"] }
-egui = "=0.37.0"
+eframe = { version = "=0.38.1", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "x11", "wayland", "persistence"] }
+egui = "=0.38.1"
 # Colour glyphs (COLR / sbix / CBDT emoji fonts), drawn through vello_cpu (`[appearance] color_emoji`).
-epaint = { version = "=0.37.0", default-features = false, features = ["color_fonts"] }
+epaint = { version = "=0.38.1", default-features = false, features = ["color_fonts"] }
 # Hack Regular (the embedded code font) from egui's own font crate: same bytes, no second copy.
-epaint_default_fonts = "=0.37.0"
-egui_extras = { version = "=0.37.0", features = ["image", "svg", "file", "syntect"] }
+epaint_default_fonts = "=0.38.1"
+egui_extras = { version = "=0.38.1", features = ["image", "svg", "file", "syntect"] }
 # SVG icon-pack pictures (same version egui_extras' `svg` feature uses).
-resvg = { version = "0.45.1", default-features = false }
-egui-phosphor = { version = "=0.14.0", features = ["regular", "fill"] }
-egui_kittest = { version = "=0.37.0", features = ["snapshot", "wgpu"] }
+resvg = { version = "0.50.0", default-features = false }
+egui-phosphor = { version = "=0.15.0", features = ["regular", "fill"] }
+egui_kittest = { version = "=0.38.1", features = ["snapshot", "wgpu"] }
 
 # --- platform ---
-windows-sys = "0.61.2"
-rustix = { version = "1.1.5", features = ["fs", "process", "net", "thread", "pipe"] }
-libc = "0.2.190"
+windows-sys = "0.101.0"
+rustix = { version = "1.1.6", features = ["fs", "process", "net", "thread", "pipe"] }
+libc = "0.2.192"
 # Linux desktop integration (all already in the lockfile via eframe/accesskit/winit).
-zbus = { version = "5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
-zeroize = "1.8"
-x11rb = "0.13.2"
+zbus = { version = "6.8.0", default-features = false, features = ["default-rt", "proxy", "service"] }
+zeroize = "1.9.2"
+x11rb = "0.14.0"
 wayland-client = "0.31.15"
 wayland-backend = { version = "0.3.17", features = ["client_system"] }
 wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
-xattr = "1.6.1"
+xattr = "1.7.0"
 # macOS (all already in the lockfile via eframe/winit/rustls): CoreFoundation wrappers,
 # AppKit (NSPasteboard / NSWorkspace) and the Keychain (Security.framework SecItem*).
 core-foundation = "0.10.1"
@@ -69,48 +69,48 @@ objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString", "NSURL", "NSDictionary", "NSObject", "NSValue"] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem", "NSWorkspace"] }
 security-framework = { version = "3.7.0", default-features = false }
-filetime = "0.2.29"
+filetime = "0.2.30"
 
 # --- concurrency / fs ---
-notify = "8.2.0"
-notify-debouncer-full = { version = "0.7.0", features = ["crossbeam-channel"] }
+notify = "9.0.1"
+notify-debouncer-full = { version = "0.8.0", features = ["crossbeam-channel"] }
 crossbeam-channel = "0.5.17"
-parking_lot = "0.12.5"
+parking_lot = "0.13.0"
 # `HashTable` only (a pane's name index stores entry indices, not key copies); the version
 # indexmap already pulls in.
-hashbrown = { version = "0.17.1", default-features = false }
+hashbrown = { version = "0.17.2", default-features = false }
 rayon = "1.12.0"
-ignore = "0.4.33"
-globset = "0.4.20"
-regex = "1.13.1"
+ignore = "0.4.35"
+globset = "0.4.22"
+regex = "1.13.2"
 nucleo-matcher = "0.3.1"
-memmap2 = "0.9.11"
-memchr = "2.8.0"
-walkdir = "2.5.0"
+memmap2 = "0.9.12"
+memchr = "2.8.4"
+walkdir = "3.1.1"
 
 # --- serde / config ---
-serde = { version = "1.0.229", features = ["derive", "rc"] }
-serde_json = "1.0.151"
+serde = { version = "1.0.230", features = ["derive", "rc"] }
+serde_json = "1.0.157"
 serde_ignored = "0.1.14"
-toml = "1.1.6"
-toml_edit = { version = "0.25.15", default-features = false, features = ["parse", "display"] }
+toml = "1.2.3"
+toml_edit = { version = "0.25.22", default-features = false, features = ["parse", "display"] }
 directories = "6.0.0"
-bitflags = { version = "2.11.0", features = ["serde"] }
+bitflags = { version = "2.13.2", features = ["serde"] }
 
 # --- archives ---
-zip = { version = "9.0.5", default-features = false, features = ["deflate", "bzip2", "lzma", "xz", "time", "aes-crypto"] }
-tar = "0.4.46"
-flate2 = "1.1.10"
-zstd = "0.14.0"
+zip = { version = "9.10.0", default-features = false, features = ["deflate", "bzip2", "lzma", "xz", "time", "aes-crypto"] }
+tar = "0.4.47"
+flate2 = "1.1.11"
+zstd = "0.14.5"
 ruzstd = "0.9.1"
-lzma-rust2 = { version = "0.22.0", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
+lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
 bzip2 = "0.6.1"
-sevenz-rust2 = "0.24.0"
+sevenz-rust2 = "0.29.0"
 lzxd = "0.2.7"
 # Test fixtures only (CAB writer); reading uses our own CAB parser + `lzxd`.
 cab = "0.6.0"
 # Pure-Rust RAR decoder (Apache-2.0); reading only: no encoder, recovery or rayon.
-rars = { version = "0.11.0", default-features = false, features = ["encryption"] }
+rars = { version = "0.13.5", default-features = false, features = ["encryption"] }
 infer = "0.22.0"
 
 # --- media / preview ---
@@ -118,80 +118,80 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 syntect = { version = "5.3.0", default-features = false, features = ["default-syntaxes", "default-themes", "parsing", "regex-fancy"] }
 # Rich previews. pdfium is loaded at runtime (pdfium.dll next to the exe or
 # in the config dir); nothing is downloaded or linked at build time.
-pdfium-render = { version = "0.9.4", default-features = false, features = ["thread_safe", "pdfium_latest"] }
-lopdf = { version = "0.45.0", default-features = false }
+pdfium-render = { version = "0.9.8", default-features = false, features = ["thread_safe", "pdfium_latest"] }
+lopdf = { version = "0.48.0", default-features = false }
 # The built-in PDF engine (pure Rust; `soyuz-appcore::services::pdf`): pages, regions, text.
-hayro = "0.9.0"
+hayro = "0.10.0"
 quick-xml = "0.42.0"
 # Format viewers (`soyuz-appcore::formats`, wave 1): spreadsheets (xlsx / xlsm / xlsb / xls /
 # ods; shares zip and quick-xml above), OLE compound files (xls / DWG-era / legacy Office
 # sniffing; the version calamine uses) and X.509 certificates (der 0.8).
-calamine = { version = "0.39.0", default-features = false }
-cfb = "0.16.0"
+calamine = { version = "0.40.0", default-features = false }
+cfb = "0.17.0"
 # Text encodings: CSV / TSV (UTF-16, windows-1252) for the grid viewer, RTF code pages
 # (`formats::richdoc`), DXF `$DWGCODEPAGE` (`formats::scene2d`); calamine pulls it too.
-encoding_rs = "0.8.42"
-x509-cert = { version = "0.3.1", default-features = false, features = ["std", "pem"] }
+encoding_rs = "0.8.44"
+x509-cert = { version = "0.3.2", default-features = false, features = ["std", "pem"] }
 # Format viewers, wave 2: mail messages (`formats::richdoc::mail`; legacy charsets through
 # encoding_rs) and executables (`formats::info::exe`: PE / ELF / Mach-O headers).
-mail-parser = { version = "1.0.4", default-features = false, features = ["full_encoding"] }
+mail-parser = { version = "1.0.6", default-features = false, features = ["full_encoding"] }
 goblin = { version = "0.10.7", default-features = false, features = ["std", "elf32", "elf64", "mach32", "mach64", "pe32", "pe64", "archive", "endian_fd"] }
-skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
-ab_glyph = "0.2.32"
+skrifa = { version = "0.50.0", default-features = false, features = ["std"] }
+ab_glyph = "0.2.33"
 # WOFF 2 fonts (Brotli + glyph transforms, pure Rust) for the font preview.
-wuff = { version = "0.2.9", default-features = false, features = ["brotli"] }
+wuff = { version = "0.2.10", default-features = false, features = ["brotli"] }
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "names"] }
-symphonia = { version = "0.5.5", default-features = false, features = ["mp3", "flac", "wav", "pcm", "ogg", "vorbis", "isomp4", "aac", "aiff", "adpcm", "alac"] }
+symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "flac", "wav", "pcm", "ogg", "vorbis", "isomp4", "aac", "aiff", "adpcm", "alac"] }
 rodio = { version = "0.23.0", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav", "symphonia-aiff", "symphonia-alac", "symphonia-adpcm"] }
-similar = { version = "3.2.0", features = ["inline"] }
+similar = { version = "3.3.0", features = ["inline"] }
 base64 = "0.23.1"
 # FFmpeg shared libraries loaded at run time (soyuz-media); the version pdfium-render
 # resolves to (wgpu-hal and x11rb still bring 0.8).
-libloading = "0.9.0"
+libloading = "0.9.1"
 
 # --- hashing ---
-blake3 = "1.8.7"
-sha2 = "0.11.1"
+blake3 = "1.8.9"
+sha2 = "0.11.3"
 sha1 = "0.11.0"
 md-5 = "0.11.0"
 # LAN discovery (mDNS): local interface addresses and per-interface multicast sends.
-if-addrs = "0.15.0"
-socket2 = "0.6.5"
-crc32fast = "1.5.0"
+if-addrs = "0.16.0"
+socket2 = "0.6.7"
+crc32fast = "1.5.6"
 
 # --- terminal ---
 alacritty_terminal = "0.26.0"
 # Same major as alacritty_terminal's; only for the `EventedReadWrite` signatures (soyuz-term tty_tee).
-polling = "3.8"
+polling = "3.12.0"
 
-# --- AI / networking (pure Rust TLS: rustls + ring, no native-tls) ---
+# --- AI / networking (rustls with the aws-lc-rs provider, no native-tls / OpenSSL) ---
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2", "stream", "json", "system-proxy"] }
-rustls = { version = "0.23.37", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-tokio = { version = "1.50.0", default-features = false, features = ["rt-multi-thread", "time", "sync", "macros"] }
-futures-util = { version = "0.3.31", default-features = false, features = ["std"] }
-schemars = "1.2.2"
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
+tokio = { version = "1.55.0", default-features = false, features = ["rt-multi-thread", "time", "sync", "macros"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+schemars = "1.2.3"
 # MCP (soyuz-mcp): token generation and the `=?base64?…?=` header encoding.
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 # Quick share: the address as a QR code (no image / SVG output).
-qrcode = { version = "0.14.1", default-features = false }
+qrcode = { version = "0.15.0", default-features = false }
 
 # --- index: SQLite + FTS5, bundled C amalgamation (public domain; rusqlite MIT) ---
-rusqlite = { version = "0.42", default-features = false, features = ["bundled", "functions", "cache", "hooks", "serialize"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "functions", "cache", "hooks", "serialize"] }
 
 # --- localization: Project Fluent, pure Rust ---
 fluent-bundle = "0.16.0"
-fluent-langneg = "0.13.1"
+fluent-langneg = "0.14.2"
 intl-memoizer = "0.5.3"
 unic-langid = "0.9.6"
 
 # --- misc ---
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 humansize = "2.1.3"
-thiserror = "2.0.18"
-log = "0.4.33"
-env_logger = "0.11.8"
-tempfile = "3.23.0"
-proptest = { version = "1.11.0", default-features = false, features = ["std"] }
+thiserror = "2.0.21"
+log = "0.4.35"
+env_logger = "0.11.13"
+tempfile = "3.27.0"
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # Benchmarks (`cargo bench`); no plotting backend.
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 
@@ -227,12 +227,7 @@ panic = "unwind"
 [profile.release.package.soyuz-appcore]
 codegen-units = 16
 
-# egui-phosphor 0.14.0 moved to egui 0.37 (no release for it yet; third_party/README.md).
-# Remove once a crates.io egui-phosphor depends on egui 0.37.
 [patch.crates-io]
-egui-phosphor = { path = "third_party/egui-phosphor" }
 # LCD subpixel text (third_party/README.md).
 epaint = { path = "third_party/epaint" }
 egui-wgpu = { path = "third_party/egui-wgpu" }
-# A hidden or minimized main window can open a new window (third_party/README.md).
-eframe = { path = "third_party/eframe" }

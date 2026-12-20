@@ -223,7 +223,8 @@ mod service {
     use std::time::Duration;
 
     use parking_lot::Mutex;
-    use zbus::blocking::Connection;
+    use zbus::Connection;
+    use zbus::block_on;
     use zbus::fdo::{RequestNameFlags, RequestNameReply};
 
     use super::{Request, folder_targets, item_targets, push, uris_to_paths};
@@ -286,12 +287,11 @@ mod service {
     /// Connect to the session bus, serve the interface and take `name` (never replacing
     /// or queueing behind another owner).
     pub(super) fn start(name: &str) -> Result<Connection, String> {
-        let conn = zbus::blocking::connection::Builder::session()
-            .and_then(|b| b.method_timeout(Duration::from_secs(5)).serve_at(PATH, Server))
-            .and_then(|b| b.build())
-            .map_err(|e| tr!("services-fm1-failed", error = e.to_string()).to_string())?;
-        let reply = conn
-            .request_name_with_flags(name, RequestNameFlags::DoNotQueue.into())
+        let conn = block_on(
+            zbus::connection::Builder::session().method_timeout(Duration::from_secs(5)).serve_at(PATH, Server).build(),
+        )
+        .map_err(|e| tr!("services-fm1-failed", error = e.to_string()).to_string())?;
+        let reply = block_on(conn.request_name_with_flags(name, RequestNameFlags::DO_NOT_QUEUE))
             .map_err(|e| tr!("services-fm1-failed", error = e.to_string()).to_string())?;
         match reply {
             RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner => Ok(conn),
@@ -304,9 +304,12 @@ mod service {
 
     /// Process name of the current owner of `name` (`/proc/<pid>/comm`).
     fn owner_name(conn: &Connection, name: &str) -> Option<String> {
-        let dbus = zbus::blocking::fdo::DBusProxy::new(conn).ok()?;
         let bus_name = zbus::names::BusName::try_from(name).ok()?;
-        let pid = dbus.get_connection_unix_process_id(bus_name).ok()?;
+        let pid = block_on(async {
+            let dbus = zbus::fdo::DBusProxy::new(conn).await?;
+            dbus.get_connection_unix_process_id(bus_name).await
+        })
+        .ok()?;
         let comm = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
         Some(comm.trim().to_string()).filter(|s| !s.is_empty())
     }
@@ -374,7 +377,7 @@ mod service {
     /// Give the name back and close the connection (helper thread).
     fn release(conn: Connection) {
         let _ = std::thread::Builder::new().name("soyuz-fm1-stop".into()).spawn(move || {
-            if let Err(e) = conn.release_name(NAME) {
+            if let Err(e) = block_on(conn.release_name(NAME)) {
                 log::debug!("FileManager1: release: {e}");
             }
             log::info!("FileManager1: released {NAME}");
@@ -398,17 +401,16 @@ mod service {
             let server = start(&name).expect("serve on the session bus");
             // A second owner is refused, not queued.
             assert!(start(&name).is_err());
-            let client = zbus::blocking::Connection::session().unwrap();
+            let client = block_on(Connection::session()).unwrap();
             let call = |method: &str, path: &std::path::Path| {
-                client
-                    .call_method(
-                        Some(name.as_str()),
-                        PATH,
-                        Some(NAME),
-                        method,
-                        &(vec![soyuz_fs::launch::file_uri(path)], ""),
-                    )
-                    .unwrap();
+                block_on(client.call_method(
+                    Some(name.as_str()),
+                    PATH,
+                    Some(NAME),
+                    method,
+                    &(vec![soyuz_fs::launch::file_uri(path)], ""),
+                ))
+                .unwrap();
             };
             call("ShowItems", &file);
             call("ShowFolders", dir.path());
@@ -425,7 +427,7 @@ mod service {
             assert!(got.iter().any(|r| matches!(r, Request::Open { targets, .. }
                 if targets == &vec![(dirloc.clone(), None)])));
             assert!(got.iter().any(|r| matches!(r, Request::Properties { entries } if entries[0].path == file)));
-            server.release_name(name.as_str()).unwrap();
+            block_on(server.release_name(name.as_str())).unwrap();
         }
     }
 }

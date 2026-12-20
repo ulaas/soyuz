@@ -350,7 +350,7 @@ fn raster(shade: impl Fn(f32, f32) -> Option<u8>) -> ColorImage {
             }
         }
     }
-    ColorImage { size: [n, n], source_size: vec2(PX as f32, PX as f32), pixels: px }
+    ColorImage::new([n, n], px).with_source_size(vec2(PX as f32, PX as f32))
 }
 
 fn rounded(x: f32, y: f32, x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> bool {
@@ -462,7 +462,7 @@ mod tests {
         assert!(l.lookup(&f("x.pdf")).is_some(), "falls back to `file`");
         assert!(l.lookup(&d(".git")).is_some());
         assert_eq!(l.lookup(&d("src")).map(|t| t.id()), l.by_class.get(&FileClass::Folder).map(|t| t.id()));
-        assert_eq!(l.by_ext["rs"].size(), [PX as usize, PX as usize], "svg rasterized at the pack size");
+        assert_eq!(l.by_ext["rs"].resolution(), [PX as usize, PX as usize], "svg rasterized at the pack size");
         assert_eq!(list_packs(dir.path()), vec![("mine".to_string(), "Mine".to_string())]);
         assert!(load_dir(&ctx, &dir.path().join("missing"), "missing").is_err());
     }
@@ -476,7 +476,7 @@ mod tests {
             assert!(l.class_texture(c).is_some());
         }
         let img = document_image(FileClass::Pdf);
-        assert!(img.pixels.iter().any(|p| p.a() == 0) && img.pixels.iter().any(|p| p.a() == 255));
+        assert!(img.pixels().iter().any(|p| p.a() == 0) && img.pixels().iter().any(|p| p.a() == 255));
     }
 
     #[test]

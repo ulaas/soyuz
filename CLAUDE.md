@@ -41,7 +41,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
-- Linux cross-check from Windows for crates without C deps of their own (e.g. `soyuz-fs`): `CARGO_FEATURE_DLOPEN=1 CARGO_FEATURE_PURE=1 cargo clippy -p soyuz-fs --lib --target x86_64-unknown-linux-gnu -- -D warnings` (`DLOPEN` keeps `wayland-sys` from asking pkg-config); crates pulling `ring` need a Linux C compiler.
+- Linux cross-check from Windows for crates without C deps of their own (e.g. `soyuz-fs`): `CARGO_FEATURE_DLOPEN=1 CARGO_FEATURE_PURE=1 cargo clippy -p soyuz-fs --lib --target x86_64-unknown-linux-gnu -- -D warnings` (`DLOPEN` keeps `wayland-sys` from asking pkg-config); crates pulling `aws-lc-sys` (rustls, russh) need a Linux C compiler.
 - (Deferred) Linux/macOS cross-checks: `cargo clippy -p soyuz-app --no-default-features --target x86_64-unknown-linux-gnu` / `aarch64-apple-darwin` with `CARGO_FEATURE_PURE=1`.
 - Manual app testing: put an empty file named `portable` next to the built exe, so config goes to `portable-data/` instead of `%APPDATA%\soyuz`. Delete both afterwards.
   - **Never send real mouse/keyboard input** (SetCursorPos, mouse_event, SendInput, keybd_event) — the owner uses this machine (often via a fullscreen Remote Desktop window) and synthetic input lands in their session. Drive the app with `SOYUZ_SCRIPT` only. Never run installer UIs interactively (use `msiexec /qn` with per-user test installs).

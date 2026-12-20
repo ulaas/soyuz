@@ -94,9 +94,9 @@ impl NtDirIter {
                     self.buf.as_mut_ptr().cast(),
                     len as u32,
                     FileIdFullDirectoryInformation,
-                    false,
+                    0,
                     null(),
-                    restart,
+                    u8::from(restart),
                 )
             };
             match status {

@@ -100,8 +100,8 @@ pub(crate) fn device_objects(prefix: &str) -> io::Result<Vec<String>> {
                 handle.raw(),
                 buf.as_mut_ptr().cast::<c_void>(),
                 (buf.len() * 8) as u32,
-                false,
-                restart,
+                0,
+                u8::from(restart),
                 &mut context,
                 &mut returned,
             )

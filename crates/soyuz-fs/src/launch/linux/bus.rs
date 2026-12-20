@@ -1,11 +1,43 @@
 //! Shared D-Bus connections (session and system bus) for the Linux desktop integration:
-//! `zbus::blocking` with a method timeout, connected on a helper thread so a stuck bus
-//! can never hang the caller, cached, and retried at most every 30 s after a failure
-//! (no bus in a container / CI). Meant for background threads.
+//! blocking calls (`zbus::block_on`) with a method timeout, connected on a helper thread so
+//! a stuck bus can never hang the caller, cached, and retried at most every 30 s after a
+//! failure (no bus in a container / CI). Meant for background threads.
 
 use std::time::{Duration, Instant};
 
-use zbus::blocking::Connection;
+/// A bus connection whose calls block the calling thread (zbus 6 has no blocking API).
+#[derive(Clone)]
+pub(crate) struct Connection(zbus::Connection);
+
+impl Connection {
+    /// Call `method` and wait for its reply (bounded by the connection's method timeout).
+    pub(crate) fn call_method<'d, 'p, 'i, 'm, D, P, I, M, B>(
+        &self,
+        destination: Option<D>,
+        path: P,
+        interface: Option<I>,
+        method: M,
+        body: &B,
+    ) -> zbus::Result<zbus::Message>
+    where
+        D: TryInto<zbus::names::BusName<'d>>,
+        P: TryInto<zbus::ObjectPath<'p>>,
+        I: TryInto<zbus::names::InterfaceName<'i>>,
+        M: TryInto<zbus::names::MemberName<'m>>,
+        D::Error: Into<zbus::Error>,
+        P::Error: Into<zbus::Error>,
+        I::Error: Into<zbus::Error>,
+        M::Error: Into<zbus::Error>,
+        B: serde::Serialize + zbus::DynamicType,
+    {
+        zbus::block_on(self.0.call_method(destination, path, interface, method, body))
+    }
+
+    /// The async connection, for message streams.
+    pub(crate) fn inner(&self) -> &zbus::Connection {
+        &self.0
+    }
+}
 
 /// Default timeout for method calls on the cached connections.
 pub(crate) const TIMEOUT: Duration = Duration::from_secs(3);
@@ -28,12 +60,8 @@ pub(crate) fn connect(system: bool, timeout: Duration) -> Option<Connection> {
     std::thread::Builder::new()
         .name("soyuz-dbus-connect".into())
         .spawn(move || {
-            let b = if system {
-                zbus::blocking::connection::Builder::system()
-            } else {
-                zbus::blocking::connection::Builder::session()
-            };
-            let c = b.and_then(|b| b.method_timeout(timeout).build());
+            let b = if system { zbus::connection::Builder::system() } else { zbus::connection::Builder::session() };
+            let c = zbus::block_on(b.method_timeout(timeout).build()).map(Connection);
             if let Err(e) = &c {
                 log::debug!("dbus: {} bus unavailable: {e}", if system { "system" } else { "session" });
             }
@@ -77,8 +105,8 @@ const DBUS: &str = "org.freedesktop.DBus";
 /// Call a method on the bus daemon itself.
 fn daemon<B, R>(c: &Connection, method: &str, body: &B) -> Option<R>
 where
-    B: serde::Serialize + zbus::zvariant::DynamicType,
-    R: for<'d> serde::Deserialize<'d> + zbus::zvariant::Type,
+    B: serde::Serialize + zbus::DynamicType,
+    R: for<'d> serde::Deserialize<'d> + zbus::Type,
 {
     let m = c.call_method(Some(DBUS), "/org/freedesktop/DBus", Some(DBUS), method, body).ok()?;
     m.body().deserialize::<R>().ok()

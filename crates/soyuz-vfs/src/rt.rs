@@ -31,10 +31,10 @@ pub(crate) fn block_on<T>(timeout: Duration, f: impl Future<Output = FsResult<T>
     })
 }
 
-/// Install rustls' ring crypto provider (HTTPS via reqwest, FTPS via suppaftp; both
+/// Install rustls' aws-lc-rs crypto provider (HTTPS via reqwest, FTPS via suppaftp; both
 /// verify certificates with the OS verifier).
 pub(crate) fn ensure_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
 
 /// `std::io::Read` over an async reader (one `block_on` per call).

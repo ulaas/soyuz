@@ -899,11 +899,7 @@ fn build_row(
             Some(last) if last.format == format && last.byte_range.end.0 == start => {
                 last.byte_range.end = ByteIndex(end)
             }
-            _ => j.sections.push(LayoutSection {
-                leading_space: 0.0,
-                byte_range: ByteIndex(start)..ByteIndex(end),
-                format,
-            }),
+            _ => j.sections.push(LayoutSection::new(ByteIndex(start)..ByteIndex(end), format)),
         }
     }
     flush(&mut job, &mut texts);

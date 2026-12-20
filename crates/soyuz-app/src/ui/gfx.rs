@@ -89,17 +89,16 @@ pub fn layout_job(line: &StyledLine) -> LayoutJob {
         .iter()
         .map(|r| {
             let color = color32(r.style.color);
-            LayoutSection {
-                leading_space: 0.0,
-                byte_range: ByteIndex(r.range.start)..ByteIndex(r.range.end),
-                format: TextFormat {
+            LayoutSection::new(
+                ByteIndex(r.range.start)..ByteIndex(r.range.end),
+                TextFormat {
                     font_id: font_id(r.style.font),
                     color,
                     italics: r.style.italic,
                     underline: if r.style.underline { Stroke::new(1.0, color) } else { Stroke::NONE },
                     ..Default::default()
                 },
-            }
+            )
         })
         .collect();
     LayoutJob {
@@ -197,7 +196,7 @@ mod tests {
         let px2 = [0u8, 0, 255, 255].repeat(6);
         let c = Tex::upload(&up, "player:1".into(), Pixels { size: [3, 2], rgba: &px2, premultiplied: false });
         assert_eq!(a.id(), c.id());
-        assert_eq!(c.egui().map(TextureHandle::size), Some([3, 2]));
+        assert_eq!(c.egui().map(TextureHandle::resolution), Some([3, 2]));
         // Another player gets its own texture; the old name is forgotten (a later upload
         // under it allocates again).
         let d = Tex::upload(&up, "player:2".into(), Pixels { size: [2, 2], rgba: &px, premultiplied: false });
@@ -216,7 +215,7 @@ mod tests {
         let up = egui_uploader(&ctx);
         let px = [255u8, 0, 0, 128].repeat(6);
         let t = Tex::upload(&up, "t".into(), Pixels { size: [3, 2], rgba: &px, premultiplied: false });
-        assert_eq!(t.egui().map(TextureHandle::size), Some([3, 2]));
+        assert_eq!(t.egui().map(TextureHandle::resolution), Some([3, 2]));
         assert_eq!(t.size_vec2(), egui::vec2(3.0, 2.0));
         assert_ne!(t.id(), TextureId::default());
     }

@@ -260,7 +260,7 @@ impl PropertiesDialog {
             }
             let e = &self.entries[0];
             if let Some(tex) = &self.thumb_tex {
-                let size = tex.size_vec2();
+                let size = tex.resolution_vec2();
                 let scale = (52.0 / size.x).min(52.0 / size.y);
                 let rect = egui::Rect::from_center_size(r.center(), size * scale);
                 egui::Image::new(tex).corner_radius(crate::theme::tokens::radius::same(4)).paint_at(ui, rect);

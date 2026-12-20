@@ -474,8 +474,8 @@ static NONE_SHOWN: AtomicBool = AtomicBool::new(false);
 
 /// The frontend shows no window right now (all minimized). A launch then opens as a tab
 /// of an existing window, which is restored, so the launch shows up next to what the
-/// user left. (A hidden window's UI pass can create a window: the vendored eframe runs
-/// it inside the event-loop context, `third_party/README.md`.)
+/// user left. (A hidden window's UI pass can create a window: eframe 0.38.1 and later run
+/// it inside the event-loop context.)
 pub fn set_none_shown(none: bool) {
     NONE_SHOWN.store(none, Ordering::Relaxed);
 }

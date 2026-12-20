@@ -582,7 +582,7 @@ fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
 }
 
 fn client() -> Result<reqwest::Client, String> {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     reqwest::Client::builder()
         .user_agent(concat!("soyuz/", env!("CARGO_PKG_VERSION"), " (update check)"))
         .connect_timeout(Duration::from_secs(15))

@@ -36,7 +36,6 @@ lzma-rust2.workspace = true
 sevenz-rust2.workspace = true
 lzxd.workspace = true
 rars = { workspace = true, optional = true }
-filetime.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]

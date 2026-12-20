@@ -534,7 +534,7 @@ impl Lab {
             let (w, h) = self.image_px(ppp);
             let key = Key { spec, text: self.text(), w, h };
             if let Some((Ok(tex), _)) = self.cache.get(&key) {
-                let (tw, th) = (tex.size()[0] as f32, tex.size()[1] as f32);
+                let (tw, th) = (tex.resolution()[0] as f32, tex.resolution()[1] as f32);
                 let z = self.zoom / ppp;
                 let span = vec2((zoom_rect.width() / z).min(tw), (zoom_rect.height() / z).min(th));
                 let uv = Rect::from_min_size(pos2(0.0, 0.0), vec2(span.x / tw, span.y / th));
@@ -930,7 +930,7 @@ fn save_png(path: &str, img: &ColorImage) {
     let mut enc = png::Encoder::new(std::io::BufWriter::new(file), img.width() as u32, img.height() as u32);
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
-    let bytes: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+    let bytes: Vec<u8> = img.pixels().iter().flat_map(|c| c.to_array()).collect();
     if let Ok(mut w) = enc.write_header() {
         let _ = w.write_image_data(&bytes);
     }

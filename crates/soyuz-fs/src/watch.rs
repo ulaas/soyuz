@@ -28,7 +28,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use notify::RecursiveMode;
 use notify::event::{EventKind, ModifyKind, RemoveKind};
-use notify_debouncer_full::{DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
+use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
 use parking_lot::Mutex;
 use soyuz_core::{FsError, FsErrorKind, FsResult};
 
@@ -245,7 +245,8 @@ impl Watcher {
         let registry: Registry = Arc::default();
         let handler = event_handler(registry.clone(), tx.clone(), wake.clone());
         let mut degraded = None;
-        let debouncer = match new_debouncer_opt(debounce, None, handler, NoCache::new(), notify::Config::default()) {
+        let config = Config::default().with_timeout(debounce).with_notify_config(notify::Config::default());
+        let debouncer = match new_debouncer_opt(config, handler, NoCache::new()) {
             Ok(d) => Some(Arc::new(Mutex::new(d))),
             Err(e) if is_resource_limit(&e) => {
                 log::warn!("native file watching unavailable ({e}); polling instead");
@@ -363,8 +364,8 @@ impl Watcher {
         if self.poller.is_none() {
             let handler = event_handler(self.registry.clone(), self.tx.clone(), self.wake.clone());
             let config = notify::Config::default().with_poll_interval(self.poll_interval);
-            let d = new_debouncer_opt(self.debounce, None, handler, NoCache::new(), config)
-                .map_err(|e| notify_err("watch", None, e))?;
+            let config = Config::default().with_timeout(self.debounce).with_notify_config(config);
+            let d = new_debouncer_opt(config, handler, NoCache::new()).map_err(|e| notify_err("watch", None, e))?;
             self.poller = Some(Arc::new(Mutex::new(d)));
         }
         Ok(self.poller.as_ref().expect("just created"))

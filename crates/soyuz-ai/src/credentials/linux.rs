@@ -10,14 +10,16 @@
 //!   its own password prompt. Waiting for it is bounded by [`PROMPT_TIMEOUT`] (the prompt
 //!   is dismissed afterwards), every method call by [`CALL_TIMEOUT`] and the bus connection
 //!   by [`CONNECT_TIMEOUT`], so a missing / wedged service never hangs the caller.
+//! * zbus has no blocking API: every call runs in `zbus::block_on` on the calling (worker)
+//!   thread.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use zbus::blocking::{Connection, Proxy};
+use zbus::block_on;
 use zbus::proxy::CacheProperties;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{Connection, ObjectPath, OwnedObjectPath, OwnedVariant, Proxy, Variant};
 
 use super::TARGET_PREFIX;
 use crate::error::{AiError, AiResult};
@@ -74,7 +76,7 @@ fn session_bus() -> AiResult<Connection> {
     std::thread::Builder::new()
         .name("soyuz-secret-connect".into())
         .spawn(move || {
-            let c = zbus::blocking::connection::Builder::session().and_then(|b| b.method_timeout(CALL_TIMEOUT).build());
+            let c = block_on(zbus::connection::Builder::session().method_timeout(CALL_TIMEOUT).build());
             let _ = tx.send(c);
         })
         .map_err(unavailable)?;
@@ -86,13 +88,15 @@ fn session_bus() -> AiResult<Connection> {
 }
 
 fn proxy<'a>(conn: &Connection, path: impl Into<ObjectPath<'a>>, iface: &'a str) -> AiResult<Proxy<'a>> {
-    zbus::blocking::proxy::Builder::<Proxy<'a>>::new(conn)
-        .destination(DEST)
-        .and_then(|b| b.path(path.into()))
-        .and_then(|b| b.interface(iface))
-        .map(|b| b.cache_properties(CacheProperties::No))
-        .and_then(|b| b.build())
-        .map_err(|e| err("proxy", e))
+    block_on(
+        zbus::proxy::Builder::<Proxy<'a>>::new(conn)
+            .destination(DEST)
+            .path(path.into())
+            .interface(iface)
+            .cache_properties(CacheProperties::No)
+            .build(),
+    )
+    .map_err(|e| err("proxy", e))
 }
 
 /// An open Secret Service session.
@@ -105,8 +109,8 @@ struct Service<'a> {
 impl<'a> Service<'a> {
     fn open(conn: &'a Connection) -> AiResult<Service<'a>> {
         let service = proxy(conn, ObjectPath::from_static_str_unchecked(SERVICE_PATH), SERVICE_IFACE)?;
-        let (_, session): (OwnedValue, OwnedObjectPath) =
-            service.call("OpenSession", &("plain", Value::from(""))).map_err(|e| match e {
+        let (_, session): (OwnedVariant, OwnedObjectPath) =
+            block_on(service.call("OpenSession", &("plain", Variant::from("")))).map_err(|e| match e {
                 // Nobody owns / can activate the name.
                 zbus::Error::MethodError(name, ..) if name.as_str() == "org.freedesktop.DBus.Error.ServiceUnknown" => {
                     unavailable("the service is not running")
@@ -122,24 +126,26 @@ impl<'a> Service<'a> {
     /// The wait runs on this (worker) thread with a deadline: there is no waiter thread
     /// that could outlive a failed `Prompt` call or a service that never answers, and the
     /// signal subscription (holding the bus connection) is dropped on every return path.
-    fn prompt(&self, path: &OwnedObjectPath, what: &str) -> AiResult<Option<OwnedValue>> {
+    fn prompt(&self, path: &OwnedObjectPath, what: &str) -> AiResult<Option<OwnedVariant>> {
         if is_none(path) {
             return Ok(None);
         }
         let p = proxy(self.conn, path.as_ref(), PROMPT_IFACE)?;
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().map_err(|e| err("Prompt", e))?;
         // Subscribe before starting the prompt so the signal cannot be missed.
-        let signals = rt.block_on(p.inner().receive_signal("Completed")).map_err(|e| err("Prompt", e))?;
-        p.call::<_, _, ()>("Prompt", &("",)).map_err(|e| err("Prompt", e))?;
+        let signals = block_on(p.receive_signal("Completed")).map_err(|e| err("Prompt", e))?;
+        block_on(p.call::<_, _, ()>("Prompt", &("",))).map_err(|e| err("Prompt", e))?;
+        // The connection's own work goes on without this thread (zbus hands it to a helper
+        // thread between `block_on` calls), so a Tokio timer can bound the wait.
         let completed = wait_first(&rt, signals, PROMPT_TIMEOUT);
-        match completed.map(|m| m.map(|m| m.body().deserialize::<(bool, OwnedValue)>())) {
+        match completed.map(|m| m.map(|m| m.body().deserialize::<(bool, OwnedVariant)>())) {
             Some(Some(Ok((false, result)))) => Ok(Some(result)),
             Some(Some(Ok((true, _)))) => Err(AiError::Credential(format!("{what}: the keyring prompt was dismissed"))),
             Some(Some(Err(e))) => Err(err("Prompt", e)),
             Some(None) => Err(err("Prompt", "the bus connection closed")),
             None => {
                 // Close the dialog (best effort; nobody waits for its `Completed`).
-                let _ = p.call::<_, _, ()>("Dismiss", &());
+                let _ = block_on(p.call::<_, _, ()>("Dismiss", &()));
                 Err(AiError::Credential(format!("{what}: the keyring prompt timed out")))
             }
         }
@@ -151,7 +157,7 @@ impl<'a> Service<'a> {
             return Ok(());
         }
         let (unlocked, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) =
-            self.service.call("Unlock", &(objects,)).map_err(|e| err("Unlock", e))?;
+            block_on(self.service.call("Unlock", &(objects,))).map_err(|e| err("Unlock", e))?;
         if unlocked.len() == objects.len() {
             return Ok(());
         }
@@ -167,11 +173,13 @@ impl<'a> Service<'a> {
     /// The `default` collection, created if the alias is not set yet, and unlocked.
     fn default_collection(&self) -> AiResult<OwnedObjectPath> {
         let what = "opening the default keyring";
-        let path: OwnedObjectPath = self.service.call("ReadAlias", &("default",)).map_err(|e| err("ReadAlias", e))?;
+        let path: OwnedObjectPath =
+            block_on(self.service.call("ReadAlias", &("default",))).map_err(|e| err("ReadAlias", e))?;
         let path = if is_none(&path) {
-            let props = HashMap::from([("org.freedesktop.Secret.Collection.Label", Value::from("Default keyring"))]);
+            let props = HashMap::from([("org.freedesktop.Secret.Collection.Label", Variant::from("Default keyring"))]);
             let (created, prompt): (OwnedObjectPath, OwnedObjectPath) =
-                self.service.call("CreateCollection", &(props, "default")).map_err(|e| err("CreateCollection", e))?;
+                block_on(self.service.call("CreateCollection", &(props, "default")))
+                    .map_err(|e| err("CreateCollection", e))?;
             if is_none(&created) {
                 let v = self.prompt(&prompt, what)?;
                 v.and_then(|v| OwnedObjectPath::try_from(v).ok())
@@ -183,8 +191,8 @@ impl<'a> Service<'a> {
         } else {
             path
         };
-        let locked: bool =
-            proxy(self.conn, path.as_ref(), COLLECTION_IFACE)?.get_property("Locked").map_err(|e| err("Locked", e))?;
+        let locked: bool = block_on(proxy(self.conn, path.as_ref(), COLLECTION_IFACE)?.get_property("Locked"))
+            .map_err(|e| err("Locked", e))?;
         if locked {
             self.unlock(std::slice::from_ref(&path), what)?;
         }
@@ -194,7 +202,7 @@ impl<'a> Service<'a> {
     /// Every item with our attributes, unlocked.
     fn find(&self, account: &str) -> AiResult<Vec<OwnedObjectPath>> {
         let (mut unlocked, locked): (Vec<OwnedObjectPath>, Vec<OwnedObjectPath>) =
-            self.service.call("SearchItems", &(attributes(account),)).map_err(|e| err("SearchItems", e))?;
+            block_on(self.service.call("SearchItems", &(attributes(account),))).map_err(|e| err("SearchItems", e))?;
         if !locked.is_empty() {
             self.unlock(&locked, "unlocking the keyring")?;
             unlocked.extend(locked);
@@ -222,14 +230,14 @@ pub fn store(target: &str, secret: &str) -> AiResult<()> {
     let mut attrs = attributes(account);
     attrs.insert("application", "soyuz".to_string());
     let props = HashMap::from([
-        ("org.freedesktop.Secret.Item.Label", Value::from(label(account))),
-        ("org.freedesktop.Secret.Item.Attributes", Value::from(attrs)),
+        ("org.freedesktop.Secret.Item.Label", Variant::from(label(account))),
+        ("org.freedesktop.Secret.Item.Attributes", Variant::from(attrs)),
     ]);
     let mut value = secret.as_bytes().to_vec();
     let s: SecretStruct = (svc.session.clone(), Vec::new(), value.clone(), "text/plain; charset=utf8".to_string());
     value.fill(0);
     let coll = proxy(&conn, coll.as_ref(), COLLECTION_IFACE)?;
-    let res = coll.call::<_, _, (OwnedObjectPath, OwnedObjectPath)>("CreateItem", &(props, &s, true));
+    let res = block_on(coll.call::<_, _, (OwnedObjectPath, OwnedObjectPath)>("CreateItem", &(props, &s, true)));
     let mut s = s;
     s.2.fill(0);
     let (item, prompt) = res.map_err(|e| err("CreateItem", e))?;
@@ -246,7 +254,8 @@ pub fn load(target: &str) -> AiResult<Option<String>> {
         return Ok(None);
     };
     let item = proxy(&conn, item.as_ref(), ITEM_IFACE)?;
-    let (mut s,): (SecretStruct,) = item.call("GetSecret", &(&svc.session,)).map_err(|e| err("GetSecret", e))?;
+    let (mut s,): (SecretStruct,) =
+        block_on(item.call("GetSecret", &(&svc.session,))).map_err(|e| err("GetSecret", e))?;
     let bytes = std::mem::take(&mut s.2);
     String::from_utf8(bytes).map(Some).map_err(|e| {
         let mut b = e.into_bytes();
@@ -260,7 +269,7 @@ pub fn delete(target: &str) -> AiResult<()> {
     let svc = Service::open(&conn)?;
     for item in svc.find(account(target))? {
         let p = proxy(&conn, item.as_ref(), ITEM_IFACE)?;
-        let prompt: OwnedObjectPath = p.call("Delete", &()).map_err(|e| err("Delete", e))?;
+        let prompt: OwnedObjectPath = block_on(p.call("Delete", &())).map_err(|e| err("Delete", e))?;
         svc.prompt(&prompt, "deleting the secret")?;
     }
     Ok(())
@@ -273,17 +282,20 @@ pub fn available() -> bool {
     *AVAILABLE.get_or_init(|| {
         let probe = || -> zbus::Result<bool> {
             let Ok(conn) = session_bus() else { return Ok(false) };
-            let bus = zbus::blocking::proxy::Builder::<Proxy<'_>>::new(&conn)
-                .destination("org.freedesktop.DBus")?
-                .path("/org/freedesktop/DBus")?
-                .interface("org.freedesktop.DBus")?
-                .cache_properties(CacheProperties::No)
-                .build()?;
-            if bus.call::<_, _, bool>("NameHasOwner", &(DEST,))? {
-                return Ok(true);
-            }
-            let names: Vec<String> = bus.call("ListActivatableNames", &())?;
-            Ok(names.iter().any(|n| n == DEST))
+            block_on(async {
+                let bus = zbus::proxy::Builder::<Proxy<'_>>::new(&conn)
+                    .destination("org.freedesktop.DBus")
+                    .path("/org/freedesktop/DBus")
+                    .interface("org.freedesktop.DBus")
+                    .cache_properties(CacheProperties::No)
+                    .build()
+                    .await?;
+                if bus.call::<_, _, bool>("NameHasOwner", &(DEST,)).await? {
+                    return Ok(true);
+                }
+                let names: Vec<String> = bus.call("ListActivatableNames", &()).await?;
+                Ok(names.iter().any(|n| n == DEST))
+            })
         };
         probe().unwrap_or_else(|e| {
             log::info!("credential store: Secret Service probe failed: {e}");

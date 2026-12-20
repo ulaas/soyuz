@@ -5,11 +5,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use zbus::blocking::Connection as Bus;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+use zbus::{OwnedObjectPath, OwnedVariant};
 
 use super::control::verify;
-use crate::launch::linux::bus;
+use crate::launch::linux::bus::{self, Connection as Bus};
 use crate::sysmon::parse::misc as pmisc;
 use crate::sysmon::parse::net::{RawSocket, parse_sockets};
 use crate::sysmon::parse::pid as ppid;
@@ -77,7 +76,7 @@ fn unit_main_pid(c: &Bus, path: &OwnedObjectPath) -> Option<u32> {
             &("org.freedesktop.systemd1.Service", "MainPID"),
         )
         .ok()?;
-    let v: OwnedValue = m.body().deserialize().ok()?;
+    let v: OwnedVariant = m.body().deserialize().ok()?;
     u32::try_from(v).ok().filter(|p| *p != 0)
 }
 

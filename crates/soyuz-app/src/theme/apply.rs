@@ -110,7 +110,8 @@ pub fn tune(s: &mut egui::Style, density: Density, high_contrast: bool) {
         }
         w.inactive.bg_stroke.color = w.noninteractive.bg_stroke.color;
         s.visuals.selection.stroke.width = 2.0;
-        s.visuals.striped = false;
+        s.visuals.grid.striped = false;
+        s.visuals.table.striped = false;
     }
 }
 
@@ -202,7 +203,7 @@ pub fn visuals(p: &Palette) -> Visuals {
     v.hyperlink_color = p.accent;
     v.faint_bg_color = p.bg_surface1;
     v.extreme_bg_color = p.bg_sunken;
-    v.code_bg_color = p.bg_sunken;
+    v.code.bg_color = p.bg_sunken;
     v.text_edit_bg_color = Some(p.bg_surface2);
     v.warn_fg_color = p.warning;
     v.error_fg_color = p.danger;
@@ -214,7 +215,9 @@ pub fn visuals(p: &Palette) -> Visuals {
     v.popup_shadow = p.shadow(crate::theme::tokens::shadow::POPUP);
     v.panel_fill = p.bg_surface1;
     v.text_cursor.stroke = Stroke::new(2.0, p.accent);
-    v.striped = true;
+    v.grid.striped = true;
+    v.table.striped = true;
+
     v.indent_has_left_vline = false;
     v.collapsing_header_frame = false;
     v

@@ -482,14 +482,14 @@ pub(crate) fn launch_entry(app: &AppEntry, targets: &[Target], op: &'static str,
 /// `org.freedesktop.Application.Open` / `Activate` on the entry's well-known name.
 #[cfg(target_os = "linux")]
 fn dbus_activate(id: &str, targets: &[Target], token: Option<&str>) -> Result<(), String> {
-    use zbus::zvariant::Value;
+    use zbus::Variant;
     let name = id.strip_suffix(".desktop").unwrap_or(id);
     let obj = format!("/{}", name.replace('.', "/").replace('-', "_"));
     let conn = bus::session().ok_or("no session bus")?;
-    let mut platform: HashMap<&str, Value<'_>> = HashMap::new();
+    let mut platform: HashMap<&str, Variant<'_>> = HashMap::new();
     if let Some(t) = token {
-        platform.insert("activation-token", Value::from(t));
-        platform.insert("desktop-startup-id", Value::from(t));
+        platform.insert("activation-token", Variant::from(t));
+        platform.insert("desktop-startup-id", Variant::from(t));
     }
     let uris: Vec<String> = targets
         .iter()
@@ -606,10 +606,10 @@ pub(crate) fn open_url(url: &str) -> FsResult<()> {
 }
 
 #[cfg(target_os = "linux")]
-fn portal_options(token: Option<&str>) -> HashMap<&'static str, zbus::zvariant::Value<'static>> {
-    let mut o: HashMap<&'static str, zbus::zvariant::Value<'static>> = HashMap::new();
+fn portal_options(token: Option<&str>) -> HashMap<&'static str, zbus::Variant<'static>> {
+    let mut o: HashMap<&'static str, zbus::Variant<'static>> = HashMap::new();
     if let Some(t) = token {
-        o.insert("activation_token", zbus::zvariant::Value::from(t.to_string()));
+        o.insert("activation_token", zbus::Variant::from(t.to_string()));
     }
     o
 }
@@ -617,7 +617,7 @@ fn portal_options(token: Option<&str>) -> HashMap<&'static str, zbus::zvariant::
 #[cfg(target_os = "linux")]
 fn portal_call<B>(method: &str, body: &B, path: &Path) -> FsResult<()>
 where
-    B: serde::Serialize + zbus::zvariant::DynamicType,
+    B: serde::Serialize + zbus::DynamicType,
 {
     let conn = bus::session()
         .ok_or_else(|| FsError::with_message(FsErrorKind::Unsupported, "open", Some(path), "no D-Bus session bus"))?;
@@ -637,7 +637,7 @@ where
 fn portal_open_file(path: &Path) -> FsResult<()> {
     let f = std::fs::File::open(path).map_err(crate::err::map("open", path))?;
     let token = take_activation_token();
-    portal_call("OpenFile", &("", zbus::zvariant::Fd::from(&f), portal_options(token.as_deref())), path)
+    portal_call("OpenFile", &("", zbus::Fd::from(&f), portal_options(token.as_deref())), path)
 }
 
 /// `OpenURI.OpenURI` (sandboxed builds).
@@ -727,11 +727,7 @@ pub(crate) fn reveal(path: &Path) -> FsResult<()> {
     if sandboxed() {
         let f = std::fs::File::open(path).map_err(crate::err::map("reveal", path))?;
         let token = take_activation_token();
-        return portal_call(
-            "OpenDirectory",
-            &("", zbus::zvariant::Fd::from(&f), portal_options(token.as_deref())),
-            path,
-        );
+        return portal_call("OpenDirectory", &("", zbus::Fd::from(&f), portal_options(token.as_deref())), path);
     }
     let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(path);
     let index = app_index();

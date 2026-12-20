@@ -385,8 +385,8 @@ fn offer_pasted_image(core: &mut crate::core::AppCore, ctx: &egui::Context) {
         })
     });
     let Some(img) = img else { return };
-    let [w, h] = img.size;
+    let [w, h] = img.resolution();
     let (Ok(w), Ok(h)) = (u32::try_from(w), u32::try_from(h)) else { return };
-    let pixels = Box::new(move || img.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect());
+    let pixels = Box::new(move || img.pixels().iter().flat_map(|c| c.to_srgba_unmultiplied()).collect());
     crate::ops::fileops::paste_image::offer(core, w, h, pixels);
 }

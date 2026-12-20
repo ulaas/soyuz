@@ -28,7 +28,7 @@ pub(crate) fn sign_out() -> io::Result<()> {
 /// Sleep (suspend to RAM; hibernates instead when the system is set up for hybrid sleep).
 pub(crate) fn sleep() -> io::Result<()> {
     // SAFETY: plain booleans: no hibernate, no force, wake events stay enabled.
-    if !unsafe { SetSuspendState(false, false, false) } {
+    if unsafe { SetSuspendState(0, 0, 0) } == 0 {
         return Err(io::Error::last_os_error());
     }
     Ok(())

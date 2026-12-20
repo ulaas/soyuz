@@ -178,6 +178,10 @@ updates the binaries in place, even while Soyuz is open. Options: `--prefix <dir
 `--features <list>`, `--no-default-features`, `--skip-build`, `--no-desktop`, `--dry-run`
 (`cargo xtask help`).
 
+TLS (rustls) and SSH (russh) use the `aws-lc-rs` crypto provider: its `aws-lc-sys` build
+script compiles AWS-LC with the platform C compiler (no CMake needed on x64 / arm64
+Windows, Linux and macOS; on Windows the NASM objects come prebuilt).
+
 **Windows** — MSVC toolchain. The Windows SDK resource compiler (`rc.exe`) embeds the app
 icon; without it the build still succeeds. Packaging:
 

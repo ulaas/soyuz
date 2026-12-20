@@ -1335,8 +1335,12 @@ mod tests {
         assert_eq!(combo.value(), Some("Dark"));
         let opts: Vec<_> = nodes.iter().map(|(_, n)| n).filter(|n| n.role() == Role::ListBoxOption).collect();
         assert_eq!(opts.len(), 2);
-        assert_eq!(opts[0].is_selected(), Some(true));
-        assert!(opts[1].is_disabled());
+        // Look options up by label: the update lists nodes in no particular order.
+        let opt = |label: &str| *opts.iter().find(|n| n.label() == Some(label)).expect(label);
+        assert_eq!(opt("Dark").is_selected(), Some(true));
+        assert_eq!(opt("Light").is_selected(), Some(false));
+        assert!(!opt("Dark").is_disabled());
+        assert!(opt("Light").is_disabled());
     }
 
     #[test]

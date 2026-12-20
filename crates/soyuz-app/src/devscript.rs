@@ -359,8 +359,8 @@ fn in_window(app: &mut SoyuzApp, runner: &mut Runner, ctx: &egui::Context, arg: 
 }
 
 pub(crate) fn save_png(path: &std::path::Path, img: &egui::ColorImage) {
-    let [w, h] = img.size;
-    let bytes: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();
+    let [w, h] = img.resolution();
+    let bytes: Vec<u8> = img.pixels().iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();
     match image::save_buffer(path, &bytes, w as u32, h as u32, image::ColorType::Rgba8) {
         Ok(()) => log::info!("SOYUZ_SCRIPT: saved {}", path.display()),
         Err(e) => log::warn!("SOYUZ_SCRIPT: cannot save {}: {e}", path.display()),

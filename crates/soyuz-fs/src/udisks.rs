@@ -507,56 +507,55 @@ mod imp {
     use std::collections::HashMap;
     use std::path::PathBuf;
 
-    use zbus::blocking::Connection;
-    use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+    use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
     use super::*;
-    use crate::launch::linux::bus;
+    use crate::launch::linux::bus::{self, Connection};
 
     const DEST: &str = "org.freedesktop.UDisks2";
     const ROOT: &str = "/org/freedesktop/UDisks2";
     const P: &str = "org.freedesktop.UDisks2.";
 
-    type Props = HashMap<String, OwnedValue>;
+    type Props = HashMap<String, OwnedVariant>;
     type Objects = HashMap<OwnedObjectPath, HashMap<String, Props>>;
 
     fn s(p: &Props, k: &str) -> String {
         match p.get(k).map(|v| &**v) {
-            Some(Value::Str(s)) => s.to_string(),
+            Some(Variant::Str(s)) => s.to_string(),
             _ => String::new(),
         }
     }
 
     fn b(p: &Props, k: &str) -> bool {
-        matches!(p.get(k).map(|v| &**v), Some(Value::Bool(true)))
+        matches!(p.get(k).map(|v| &**v), Some(Variant::Bool(true)))
     }
 
     fn u(p: &Props, k: &str) -> u64 {
         match p.get(k).map(|v| &**v) {
-            Some(Value::U64(n)) => *n,
+            Some(Variant::U64(n)) => *n,
             _ => 0,
         }
     }
 
     fn u32_(p: &Props, k: &str) -> u32 {
         match p.get(k).map(|v| &**v) {
-            Some(Value::U32(n)) => *n,
+            Some(Variant::U32(n)) => *n,
             _ => 0,
         }
     }
 
     fn obj(p: &Props, k: &str) -> Option<String> {
         match p.get(k).map(|v| &**v) {
-            Some(Value::ObjectPath(o)) if o.as_str() != "/" => Some(o.to_string()),
+            Some(Variant::ObjectPath(o)) if o.as_str() != "/" => Some(o.to_string()),
             _ => None,
         }
     }
 
-    fn bytes_of(v: &Value<'_>) -> Vec<u8> {
+    fn bytes_of(v: &Variant<'_>) -> Vec<u8> {
         match v {
-            Value::Array(a) => {
+            Variant::Array(a) => {
                 let mut out: Vec<u8> =
-                    a.iter().filter_map(|x| if let Value::U8(c) = x { Some(*c) } else { None }).collect();
+                    a.iter().filter_map(|x| if let Variant::U8(c) = x { Some(*c) } else { None }).collect();
                 while out.last() == Some(&0) {
                     out.pop();
                 }
@@ -573,7 +572,7 @@ mod imp {
 
     fn paths(p: &Props, k: &str) -> Vec<PathBuf> {
         match p.get(k).map(|v| &**v) {
-            Some(Value::Array(a)) => a
+            Some(Variant::Array(a)) => a
                 .iter()
                 .map(bytes_of)
                 .filter(|v| !v.is_empty())
@@ -668,11 +667,11 @@ mod imp {
         Ok(out)
     }
 
-    fn opts(o: &MountOptions) -> HashMap<&'static str, Value<'static>> {
-        let mut m: HashMap<&'static str, Value<'static>> = HashMap::new();
-        m.insert("auth.no_user_interaction", Value::from(!o.interactive));
+    fn opts(o: &MountOptions) -> HashMap<&'static str, Variant<'static>> {
+        let mut m: HashMap<&'static str, Variant<'static>> = HashMap::new();
+        m.insert("auth.no_user_interaction", Variant::from(!o.interactive));
         if !o.options.trim().is_empty() {
-            m.insert("options", Value::from(o.options.trim().to_string()));
+            m.insert("options", Variant::from(o.options.trim().to_string()));
         }
         m
     }
@@ -686,8 +685,8 @@ mod imp {
 
     fn call<B, R>(object: &str, iface: &str, method: &str, body: &B) -> io::Result<R>
     where
-        B: serde::Serialize + zbus::zvariant::DynamicType,
-        R: for<'d> serde::Deserialize<'d> + zbus::zvariant::Type,
+        B: serde::Serialize + zbus::DynamicType,
+        R: for<'d> serde::Deserialize<'d> + zbus::Type,
     {
         if !object.starts_with(ROOT) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a UDisks2 object path"));
@@ -703,17 +702,17 @@ mod imp {
     }
 
     /// Any number property as `f64` (UDisks mixes `y`, `q`, `i`, `x`, `t` and `d`).
-    fn num_of(v: &Value<'_>) -> Option<f64> {
+    fn num_of(v: &Variant<'_>) -> Option<f64> {
         Some(match v {
-            Value::U8(n) => f64::from(*n),
-            Value::U16(n) => f64::from(*n),
-            Value::I16(n) => f64::from(*n),
-            Value::U32(n) => f64::from(*n),
-            Value::I32(n) => f64::from(*n),
-            Value::U64(n) => *n as f64,
-            Value::I64(n) => *n as f64,
-            Value::F64(n) => *n,
-            Value::Value(v) => return num_of(v),
+            Variant::U8(n) => f64::from(*n),
+            Variant::U16(n) => f64::from(*n),
+            Variant::I16(n) => f64::from(*n),
+            Variant::U32(n) => f64::from(*n),
+            Variant::I32(n) => f64::from(*n),
+            Variant::U64(n) => *n as f64,
+            Variant::I64(n) => *n as f64,
+            Variant::F64(n) => *n,
+            Variant::Variant(v) => return num_of(v),
             _ => return None,
         })
     }
@@ -723,17 +722,17 @@ mod imp {
     }
 
     /// An exact integer property (any unsigned / non-negative type).
-    fn int_of(v: &Value<'_>) -> Option<u64> {
+    fn int_of(v: &Variant<'_>) -> Option<u64> {
         match v {
-            Value::U8(n) => Some(u64::from(*n)),
-            Value::U16(n) => Some(u64::from(*n)),
-            Value::U32(n) => Some(u64::from(*n)),
-            Value::U64(n) => Some(*n),
-            Value::I16(n) => u64::try_from(*n).ok(),
-            Value::I32(n) => u64::try_from(*n).ok(),
-            Value::I64(n) => u64::try_from(*n).ok(),
-            Value::F64(n) if *n >= 0.0 => Some(*n as u64),
-            Value::Value(v) => int_of(v),
+            Variant::U8(n) => Some(u64::from(*n)),
+            Variant::U16(n) => Some(u64::from(*n)),
+            Variant::U32(n) => Some(u64::from(*n)),
+            Variant::U64(n) => Some(*n),
+            Variant::I16(n) => u64::try_from(*n).ok(),
+            Variant::I32(n) => u64::try_from(*n).ok(),
+            Variant::I64(n) => u64::try_from(*n).ok(),
+            Variant::F64(n) if *n >= 0.0 => Some(*n as u64),
+            Variant::Variant(v) => int_of(v),
             _ => None,
         }
     }
@@ -744,7 +743,7 @@ mod imp {
 
     fn i32_(p: &Props, k: &str) -> Option<i32> {
         match p.get(k).map(|v| &**v) {
-            Some(Value::I32(n)) => Some(*n),
+            Some(Variant::I32(n)) => Some(*n),
             _ => None,
         }
     }
@@ -789,7 +788,7 @@ mod imp {
                 drive.as_str(),
                 Some(format!("{P}{iface}").as_str()),
                 "SmartGetAttributes",
-                &(HashMap::<&str, Value<'_>>::new(),),
+                &(HashMap::<&str, Variant<'_>>::new(),),
             )
         };
         let mut h = DiskHealth { model: model.clone(), ..DiskHealth::default() };
@@ -804,7 +803,7 @@ mod imp {
             if let Some(bad) = num(a, "SmartNumBadSectors").filter(|n| *n > 0.0) {
                 h.concerns.push(Concern::BadSectors(bad as u64));
             }
-            type Entry = (u8, String, u16, i32, i32, i32, i64, i32, HashMap<String, OwnedValue>);
+            type Entry = (u8, String, u16, i32, i32, i32, i64, i32, HashMap<String, OwnedVariant>);
             if let Ok(list) = smart_call("Drive.Ata").and_then(|m| m.body().deserialize::<Vec<Entry>>()) {
                 smart = SmartTable::Ata(
                     list.into_iter()
@@ -819,9 +818,9 @@ mod imp {
             h.temperature_c = num(n, "SmartTemperature").and_then(kelvin);
             h.power_on_hours = num(n, "SmartPowerOnHours").map(|v| v as u64);
             let mut names = Vec::new();
-            if let Some(Value::Array(w)) = n.get("SmartCriticalWarning").map(|v| &**v) {
+            if let Some(Variant::Array(w)) = n.get("SmartCriticalWarning").map(|v| &**v) {
                 for x in w.iter() {
-                    if let Value::Str(x) = x {
+                    if let Variant::Str(x) = x {
                         names.push(x.to_string());
                         match x.as_str() {
                             "spare" => h.concerns.push(Concern::SpareLow),
@@ -848,8 +847,8 @@ mod imp {
                     h.concerns.push(Concern::MediaErrors(e as u64));
                 }
                 let sensors: Vec<u16> = match attrs.get("temp_sensors").map(|v| &**v) {
-                    Some(Value::Array(a)) => {
-                        a.iter().filter_map(|x| if let Value::U16(k) = x { Some(*k) } else { None }).collect()
+                    Some(Variant::Array(a)) => {
+                        a.iter().filter_map(|x| if let Variant::U16(k) = x { Some(*k) } else { None }).collect()
                     }
                     _ => Vec::new(),
                 };
@@ -886,7 +885,7 @@ mod imp {
     pub fn unmount(object: &str, force: bool, interactive: bool) -> io::Result<()> {
         let mut m = opts(&MountOptions { interactive, ..Default::default() });
         if force {
-            m.insert("force", Value::from(true));
+            m.insert("force", Variant::from(true));
         }
         call::<_, ()>(object, "Filesystem", "Unmount", &(m,))
     }

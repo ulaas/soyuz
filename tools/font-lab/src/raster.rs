@@ -261,19 +261,17 @@ struct Placed {
 
 /// Shape with harfrust, as epaint does: `(glyph, advance, x offset, y offset)` in pixels.
 fn shape(font: &FontEntry, spec: &Spec, line: &str) -> Result<Vec<(u32, f32, f32, f32)>, String> {
-    let fref = skrifa::FontRef::new(font.bytes).map_err(|e| e.to_string())?;
-    let data = harfrust::ShaperData::new(&fref);
-    let vars: Vec<harfrust::Variation> = coords_of(spec, font)
-        .into_iter()
-        .map(|(t, value)| harfrust::Variation { tag: harfrust::Tag::new(&t), value })
-        .collect();
-    let instance = (!vars.is_empty()).then(|| harfrust::ShaperInstance::from_variations(&fref, vars));
-    let shaper = data.shaper(&fref).instance(instance.as_ref()).build();
-    let mut buffer = harfrust::UnicodeBuffer::new();
-    buffer.push_str(line);
-    buffer.guess_segment_properties();
-    let glyphs = shaper.shape(buffer, harfrust::ShapeOptions::new());
-    let upem = f32::from(fref.metrics(Size::unscaled(), LocationRef::default()).units_per_em);
+    let base = harfrust::Font::new(font.bytes, 0).ok_or("harfrust cannot read the font")?;
+    let vars: Vec<(harfrust::Tag, f32)> =
+        coords_of(spec, font).into_iter().map(|(t, value)| (harfrust::Tag::new(&t), value)).collect();
+    let instance = (!vars.is_empty()).then(|| base.instance_builder().variations(vars).build());
+    let hfont = instance.as_ref().unwrap_or(&base);
+    let mut glyphs = harfrust::Buffer::new();
+    glyphs.push_str(line);
+    glyphs.guess_segment_properties();
+    harfrust::shape(&harfrust::ShaperFont::new(hfont), &mut glyphs, harfrust::ShapeOptions::new())
+        .map_err(|e| e.to_string())?;
+    let upem = f32::from(hfont.units_per_em());
     let k = spec.px() / upem;
     Ok(glyphs
         .glyph_infos()
@@ -281,6 +279,21 @@ fn shape(font: &FontEntry, spec: &Spec, line: &str) -> Result<Vec<(u32, f32, f32
         .zip(glyphs.glyph_positions())
         .map(|(i, p)| (i.glyph_id, p.x_advance as f32 * k, p.x_offset as f32 * k, -(p.y_offset as f32) * k))
         .collect())
+}
+
+/// epaint's `HintingTarget` as a target of this tool's skrifa, which can be newer than the one
+/// epaint converts to (the same mapping as epaint's `From` impl).
+fn skrifa_target(t: HintingTarget) -> Target {
+    use skrifa::outline::SmoothMode;
+    let smooth = |h: egui::epaint::text::SmoothHinting| Target::Smooth {
+        mode: if h.light { SmoothMode::Light } else { SmoothMode::Normal },
+        symmetric_rendering: h.symmetric_rendering,
+        preserve_linear_metrics: h.preserve_linear_metrics,
+    };
+    match t {
+        HintingTarget::Mono => Target::Mono,
+        HintingTarget::Smooth(h) | HintingTarget::SmoothLcd(h, _) => smooth(h),
+    }
 }
 
 fn layout(font: &FontEntry, spec: &Spec, text: &str, bases: &[f32]) -> Result<Vec<Placed>, String> {
@@ -340,7 +353,7 @@ fn outline(font: &FontEntry, spec: &Spec, text: &str, bases: &[f32]) -> Result<B
     let size = Size::new(spec.px());
     let mut hinting = match HINTS[spec.hint].target {
         Some(t) => {
-            let target: Target = t.into();
+            let target = skrifa_target(t);
             Some(HintingInstance::new(&glyphs, size, loc, target).map_err(|e| e.to_string())?)
         }
         None => None,

@@ -388,12 +388,15 @@ pub fn os_locale() -> Option<Locale> {
 
 /// Match a BCP-47 tag against the available locales (fluent-langneg filtering).
 pub fn negotiate(tag: &str) -> Option<Locale> {
-    use fluent_langneg::{NegotiationStrategy, negotiate_languages};
-    let requested: LanguageIdentifier = tag.replace('_', "-").parse().ok()?;
-    let available: Vec<LanguageIdentifier> = Locale::ALL.iter().map(|l| langid(*l)).collect();
-    let got = negotiate_languages(&[requested], &available, None, NegotiationStrategy::Filtering);
-    let first = got.first()?.to_string();
-    Locale::ALL.into_iter().find(|l| l.tag() == first)
+    // fluent-langneg has its own (ICU) language identifier, apart from the bundles' one.
+    use fluent_langneg::{LanguageIdentifier as LangId, NegotiationStrategy, negotiate_languages};
+    let requested: LangId = tag.replace('_', "-").parse().ok()?;
+    let locales: Vec<(Locale, LangId)> =
+        Locale::ALL.into_iter().filter_map(|l| Some((l, l.tag().parse::<LangId>().ok()?))).collect();
+    let available: Vec<&LangId> = locales.iter().map(|(_, id)| id).collect();
+    let got = negotiate_languages(&[&requested], &available, None, NegotiationStrategy::Filtering);
+    let first = **got.first()?;
+    locales.iter().find(|(_, id)| id == first).map(|(l, _)| *l)
 }
 
 /// Switch the UI (strings, formatting, collation) to the language `setting` resolves

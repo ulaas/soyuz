@@ -12,7 +12,9 @@ use std::time::{Duration, SystemTime};
 use russh::keys::PrivateKey;
 use russh::server::{Auth, Msg, Server as _, Session};
 use russh::{Channel, ChannelId};
-use russh_sftp::protocol::{Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, Status, StatusCode, Version};
+use russh_sftp::protocol::{
+    Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, SftpHandle, Status, StatusCode, Version,
+};
 use soyuz_core::FsErrorKind;
 use soyuz_vfs::RemoteUri;
 use soyuz_vfs::local::LocalProvider;
@@ -107,8 +109,8 @@ impl russh::server::Handler for Ssh {
 #[derive(Default)]
 struct Sftp {
     root: PathBuf,
-    files: HashMap<String, std::fs::File>,
-    dirs: HashMap<String, Option<Vec<File>>>,
+    files: HashMap<SftpHandle, std::fs::File>,
+    dirs: HashMap<SftpHandle, Option<Vec<File>>>,
     next: u64,
 }
 
@@ -132,9 +134,9 @@ impl Sftp {
         }
         out
     }
-    fn handle(&mut self) -> String {
+    fn handle(&mut self) -> SftpHandle {
         self.next += 1;
-        format!("h{}", self.next)
+        format!("h{}", self.next).into()
     }
 }
 
@@ -161,13 +163,13 @@ impl russh_sftp::server::Handler for Sftp {
         Ok(Handle { id, handle: h })
     }
 
-    async fn close(&mut self, id: u32, handle: String) -> Result<Status, StatusCode> {
+    async fn close(&mut self, id: u32, handle: SftpHandle) -> Result<Status, StatusCode> {
         self.files.remove(&handle);
         self.dirs.remove(&handle);
         Ok(ok(id))
     }
 
-    async fn read(&mut self, id: u32, handle: String, offset: u64, len: u32) -> Result<Data, StatusCode> {
+    async fn read(&mut self, id: u32, handle: SftpHandle, offset: u64, len: u32) -> Result<Data, StatusCode> {
         use std::io::{Read, Seek, SeekFrom};
         let f = self.files.get_mut(&handle).ok_or(StatusCode::Failure)?;
         f.seek(SeekFrom::Start(offset)).map_err(code)?;
@@ -180,7 +182,7 @@ impl russh_sftp::server::Handler for Sftp {
         Ok(Data { id, data: buf })
     }
 
-    async fn write(&mut self, id: u32, handle: String, offset: u64, data: Vec<u8>) -> Result<Status, StatusCode> {
+    async fn write(&mut self, id: u32, handle: SftpHandle, offset: u64, data: Vec<u8>) -> Result<Status, StatusCode> {
         use std::io::{Seek, SeekFrom, Write};
         let f = self.files.get_mut(&handle).ok_or(StatusCode::Failure)?;
         f.seek(SeekFrom::Start(offset)).map_err(code)?;
@@ -197,7 +199,7 @@ impl russh_sftp::server::Handler for Sftp {
         self.stat(id, path).await
     }
 
-    async fn fstat(&mut self, id: u32, handle: String) -> Result<Attrs, StatusCode> {
+    async fn fstat(&mut self, id: u32, handle: SftpHandle) -> Result<Attrs, StatusCode> {
         let f = self.files.get(&handle).ok_or(StatusCode::Failure)?;
         let m = f.metadata().map_err(code)?;
         Ok(Attrs { id, attrs: FileAttributes::from(&m) })
@@ -223,7 +225,7 @@ impl russh_sftp::server::Handler for Sftp {
         Ok(Handle { id, handle: h })
     }
 
-    async fn readdir(&mut self, id: u32, handle: String) -> Result<Name, StatusCode> {
+    async fn readdir(&mut self, id: u32, handle: SftpHandle) -> Result<Name, StatusCode> {
         match self.dirs.get_mut(&handle).and_then(Option::take) {
             Some(files) => Ok(Name { id, files }),
             None => Err(StatusCode::Eof),

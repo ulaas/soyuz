@@ -25,6 +25,7 @@ pub fn svg(bytes: &[u8], longest: u32) -> Result<SvgPixels, String> {
     use resvg::{tiny_skia, usvg};
     let opt = usvg::Options::default();
     let tree = usvg::Tree::from_data(bytes, &opt).map_err(|e| e.to_string())?;
+
     let size = tree.size();
     let (sw, sh) = (size.width(), size.height());
     if !(sw.is_finite() && sh.is_finite()) || sw <= 0.0 || sh <= 0.0 {

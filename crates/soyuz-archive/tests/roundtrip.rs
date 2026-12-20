@@ -16,7 +16,7 @@ fn round_trip(format: ArchiveFormat, level: u8, extras: CreateExtras) {
     let d = tempfile::tempdir().unwrap();
     let tree = make_tree(d.path());
     let old = SystemTime::now() - Duration::from_secs(86_400 * 30);
-    filetime::set_file_mtime(tree.join("hello.txt"), filetime::FileTime::from_system_time(old)).unwrap();
+    std::fs::set_times(tree.join("hello.txt"), std::fs::FileTimes::new().set_modified(old)).unwrap();
     let archive = d.path().join(format!("out.{}", ext(format)));
     let ctl = OpControl::new();
     let mut progress = 0u64;

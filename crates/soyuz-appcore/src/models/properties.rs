@@ -136,7 +136,7 @@ struct FlagRun {
     targets: Vec<PathBuf>,
 }
 
-static FLAG_RUNS: Mutex<Vec<FlagRun>> = parking_lot::const_mutex(Vec::new());
+static FLAG_RUNS: Mutex<Vec<FlagRun>> = Mutex::new(Vec::new());
 
 /// Change flags on every path (continuing past failures); `None` per success.
 fn flag_worker(host: &dyn Host, paths: Vec<PathBuf>, set: InodeFlags, clear: InodeFlags) -> Bg<Vec<Option<FsError>>> {

@@ -165,8 +165,11 @@ pub fn startup(tui: &TuiSection) -> Choice {
     let choice = choose(tui.images, &|k| std::env::var(k).ok(), cfg!(windows));
     if choice == Choice::Query && cfg!(unix) {
         let started = Instant::now();
-        let opts =
-            ratatui_image::picker::cap_parser::QueryStdioOptions { timeout: QUERY_TIMEOUT, ..Default::default() };
+        let opts = ratatui_image::picker::cap_parser::QueryStdioOptions {
+            timeout_ms: i32::try_from(QUERY_TIMEOUT.as_millis()).unwrap_or(i32::MAX),
+            ..Default::default()
+        };
+
         match Picker::from_query_stdio_with_options(opts) {
             Ok(p) => {
                 log::info!(

@@ -214,11 +214,13 @@ pub fn entries_from_list(r: &ListObjectsV2Response, prefix: &str) -> Vec<RemoteE
         if name.is_empty() || name.contains('/') {
             continue;
         }
-        let modified = chrono::DateTime::parse_from_rfc3339(&c.last_modified)
-            .ok()
+        let modified = c
+            .last_modified
+            .as_deref()
+            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
             .and_then(|d| u64::try_from(d.timestamp()).ok())
             .map(|s| SystemTime::UNIX_EPOCH + Duration::from_secs(s));
-        out.push(RemoteEntry::file(name, c.size, modified));
+        out.push(RemoteEntry::file(name, c.size.unwrap_or(0), modified));
     }
     out
 }

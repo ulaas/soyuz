@@ -87,7 +87,7 @@ zip.workspace = true
 flate2.workspace = true
 # The FFmpeg runtime download (`services::updates::ffmpeg_runtime`): .tar.xz archives.
 lzma-rust2.workspace = true
-# Update check: GitHub Releases JSON + asset download, rustls/ring only.
+# Update check: GitHub Releases JSON + asset download, rustls (aws-lc-rs provider).
 reqwest.workspace = true
 rustls.workspace = true
 tokio.workspace = true
@@ -128,7 +128,7 @@ soyuz-fs = { workspace = true, features = ["sandbox-trash"] }
 tempfile.workspace = true
 criterion.workspace = true
 # WOFF 2 test fonts (`services::preview_font` tests).
-brotli = { version = "8.0.2", default-features = false, features = ["std"] }
+brotli = { version = "9.1.6", default-features = false, features = ["std"] }
 
 [[bench]]
 name = "thumbs"

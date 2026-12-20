@@ -25,7 +25,8 @@ pub struct FontMeta {
     pub manufacturer: Option<String>,
     pub license: Option<String>,
     pub copyright: Option<String>,
-    pub glyphs: u16,
+    pub glyphs: u32,
+
     pub units_per_em: u16,
     pub weight: u16,
     pub italic: bool,

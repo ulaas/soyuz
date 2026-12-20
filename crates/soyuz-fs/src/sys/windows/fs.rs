@@ -383,14 +383,14 @@ pub(crate) fn create_symlink(link: &Path, target: &OsString, dir: bool) -> io::R
     // SAFETY: NUL-terminated strings outlive the call.
     let ok =
         unsafe { CreateSymbolicLinkW(l.as_ptr(), t.as_ptr(), base | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) };
-    if ok {
+    if ok != 0 {
         return Ok(());
     }
     let e = last_err();
     if e.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) {
         // Pre-1703 Windows does not know ALLOW_UNPRIVILEGED_CREATE.
         // SAFETY: as above.
-        if unsafe { CreateSymbolicLinkW(l.as_ptr(), t.as_ptr(), base) } {
+        if unsafe { CreateSymbolicLinkW(l.as_ptr(), t.as_ptr(), base) } != 0 {
             return Ok(());
         }
         return Err(last_err());

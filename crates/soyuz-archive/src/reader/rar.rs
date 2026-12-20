@@ -44,7 +44,7 @@ pub(crate) fn rar_err(e: &rars::Error) -> ArchiveError {
 fn options<'a>(password: Option<&'a [u8]>, cancel: &'a ReadCancellation) -> ArchiveReadOptions<'a> {
     ArchiveReadOptions::with_optional_password(password)
         .with_cancellation(cancel)
-        .with_rar50_dictionary_size_limit(MAX_DICTIONARY)
+        .with_max_rar50_dictionary_bytes(MAX_DICTIONARY)
 }
 
 fn member_name(m: &ArchiveMember) -> String {
@@ -210,7 +210,8 @@ impl RarReader {
                 is_dir,
                 size: if is_dir || redirect.is_some() { 0 } else { m.meta.unpacked_size },
                 compressed: m.meta.packed_size,
-                modified: m.meta.modification_time(),
+                modified: m.meta.modification_time().and_then(|t| std::time::SystemTime::try_from(t).ok()),
+
                 crc32: match &m.detail {
                     ArchiveMemberDetail::Rar15To40 { crc32, .. } => Some(*crc32),
                     ArchiveMemberDetail::Rar50Plus { crc32, .. } => *crc32,

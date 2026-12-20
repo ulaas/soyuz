@@ -26,19 +26,33 @@ reqwest.workspace = true
 rustls.workspace = true
 futures-util.workspace = true
 tokio = { workspace = true, features = ["net", "io-util"] }
-# SFTP: pure Rust SSH (ring crypto, no aws-lc / OpenSSL).
-russh = { version = "0.65", default-features = false, features = ["ring", "flate2"] }
-russh-sftp = "3.0.1"
-# FTP / FTPS (sync client, rustls with ring).
-suppaftp = { version = "12.1.1", default-features = false, features = ["rustls-ring"] }
+# SFTP: SSH over russh with aws-lc-rs crypto (the same provider as rustls; no OpenSSL).
+# russh 0.66 put its algorithms behind features: these keep what 0.65 always had, minus RSA
+# (`key-rsa` brings the `rsa` crate, which fails cargo deny).
+russh = { version = "0.66.2", default-features = false, features = [
+    "aws-lc-rs",
+    "flate2",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "kex-mlkem",
+    "key-ecdsa",
+    "key-encryption",
+    "hash-sha1",
+] }
+russh-sftp = "4.0.0"
+# FTP / FTPS (sync client, rustls with aws-lc-rs).
+suppaftp = { version = "13.1.0", default-features = false, features = ["rustls-aws-lc-rs"] }
 # S3 request signing (Sans-IO; requests go through reqwest).
-rusty-s3 = "0.10.2"
+rusty-s3 = "0.12.0"
 rustls-platform-verifier = "0.7.1"
 
 # SMB2/3 off Windows (pure Rust: NTLMv2, signing, encryption, srvsvc share enumeration).
 # Windows opens `\\server\share` through the kernel redirector instead.
 [target.'cfg(not(windows))'.dependencies]
-smb2 = { version = "0.35.0", default-features = false, features = ["tokio"] }
+smb2 = { version = "0.44.0", default-features = false, features = ["tokio"] }
 
 [dev-dependencies]
 tempfile.workspace = true
