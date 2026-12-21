@@ -126,6 +126,7 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
     let ppp = ui.ctx().pixels_per_point();
     let icon_px = thumbs::icon_px(ROW_ICON, ppp);
     let flashes = update_flashes(ui, pane, &frame, generation);
+    let flashing = std::cell::Cell::new(false);
     let now = ui.input(|i| i.time);
     let shown = shown_columns(&cfg, &frame);
     let cols: Vec<Col> = shown
@@ -246,6 +247,7 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
                         .map(|t0| (1.0 - ((now - t0) / 1.2) as f32).clamp(0.0, 1.0))
                         .unwrap_or(0.0);
                     if flash > 0.0 {
+                        flashing.set(true);
                         rc.painter.rect_filled(
                             rc.rect.shrink2(vec2(4.0, 0.0)),
                             crate::theme::tokens::radius::same(radius::ROW),
@@ -299,6 +301,11 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
     };
     local.last_pos = sel_pos;
     local.scroll_once = false;
+    // A flash fades only where it is seen: processes come and go all the time, mostly on
+    // rows outside the view.
+    if flashing.get() {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
+    }
     local.page_rows = out.page_rows;
     let _ = rows_len;
 
@@ -587,9 +594,6 @@ fn update_flashes(ui: &Ui, pane: u64, frame: &Frame, generation: u64) -> Flashes
         f.generation = generation;
     }
     f.added.retain(|_, t| now - *t < 1.3);
-    if !f.added.is_empty() {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(40));
-    }
     ui.ctx().data_mut(|d| d.insert_temp(id, f.clone()));
     f
 }
