@@ -5,6 +5,12 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.7 (2026-12-21)
+
+### Other
+
+- chore(deps): update dependencies to their latest versions, TLS on aws-lc-rs (7ac067e)
+
 ## 0.9.6 (2026-12-20)
 
 ### Other features

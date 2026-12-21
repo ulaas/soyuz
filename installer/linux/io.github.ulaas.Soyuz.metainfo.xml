@@ -87,6 +87,11 @@
   </requires>
 
   <releases>
+    <release version="0.9.7" date="2026-12-21" type="development">
+      <description>
+        <p>Dependencies updated to their latest versions, with TLS on aws-lc-rs.</p>
+      </description>
+    </release>
     <release version="0.9.6" date="2026-12-20" type="development">
       <description>
         <p>Analyze disk usage no longer walks into system folders (/proc, /sys, /dev, /run,
