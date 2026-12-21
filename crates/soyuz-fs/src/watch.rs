@@ -26,8 +26,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
-use notify::RecursiveMode;
 use notify::event::{EventKind, ModifyKind, RemoveKind};
+use notify::{EventKindMask, RecursiveMode};
 use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new_debouncer_opt};
 use parking_lot::Mutex;
 use soyuz_core::{FsError, FsErrorKind, FsResult};
@@ -202,6 +202,11 @@ pub(crate) fn with_released<T>(dir: &Path, mut op: impl FnMut() -> std::io::Resu
     }
 }
 
+/// What the backends report: changes, and files closed after writing. Not files being
+/// opened (in notify's default): whoever answers a change by reading the file would be
+/// told of its own read, and read again, without end.
+const EVENTS: EventKindMask = EventKindMask::CORE.union(EventKindMask::ACCESS_CLOSE);
+
 /// Default scan interval of polled watches (after the kernel watch limit was reached).
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
@@ -245,7 +250,9 @@ impl Watcher {
         let registry: Registry = Arc::default();
         let handler = event_handler(registry.clone(), tx.clone(), wake.clone());
         let mut degraded = None;
-        let config = Config::default().with_timeout(debounce).with_notify_config(notify::Config::default());
+        let config = Config::default()
+            .with_timeout(debounce)
+            .with_notify_config(notify::Config::default().with_event_kinds(EVENTS));
         let debouncer = match new_debouncer_opt(config, handler, NoCache::new()) {
             Ok(d) => Some(Arc::new(Mutex::new(d))),
             Err(e) if is_resource_limit(&e) => {
@@ -363,7 +370,7 @@ impl Watcher {
     fn poll_backend(&mut self) -> FsResult<&Arc<Mutex<PollBackend>>> {
         if self.poller.is_none() {
             let handler = event_handler(self.registry.clone(), self.tx.clone(), self.wake.clone());
-            let config = notify::Config::default().with_poll_interval(self.poll_interval);
+            let config = notify::Config::default().with_poll_interval(self.poll_interval).with_event_kinds(EVENTS);
             let config = Config::default().with_timeout(self.debounce).with_notify_config(config);
             let d = new_debouncer_opt(config, handler, NoCache::new()).map_err(|e| notify_err("watch", None, e))?;
             self.poller = Some(Arc::new(Mutex::new(d)));
@@ -822,6 +829,25 @@ mod tests {
             WatchKind::Rescan => true,
             WatchKind::Lost => false,
         })
+    }
+
+    #[test]
+    fn reading_a_file_is_not_a_change() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("config.toml");
+        std::fs::write(&f, b"1").unwrap();
+        let (mut w, rx) = watcher();
+        w.watch(d.path(), false).unwrap();
+        std::thread::sleep(Duration::from_millis(150));
+        while rx.try_recv().is_ok() {}
+        for _ in 0..3 {
+            std::fs::read(&f).unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "a read was reported");
+        std::fs::write(&f, b"2").unwrap();
+        let evs = collect(&rx, |e| mentions(e, &f));
+        assert!(mentions(&evs, &f), "a write is still reported: {evs:?}");
     }
 
     #[test]
