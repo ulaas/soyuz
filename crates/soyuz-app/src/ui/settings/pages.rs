@@ -5,10 +5,10 @@ use std::time::SystemTime;
 
 use egui::{RichText, Ui};
 use soyuz_core::config::{
-    ActivityPlacement, CloseWindowSessions, CursorAfterDelete, DragDefault, DuplicatesPref, MiddleClick, OpenFoldersIn,
-    Orientation, Osc52Policy, PasteConflict, Pdf, PdfDarkPages, PdfEngine, PdfExternalLinks, PdfSidebar, PdfZoom,
-    PreserveItem, ReflinkPref, RenameSelects, SidebarMode, SidebarSection, TabStripMode, TrashUnsupportedPolicy,
-    TypeAhead,
+    ActivityPlacement, CloseWindowSessions, CursorAfterDelete, DragDefault, DuplicatesPref, InstantAction, MiddleClick,
+    OpenFoldersIn, Orientation, Osc52Policy, PasteConflict, Pdf, PdfDarkPages, PdfEngine, PdfExternalLinks, PdfSidebar,
+    PdfZoom, PreserveItem, ReflinkPref, RenameSelects, SidebarMode, SidebarSection, TabStripMode,
+    TrashUnsupportedPolicy, TypeAhead,
 };
 use soyuz_core::{Column, DateFormat, DateFormatName, SizeStyle, ViewMode, format_size, format_time};
 
@@ -1401,6 +1401,30 @@ pub fn jobs(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 &mut d.jobs.per_device_serial,
                 &[(true, tr!("settings-jobs-per-device")), (false, tr!("settings-jobs-parallel-mode"))],
             );
+        });
+        r.adv().block(tr!("settings-jobs-instant"), tr!("settings-jobs-instant-desc"), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for item in InstantAction::ALL {
+                    let label = match item {
+                        InstantAction::Create => tr!("settings-jobs-instant-create"),
+                        InstantAction::Rename => tr!("settings-jobs-instant-rename"),
+                        InstantAction::Attributes => tr!("settings-jobs-instant-attributes"),
+                        InstantAction::Trash => tr!("settings-jobs-instant-trash"),
+                        InstantAction::Restore => tr!("settings-jobs-instant-restore"),
+                        InstantAction::Move => tr!("settings-jobs-instant-move"),
+                        InstantAction::Remote => tr!("settings-jobs-instant-remote"),
+                    };
+                    let mut on = d.jobs.instant.contains(&item);
+                    if ui.checkbox(&mut on, label).changed() {
+                        if on {
+                            d.jobs.instant.push(item);
+                        } else {
+                            d.jobs.instant.retain(|x| *x != item);
+                        }
+                    }
+                    ui.add_space(8.0);
+                }
+            });
         });
         r.row(tr!("settings-jobs-auto-activity"), tr!("settings-jobs-auto-activity-desc"), |ui| {
             switch(ui, &mut d.jobs.auto_open_activity);

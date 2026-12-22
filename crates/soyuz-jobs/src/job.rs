@@ -313,27 +313,6 @@ pub(crate) fn is_remote_root(p: &Path) -> bool {
     p.to_str().is_some_and(soyuz_vfs::uri::looks_remote)
 }
 
-/// Overlap of two touched roots (pseudo roots only overlap themselves; remote roots
-/// overlap remote roots on the same server by path prefix).
-pub(crate) fn roots_overlap(a: &Path, b: &Path) -> bool {
-    match (is_remote_root(a), is_remote_root(b)) {
-        (true, true) => {
-            let (Some(x), Some(y)) = (soyuz_vfs::RemoteUri::from_path(a), soyuz_vfs::RemoteUri::from_path(b)) else {
-                return a == b;
-            };
-            let within = |p: &str, q: &str| p == q || q == "/" || p.starts_with(&format!("{q}/"));
-            return x.conn_key() == y.conn_key() && (within(&x.path, &y.path) || within(&y.path, &x.path));
-        }
-        (false, false) => {}
-        _ => return false,
-    }
-    match (is_synthetic_root(a), is_synthetic_root(b)) {
-        (false, false) => soyuz_fs::path_overlaps(a, b),
-        (true, true) => a == b,
-        _ => false,
-    }
-}
-
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct JobOptions {
     pub priority: Priority,
@@ -347,6 +326,12 @@ pub struct JobOptions {
     pub mv: MoveOptions,
     /// Record for undo.
     pub journal: bool,
+    /// Start at once, whatever else runs: no lane, no `max_parallel` slot. A `Move` only
+    /// when it stays on one drive (the engine checks). A clash with another job still
+    /// holds it back, except for new items and attribute changes (`claims::Caution`).
+    /// Kept in the history: undo and redo of the job are instant too.
+    #[serde(default)]
+    pub instant: bool,
     pub label: Option<String>,
     /// Extract jobs: decompression-bomb limits (exceeding one asks Continue / Abort).
     #[serde(default)]
@@ -545,6 +530,12 @@ fn remote_label(op: &RemoteOp) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two jobs writing these paths may not run together.
+    fn roots_overlap(a: &Path, b: &Path) -> bool {
+        let w = |p: &Path| crate::claims::Claims::writes(&[p.to_path_buf()]);
+        w(a).clash(&w(b))
+    }
 
     #[test]
     fn brief_and_roots() {

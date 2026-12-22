@@ -270,8 +270,14 @@ fn transfer_dir(
                 ctx.item_skipped(&entry.path, 0, "destination exists");
                 return Ok(None);
             }
-            ConflictResolution::KeepBoth => dst = unique_path(&dst),
-            ConflictResolution::Rename(name) => dst = dst.with_file_name(name),
+            ConflictResolution::KeepBoth => {
+                dst = unique_path(&dst);
+                ctx.claim_write(&dst);
+            }
+            ConflictResolution::Rename(name) => {
+                dst = dst.with_file_name(name);
+                ctx.claim_write(&dst);
+            }
             ConflictResolution::Cancel => return Err(ctx.cancel_now()),
             // Overwrite* / MergeDir on a folder = merge.
             _ if kind == ConflictKind::DirExists => {
@@ -323,8 +329,14 @@ fn transfer_file(
                 ctx.item_skipped(src, size, "destination exists");
                 return Ok(());
             }
-            ConflictResolution::KeepBoth => dst = unique_path(&dst),
-            ConflictResolution::Rename(name) => dst = dst.with_file_name(name),
+            ConflictResolution::KeepBoth => {
+                dst = unique_path(&dst);
+                ctx.claim_write(&dst);
+            }
+            ConflictResolution::Rename(name) => {
+                dst = dst.with_file_name(name);
+                ctx.claim_write(&dst);
+            }
             ConflictResolution::Cancel => return Err(ctx.cancel_now()),
             r => {
                 match kind {

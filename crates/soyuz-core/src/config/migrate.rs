@@ -69,26 +69,42 @@ pub const MIGRATIONS: &[Migration] = &[
         describe: "jobs: the activity panel no longer opens by itself (auto_open_activity = false)",
         apply: activity_stays_closed_v8,
     },
+    Migration {
+        from: 8,
+        describe: "jobs: `max_parallel` jobs run at once on one drive too (per_device_serial = false)",
+        apply: parallel_on_one_drive_v9,
+    },
 ];
 
-/// v7 → v8: a running job glows in the status bar instead of opening the activity panel.
-/// Saved configs carry every key, so the old default `auto_open_activity = true` is
-/// indistinguishable from a choice and is turned off; it stays a setting.
-fn activity_stays_closed_v8(doc: &mut DocumentMut) -> Result<(), String> {
-    let Some(jobs) = doc.get_mut("jobs").and_then(|j| j.as_table_like_mut()) else { return Ok(()) };
-    let Some(item) = jobs.get_mut("auto_open_activity") else { return Ok(()) };
+/// v8 → v9: one drive runs up to `max_parallel` jobs. Saved configs carry every key, so the
+/// old default `per_device_serial = true` is indistinguishable from a choice and is turned
+/// off; it stays a setting.
+fn parallel_on_one_drive_v9(doc: &mut DocumentMut) -> Result<(), String> {
+    turn_off(doc, "jobs", "per_device_serial")
+}
+
+/// Set `[section] key` to false where it is true, keeping its comments.
+fn turn_off(doc: &mut DocumentMut, section: &str, key: &str) -> Result<(), String> {
+    let Some(table) = doc.get_mut(section).and_then(|t| t.as_table_like_mut()) else { return Ok(()) };
+    let Some(item) = table.get_mut(key) else { return Ok(()) };
     if !item.is_bool() {
-        return Err("`[jobs] auto_open_activity` must be true or false".into());
+        return Err(format!("`[{section}] {key}` must be true or false"));
     }
     if item.as_bool() == Some(true)
         && let Some(v) = item.as_value_mut()
     {
-        // Keep the key's decor (comments) by editing the value in place.
         let decor = v.decor().clone();
         *v = toml_edit::Value::from(false);
         *v.decor_mut() = decor;
     }
     Ok(())
+}
+
+/// v7 → v8: a running job glows in the status bar instead of opening the activity panel.
+/// Saved configs carry every key, so the old default `auto_open_activity = true` is
+/// indistinguishable from a choice and is turned off; it stays a setting.
+fn activity_stays_closed_v8(doc: &mut DocumentMut) -> Result<(), String> {
+    turn_off(doc, "jobs", "auto_open_activity")
 }
 
 /// v6 → v7: the update check runs by itself once a day unless `[updates] auto_check` is
@@ -407,6 +423,17 @@ mod tests {
         // A new install, and an old file that never had the key: on.
         assert!(crate::config::Config::default().updates.auto_check);
         assert!(parse("").config.updates.auto_check);
+    }
+
+    #[test]
+    fn one_drive_v9_runs_jobs_in_parallel() {
+        let text = "schema = 8\n[jobs]\nmax_parallel = 6\nper_device_serial = true # hdd\n";
+        let (out, _) = migrate_text_with(text, MIGRATIONS, 9).unwrap().unwrap();
+        assert!(out.contains("per_device_serial = false # hdd") && out.contains("max_parallel = 6"), "{out}");
+        let jobs = crate::config::Config::default().jobs;
+        assert!(!jobs.per_device_serial);
+        assert_eq!(jobs.instant, crate::config::InstantAction::ALL);
+        assert!(migrate_text_with("schema = 8\n[jobs]\nper_device_serial = 1\n", MIGRATIONS, 9).is_err());
     }
 
     #[test]

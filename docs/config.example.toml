@@ -224,7 +224,8 @@ viewers_on_enter = false         # Enter on a drawing / 3D model / document / sh
 
 [jobs]
 max_parallel = 4
-per_device_serial = true
+per_device_serial = false        # true: one job per drive at a time, whatever max_parallel says (spinning disks)
+instant = ["create", "rename", "attributes", "trash", "restore", "move", "remote"]   # start at once, never queued (move: within one drive)
 reset_apply_all_between_jobs = true
 show_blocking_programs = true
 end_blocking_programs = true

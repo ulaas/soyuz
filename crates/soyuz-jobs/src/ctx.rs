@@ -157,6 +157,11 @@ pub(crate) fn wire(p: &Path) -> WirePath {
 }
 
 impl JobCtx {
+    /// The job writes `path` too: a name picked while it runs (keep both, rename).
+    pub fn claim_write(&self, path: &std::path::Path) {
+        self.inner.claim_write(self.id, path);
+    }
+
     pub fn new(id: JobId, inner: Arc<Inner>, rt: Arc<JobRt>, opts: JobOptions) -> Self {
         let preset = PolicyMemory::preset(opts.conflict.clone(), opts.errors, opts.copy.overwrite);
         JobCtx {

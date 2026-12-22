@@ -13,7 +13,7 @@ use crate::time::DateFormat;
 use super::keys::KeyPreset;
 
 /// Current schema version written by [`save_pretty`](super::save_pretty).
-pub const SCHEMA_VERSION: u32 = 8;
+pub const SCHEMA_VERSION: u32 = 9;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -969,13 +969,48 @@ pub enum ItemGonePolicy {
     Wait,
 }
 
+/// A quick operation that starts at once instead of waiting in the job queue
+/// (`[jobs] instant`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstantAction {
+    /// New folder, new file, new link.
+    Create,
+    /// Rename one item or many.
+    Rename,
+    /// Attributes, dates and permissions.
+    Attributes,
+    /// Move to the trash.
+    Trash,
+    /// Restore from the trash.
+    Restore,
+    /// Move within one drive (across drives it copies, and waits in the queue).
+    Move,
+    /// New folder and rename on a server.
+    Remote,
+}
+
+impl InstantAction {
+    pub const ALL: [InstantAction; 7] = [
+        InstantAction::Create,
+        InstantAction::Rename,
+        InstantAction::Attributes,
+        InstantAction::Trash,
+        InstantAction::Restore,
+        InstantAction::Move,
+        InstantAction::Remote,
+    ];
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Jobs {
-    /// Jobs that may run at the same time.
+    /// Jobs that may run at the same time (instant ones do not count).
     pub max_parallel: usize,
-    /// Queue jobs that touch the same drive one after another (faster on spinning disks).
+    /// Queue jobs that touch the same drive one after another, whatever `max_parallel` says (faster on spinning disks).
     pub per_device_serial: bool,
+    /// Your own quick operations that start at once instead of queueing, undo and redo included: `create` (folder, file, link), `rename`, `attributes`, `trash`, `restore`, `move` (within one drive), `remote` (new folder and rename on a server). They only wait for a job that is using the same items.
+    pub instant: Vec<InstantAction>,
     /// "Apply to all" in a conflict dialog lasts for one job only; off = it carries over to the following jobs.
     pub reset_apply_all_between_jobs: bool,
     /// When an item cannot be moved, renamed or deleted because a program has it (or something inside it) open, name that program and offer to close it (Windows).

@@ -122,17 +122,18 @@ fn waiting_jobs_do_not_starve_the_queue() {
 }
 
 #[test]
-fn overlapping_roots_never_run_concurrently() {
+fn clashing_jobs_never_run_concurrently() {
     let h = H::with(|c| c.max_parallel = 4);
     write(&h.p("a/x"), &[1u8; 150_000]);
-    write(&h.p("b/y"), &[2u8; 150_000]);
+    write(&h.p("b/x"), &[2u8; 150_000]);
     let spec = |src: &str| {
         let mut s = throttled(copy_kind(&[&h.p(src)], &h.p("shared")), 1_000_000);
         s.options.queue = QueueMode::Parallel;
+        s.options.conflict = Some(ConflictResolution::KeepBoth);
         s
     };
     let j1 = h.engine.submit(spec("a/x"));
-    let j2 = h.engine.submit(spec("b/y"));
+    let j2 = h.engine.submit(spec("b/x"));
     // a third job on an unrelated tree is not blocked
     let mut other = JobSpec::new(JobKind::Create { path: h.p("elsewhere"), kind: CreateKind::Dir });
     other.options.queue = QueueMode::Parallel;
@@ -146,12 +147,12 @@ fn overlapping_roots_never_run_concurrently() {
         overlap |= started(j1) && started(j2);
         (h.snap(j1).state.is_terminal() && h.snap(j2).state.is_terminal()).then_some(())
     });
-    assert!(!overlap, "jobs touching the same destination ran concurrently");
+    assert!(!overlap, "jobs writing the same name ran concurrently");
     h.ok(j1);
     h.ok(j2);
     h.ok(j3);
-    assert_eq!(read(&h.p("shared/x")).len(), 150_000);
-    assert_eq!(read(&h.p("shared/y")).len(), 150_000);
+    assert_eq!(read(&h.p("shared/x")), [1u8; 150_000]);
+    assert_eq!(std::fs::read_dir(h.p("shared")).unwrap().count(), 2, "both copies are there");
 }
 
 #[test]

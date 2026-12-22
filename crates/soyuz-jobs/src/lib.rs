@@ -6,6 +6,7 @@
 //! [`JobEvent::Prompt`] with [`JobEngine::respond`], and call [`JobEngine::shutdown`] on exit.
 #![forbid(unsafe_code)]
 
+pub(crate) mod claims;
 mod ctx;
 pub mod engine;
 pub mod history;

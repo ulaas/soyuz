@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use soyuz_archive::ExtractLimits;
-use soyuz_core::config::{Config, DuplicatesPref, PreserveItem, ReflinkPref};
+use soyuz_core::config::{Config, DuplicatesPref, InstantAction, PreserveItem, ReflinkPref};
 use soyuz_core::{HashAlgo, Location};
 use soyuz_fs::{CopyOptions, Duplicates, Preserve, RealProbe, Reflink};
 use soyuz_jobs::{
@@ -161,6 +161,11 @@ impl JobMeta {
         }
     }
 
+    /// Started by the user directly (not by a rule, a script, the CLI, the assistant or MCP).
+    pub fn by_user(&self) -> bool {
+        self.origin.is_none() && self.ai_task.is_none() && self.mcp_client.is_none()
+    }
+
     /// Mark the job as started by the assistant (`task` = `ai::TaskId`).
     pub fn ai(mut self, task: u64) -> Self {
         self.ai_task = Some(task);
@@ -205,6 +210,8 @@ pub struct JobsService {
     logs: HashMap<JobId, Vec<LogLine>>,
     /// Copy options derived from `[jobs]` (merged into every copy/move spec).
     copy: CopyOptions,
+    /// `[jobs] instant`: the operations that start at once.
+    instant: Vec<InstantAction>,
     /// `[archive]` safety settings (merged into every extract spec).
     extract_limits: ExtractLimits,
     preserve_special_bits: bool,
@@ -290,6 +297,7 @@ impl JobsService {
             history_dirty: true,
             logs: HashMap::new(),
             copy: copy_options(config),
+            instant: config.jobs.instant.clone(),
             extract_limits: extract_limits(config),
             preserve_special_bits: config.archive.preserve_special_bits,
             media: media_options(config),
@@ -309,6 +317,7 @@ impl JobsService {
     /// transcoder options (config reload).
     pub fn reconfigure(&mut self, config: &Config) {
         self.copy = copy_options(config);
+        self.instant = config.jobs.instant.clone();
         self.media = media_options(config);
         self.extract_limits = extract_limits(config);
         self.preserve_special_bits = config.archive.preserve_special_bits;
@@ -348,6 +357,9 @@ impl JobsService {
                 spec.options.priority = soyuz_jobs::Priority::Low;
             }
         }
+        // Scripts, rules, the assistant and MCP clients submit plans whose steps build on
+        // each other: those keep the queue's order.
+        spec.options.instant |= meta.by_user() && instant_action(&spec.kind).is_some_and(|a| self.instant.contains(&a));
         let kind = spec.kind.clone();
         let id = self.engine.submit(spec);
         self.affected.submitted(id, &kind);
@@ -602,6 +614,21 @@ pub fn extract_limits(config: &Config) -> ExtractLimits {
     }
 }
 
+/// The `[jobs] instant` entry that covers `kind`; `None` for jobs that always queue.
+pub fn instant_action(kind: &JobKind) -> Option<InstantAction> {
+    use soyuz_jobs::{DeleteMode, RemoteOp};
+    match kind {
+        JobKind::Create { .. } => Some(InstantAction::Create),
+        JobKind::Rename { .. } => Some(InstantAction::Rename),
+        JobKind::SetMeta { .. } => Some(InstantAction::Attributes),
+        JobKind::Delete { mode: DeleteMode::Trash, .. } => Some(InstantAction::Trash),
+        JobKind::RestoreTrash { .. } => Some(InstantAction::Restore),
+        JobKind::Move { .. } => Some(InstantAction::Move),
+        JobKind::Remote(RemoteOp::Mkdir { .. } | RemoteOp::Rename { .. }) => Some(InstantAction::Remote),
+        _ => None,
+    }
+}
+
 /// Default `JobOptions` with journaling (exposed for tests of option building).
 pub fn journaled() -> JobOptions {
     JobOptions { journal: true, ..JobOptions::default() }
@@ -711,6 +738,19 @@ mod tests {
         assert_eq!(fwd, vec![("/a/x".into(), "/a/y".into()), ("/a/z".into(), "/b/z".into())]);
         let back = path_moves(&r, false);
         assert_eq!(back, vec![("/b/z".into(), "/a/z".into()), ("/a/y".into(), "/a/x".into())]);
+    }
+
+    #[test]
+    fn instant_actions_cover_the_quick_jobs_only() {
+        let trash = |mode| JobKind::Delete { paths: vec!["/a".into()], mode };
+        assert_eq!(instant_action(&trash(soyuz_jobs::DeleteMode::Trash)), Some(InstantAction::Trash));
+        assert_eq!(instant_action(&trash(soyuz_jobs::DeleteMode::Permanent)), None);
+        assert_eq!(instant_action(&JobKind::EmptyTrash), None);
+        let copy = JobKind::Copy { sources: vec!["/a".into()], dest_dir: "/b".into(), rename_to: None };
+        assert_eq!(instant_action(&copy), None);
+        let meta = JobMeta::new(OpKind::Rename, &[], None);
+        assert!(meta.by_user());
+        assert!(!meta.clone().origin(JobOrigin::Script).by_user() && !meta.ai(1).by_user());
     }
 
     #[test]

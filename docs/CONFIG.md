@@ -98,7 +98,7 @@ written as a list of quoted values is an enumeration: use one of them.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `schema` | integer | `8` | Schema version (`version` is accepted as an alias); see `config::migrate`. |
+| `schema` | integer | `9` | Schema version (`version` is accepted as an alias); see `config::migrate`. |
 
 ## `[general]`
 
@@ -425,8 +425,9 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `max_parallel` | integer | `4` | Jobs that may run at the same time. |
-| `per_device_serial` | boolean | `true` | Queue jobs that touch the same drive one after another (faster on spinning disks). |
+| `max_parallel` | integer | `4` | Jobs that may run at the same time (instant ones do not count). |
+| `per_device_serial` | boolean | `false` | Queue jobs that touch the same drive one after another, whatever `max_parallel` says (faster on spinning disks). |
+| `instant` | array of `"create"` \| `"rename"` \| `"attributes"` \| `"trash"` \| `"restore"` \| `"move"` \| `"remote"` | `["create", "rename", "attributes", "trash", "restore", "move", "remote"]` | Your own quick operations that start at once instead of queueing, undo and redo included: `create` (folder, file, link), `rename`, `attributes`, `trash`, `restore`, `move` (within one drive), `remote` (new folder and rename on a server). They only wait for a job that is using the same items. |
 | `reset_apply_all_between_jobs` | boolean | `true` | "Apply to all" in a conflict dialog lasts for one job only; off = it carries over to the following jobs. |
 | `show_blocking_programs` | boolean | `true` | When an item cannot be moved, renamed or deleted because a program has it (or something inside it) open, name that program and offer to close it (Windows). |
 | `end_blocking_programs` | boolean | `true` | Also offer to end such a program at once, which loses its unsaved work; off = it can only be asked to close. |

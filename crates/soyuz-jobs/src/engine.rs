@@ -56,6 +56,7 @@ use parking_lot::{Condvar, Mutex};
 use soyuz_core::{DeviceId, FsError, FsErrorKind, OpControl};
 use soyuz_fs::FsProbe;
 
+use crate::claims::{Caution, Claims};
 use crate::history::{self, HistoryEntry, HistoryId, UndoStamp};
 use crate::job::{
     JobId, JobKind, JobKindBrief, JobOptions, JobSpec, JobState, JobSummary, LogLevel, LogLine, Priority, QueueMode,
@@ -252,7 +253,15 @@ pub(crate) struct JobEntry {
     exec: Exec,
     options: JobOptions,
     roots: Vec<PathBuf>,
+    /// What it reads and writes (decides which jobs may run beside it).
+    claims: Arc<Claims>,
+    caution: Caution,
     lane: LaneState,
+    mode: QueueMode,
+    /// Starts without a lane or a `max_parallel` slot (`JobOptions::instant`).
+    instant: bool,
+    /// Instant only when these places are all on one drive (moves; checked with the lane).
+    one_drive: Option<Vec<PathBuf>>,
     state: JobState,
     /// State to return to on resume / after a prompt.
     resume_to: JobState,
@@ -390,8 +399,16 @@ impl Inner {
         redo_of: Option<HistoryId>,
     ) -> JobId {
         let mode = if options.queue == QueueMode::PerDevice { self.live.lock().default_queue } else { options.queue };
+        let (claims, caution) = match &exec {
+            Exec::Kind(k) => (Claims::of(k), if options.instant { Caution::of(k) } else { Caution::Full }),
+            Exec::Undo { .. } => (Claims::writes(&roots), Caution::Full),
+        };
+        let one_drive = if options.instant { one_drive_places(&exec) } else { None };
+        let instant = options.instant && one_drive.is_none() && !options.mv.force_cross_device;
         let lane = match mode {
+            _ if one_drive.is_some() => LaneState::Unknown,
             QueueMode::Serial => LaneState::Known(Some(Lane::Global)),
+            _ if instant => LaneState::Known(None),
             QueueMode::Parallel => LaneState::Known(None),
             QueueMode::PerDevice if roots.is_empty() => LaneState::Known(None),
             QueueMode::PerDevice => LaneState::Unknown,
@@ -417,7 +434,12 @@ impl Inner {
                 priority: options.priority,
                 options,
                 roots,
+                claims: Arc::new(claims),
+                caution,
                 lane,
+                mode,
+                instant,
+                one_drive,
                 state: state.clone(),
                 resume_to: JobState::Running,
                 started: false,
@@ -651,35 +673,37 @@ impl Inner {
     /// runs on the scheduler thread. Jobs not answered within [`LANE_PROBE_BUDGET`] run on
     /// the global lane instead.
     fn compute_lanes(&self) {
-        let todo: Vec<(JobId, Vec<PathBuf>)> = {
+        type Places = Option<Vec<PathBuf>>;
+        let todo: Vec<(JobId, Vec<PathBuf>, Places)> = {
             let st = self.state.lock();
             st.queue
                 .iter()
                 .filter_map(|id| st.jobs.get(id))
                 .filter(|e| e.lane == LaneState::Unknown)
-                .map(|e| (e.id, e.roots.clone()))
+                .map(|e| (e.id, e.roots.clone(), e.one_drive.clone()))
                 .collect()
         };
         if todo.is_empty() {
             return;
         }
-        let ids: Vec<JobId> = todo.iter().map(|(id, _)| *id).collect();
+        let ids: Vec<JobId> = todo.iter().map(|(id, ..)| *id).collect();
         let (tx, rx) = crossbeam_channel::unbounded();
         let probe = self.probe.clone();
         let spawned = std::thread::Builder::new().name("soyuz-lane-probe".into()).spawn(move || {
-            for (id, roots) in todo {
+            for (id, roots, places) in todo {
                 let real: Vec<&PathBuf> = roots
                     .iter()
                     .filter(|r| !crate::job::is_synthetic_root(r) && !crate::job::is_remote_root(r))
                     .collect();
                 let src = real.first().map(|p| device_for(&*probe, p)).unwrap_or(DeviceId(0));
                 let dst = real.last().map(|p| device_for(&*probe, p)).unwrap_or(DeviceId(0));
-                if tx.send((id, Lane::Devices(src, dst))).is_err() {
+                let one_drive = places.is_some_and(|p| on_one_drive(&*probe, &p));
+                if tx.send((id, (Lane::Devices(src, dst), one_drive))).is_err() {
                     return; // the scheduler stopped waiting
                 }
             }
         });
-        let mut computed: HashMap<JobId, Lane> = HashMap::new();
+        let mut computed: HashMap<JobId, (Lane, bool)> = HashMap::new();
         if spawned.is_ok() {
             let deadline = Instant::now() + LANE_PROBE_BUDGET;
             while computed.len() < ids.len() {
@@ -694,27 +718,32 @@ impl Inner {
         let mut st = self.state.lock();
         for id in ids {
             if let Some(e) = st.jobs.get_mut(&id) {
-                e.lane = LaneState::Known(Some(computed.get(&id).copied().unwrap_or(Lane::Global)));
+                let (lane, one_drive) = computed.get(&id).copied().unwrap_or((Lane::Global, false));
+                e.instant |= one_drive && !e.options.mv.force_cross_device;
+                e.lane = LaneState::Known(match e.mode {
+                    QueueMode::Serial => Some(Lane::Global),
+                    _ if e.instant => None,
+                    QueueMode::Parallel => None,
+                    QueueMode::PerDevice => Some(lane),
+                });
             }
         }
     }
 
-    /// One admission pass; returns the jobs that must get a worker thread.
-    fn admit(&self) -> Vec<JobId> {
+    /// One admission pass; returns the jobs that must get a worker thread. `instant_only`:
+    /// the pass before device lookups, so a slow network path never delays instant jobs.
+    fn admit(&self, instant_only: bool) -> Vec<JobId> {
         let max_parallel = self.live.lock().max_parallel.max(1);
         self.update(|st, ev| {
             if st.shutting_down {
                 return Vec::new();
             }
             let now = Instant::now();
-            let mut active = st.jobs.values().filter(|e| e.state.is_active()).count();
-            // Each held root / lane with the job holding it (for `Blocked`).
-            let mut held_roots: Vec<(PathBuf, JobId)> = st
-                .jobs
-                .values()
-                .filter(|e| e.holds_roots())
-                .flat_map(|e| e.roots.iter().map(|r| (r.clone(), e.id)))
-                .collect();
+            let mut active = st.jobs.values().filter(|e| e.state.is_active() && !e.instant).count();
+            // The claims of started jobs, then those of jobs ahead in the queue that cannot
+            // start yet, each with its job (for `Blocked`) and whether that is instant.
+            let mut held: Vec<(Arc<Claims>, JobId, bool)> =
+                st.jobs.values().filter(|e| e.holds_roots()).map(|e| (e.claims.clone(), e.id, e.instant)).collect();
             let mut busy_lanes: HashMap<Lane, JobId> = st
                 .jobs
                 .values()
@@ -725,17 +754,24 @@ impl Inner {
                 })
                 .collect();
             let mut blocked_lanes: HashMap<Lane, JobId> = HashMap::new();
-            let mut blocked_roots: Vec<(PathBuf, JobId)> = Vec::new();
             let mut start = Vec::new();
             for id in st.queue.clone() {
                 let Some(e) = st.jobs.get_mut(&id) else { continue };
                 if e.state != JobState::Queued {
                     continue; // paused before start: user-held, blocks nothing
                 }
-                let overlap = |set: &[(PathBuf, JobId)]| {
-                    set.iter().find(|(h, _)| e.roots.iter().any(|r| crate::job::roots_overlap(r, h))).map(|(_, j)| *j)
-                };
-                let root_holder = overlap(&held_roots).or_else(|| overlap(&blocked_roots));
+                if instant_only && !e.instant {
+                    held.push((e.claims.clone(), id, false));
+                    continue;
+                }
+                let root_holder = held
+                    .iter()
+                    .find(|(h, _, instant)| match e.caution {
+                        Caution::Full => e.claims.clash(h),
+                        Caution::InstantOnly => *instant && e.claims.clash(h),
+                        Caution::SamePathOnly => *instant && e.claims.same_target(h),
+                    })
+                    .map(|(_, j, _)| *j);
                 let roots_ok = root_holder.is_none();
                 let (lane_ok, lane, lane_holder) = match e.lane {
                     LaneState::Unknown => (false, None, None),
@@ -745,18 +781,20 @@ impl Inner {
                         (e.force || holder.is_none(), Some(l), holder)
                     }
                 };
-                let cap_ok = e.force || active < max_parallel;
+                let cap_ok = e.force || e.instant || active < max_parallel;
                 if roots_ok && lane_ok && cap_ok {
                     e.force = false;
                     e.started = true;
                     e.state = JobState::Planning;
                     e.started_at = Some(now);
                     e.blocked = None;
-                    active += 1;
+                    if !e.instant {
+                        active += 1;
+                    }
                     if let Some(l) = lane {
                         busy_lanes.insert(l, id);
                     }
-                    held_roots.extend(e.roots.iter().map(|r| (r.clone(), id)));
+                    held.push((e.claims.clone(), id, e.instant));
                     ev.push(JobEvent::StateChanged(id, JobState::Planning));
                     start.push(id);
                 } else {
@@ -770,7 +808,7 @@ impl Inner {
                     } else {
                         Blocked::Parallel(max_parallel)
                     });
-                    blocked_roots.extend(e.roots.iter().map(|r| (r.clone(), id)));
+                    held.push((e.claims.clone(), id, e.instant));
                     if let Some(l) = lane {
                         blocked_lanes.entry(l).or_insert(id);
                     }
@@ -779,6 +817,13 @@ impl Inner {
             st.queue.retain(|id| !start.contains(id));
             start
         })
+    }
+
+    /// Job `id` also writes `path` (a name picked while it runs, e.g. "keep both").
+    pub(crate) fn claim_write(&self, id: JobId, path: &Path) {
+        if let Some(e) = self.state.lock().jobs.get_mut(&id) {
+            Arc::make_mut(&mut e.claims).write(path);
+        }
     }
 
     fn spawn_worker(self: &Arc<Self>, id: JobId) {
@@ -908,6 +953,31 @@ fn restore_after_prompt(e: &mut JobEntry, ev: &mut Vec<JobEvent>) {
     ev.push(JobEvent::StateChanged(e.id, next));
 }
 
+/// The places a move (or the undo of a job that moved items) must have on one drive to be
+/// a plain rename; `None` for other jobs.
+fn one_drive_places(exec: &Exec) -> Option<Vec<PathBuf>> {
+    let parent = |p: &PathBuf| p.parent().filter(|d| !d.as_os_str().is_empty()).map_or_else(|| p.clone(), Into::into);
+    let mut places: Vec<PathBuf> = match exec {
+        Exec::Kind(JobKind::Move { sources, dest_dir, .. }) => {
+            sources.iter().map(parent).chain(std::iter::once(dest_dir.clone())).collect()
+        }
+        Exec::Undo { records, .. } if records.iter().any(|r| matches!(r, UndoRecord::Moved { .. })) => {
+            crate::undo::touched_roots(records).iter().map(parent).collect()
+        }
+        _ => return None,
+    };
+    places.sort();
+    places.dedup();
+    Some(places)
+}
+
+/// Whether all `places` are on one known drive.
+fn on_one_drive(probe: &dyn FsProbe, places: &[PathBuf]) -> bool {
+    let mut devices = places.iter().map(|p| device_for(probe, p));
+    let Some(first) = devices.next() else { return false };
+    first != DeviceId(0) && devices.all(|d| d == first)
+}
+
 /// Device of `p`, or of its nearest existing ancestor (destinations may not exist yet).
 fn device_for(probe: &dyn FsProbe, p: &Path) -> DeviceId {
     let mut cur = Some(p);
@@ -969,8 +1039,11 @@ fn scheduler_main(inner: Arc<Inner>, kick_rx: Receiver<()>) {
         if inner.stop.load(Ordering::SeqCst) {
             break;
         }
+        for id in inner.admit(true) {
+            inner.spawn_worker(id);
+        }
         inner.compute_lanes();
-        for id in inner.admit() {
+        for id in inner.admit(false) {
             inner.spawn_worker(id);
         }
         if last_sample.elapsed() >= interval {
@@ -1159,7 +1232,7 @@ impl JobEngine {
         self.inner.kick();
     }
 
-    /// Bypass lanes + `max_parallel` once (overlapping `touched_roots` are still serialized).
+    /// Bypass lanes + `max_parallel` once (jobs that clash are still serialized).
     pub fn start_now(&self, id: JobId) {
         self.inner.update(|st, ev| {
             let Some(pos) = st.queue.iter().position(|q| *q == id) else { return };
@@ -1294,7 +1367,7 @@ impl JobEngine {
     }
 
     fn undo_in(&self, h: HistoryId, queue: QueueMode) -> Option<JobId> {
-        let (records, stamps, label) = {
+        let (records, stamps, label, instant) = {
             let st = self.inner.state.lock();
             if history_busy(&st, h) {
                 return None;
@@ -1307,10 +1380,11 @@ impl JobEngine {
                 crate::undo::undo_order(&he.records),
                 he.stamps.clone(),
                 format!("Undo: {}", crate::job::default_label(&he.job)),
+                he.options.as_ref().is_some_and(|o| o.instant),
             )
         };
         let roots = crate::undo::touched_roots(&records);
-        let options = JobOptions { journal: false, queue, ..JobOptions::default() };
+        let options = JobOptions { journal: false, queue, instant, ..JobOptions::default() };
         let exec = Exec::Undo { records, stamps };
         Some(self.inner.add_job_ext(exec, JobKindBrief::Undo, label, roots, options, Some(h), None))
     }

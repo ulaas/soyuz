@@ -305,7 +305,8 @@ impl Default for Jobs {
     fn default() -> Self {
         Jobs {
             max_parallel: 4,
-            per_device_serial: true,
+            per_device_serial: false,
+            instant: InstantAction::ALL.to_vec(),
             reset_apply_all_between_jobs: true,
             show_blocking_programs: true,
             end_blocking_programs: true,

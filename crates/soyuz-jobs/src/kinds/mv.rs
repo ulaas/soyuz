@@ -84,8 +84,14 @@ pub(crate) fn move_item(ctx: &JobCtx, src: &EntryInfo, mut dst: PathBuf, plan: O
                 credit_rest(ctx, plan_items, 0);
                 return Ok(());
             }
-            ConflictResolution::KeepBoth => dst = copy::unique_path(&dst),
-            ConflictResolution::Rename(name) => dst = dst.with_file_name(name),
+            ConflictResolution::KeepBoth => {
+                dst = copy::unique_path(&dst);
+                ctx.claim_write(&dst);
+            }
+            ConflictResolution::Rename(name) => {
+                dst = dst.with_file_name(name);
+                ctx.claim_write(&dst);
+            }
             ConflictResolution::Cancel => return Err(ctx.cancel_now()),
             _ if kind == ConflictKind::DirExists => return merge_move(ctx, src, &dst, plan),
             ConflictResolution::MergeDir => {

@@ -180,6 +180,11 @@ pub fn path_overlaps(a: &Path, b: &Path) -> bool {
     starts(&ca, &cb) || starts(&cb, &ca)
 }
 
+/// The parts [`path_overlaps`] compares: one path contains another when its key is a prefix.
+pub fn path_key(p: &Path) -> Vec<String> {
+    comparable(&normalize(p))
+}
+
 fn comparable(p: &Path) -> Vec<String> {
     p.components()
         .filter(|c| !matches!(c, Component::RootDir))

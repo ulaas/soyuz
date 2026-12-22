@@ -259,7 +259,11 @@ an extension** and kept as the extension `.` in `[[open.default_apps]]`.
 
 ## Background jobs, conflicts and undo
 
-Every operation runs as a job; the window stays responsive. Small jobs finish quietly
+Every operation runs as a job; the window stays responsive. Quick ones never queue: new
+folders, files and links, renames, attribute changes, moving to and restoring from the trash,
+moves within one drive, and undoing any of these start at once, and only wait for a job that
+is using the same items (Settings → Jobs → *Instant actions*). Up to four other jobs run at
+once, on one drive too; on a spinning disk the *Per device* queue mode is faster. Small jobs finish quietly
 with a toast (with **Undo**; with nothing selected or filtered, Esc closes the newest toast,
 and Shift+Esc all of them); while jobs run, their count glows in the status bar: click it, or
 press `Ctrl+Shift+J`, to open the **activity panel** (Settings → Jobs can open it
