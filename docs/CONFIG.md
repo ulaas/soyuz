@@ -98,7 +98,7 @@ written as a list of quoted values is an enumeration: use one of them.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `schema` | integer | `7` | Schema version (`version` is accepted as an alias); see `config::migrate`. |
+| `schema` | integer | `8` | Schema version (`version` is accepted as an alias); see `config::migrate`. |
 
 ## `[general]`
 
@@ -439,7 +439,7 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `copy_duplicates` | `"copy"` \| `"clone"` \| `"link"` | `"clone"` | Files a copy job copies more than once (same content): `clone` them from the first copy where the destination can (ReFS / Dev Drive, btrfs, XFS, APFS), hard-`link` them to it (the copies then change together), or `copy` each. |
 | `history_limit` | integer | `500` | Finished jobs kept in the history (for undo / redo). |
 | `trash_unsupported` | `"ask"` \| `"permanent"` \| `"skip"` | `"ask"` | When a volume has no trash: `ask`, delete `permanent`ly (still asking while `general.confirm_permanent_delete` is on) or `skip`. |
-| `auto_open_activity` | boolean | `true` | Open the activity panel when a job runs for more than a second. |
+| `auto_open_activity` | boolean | `false` | Open the activity panel when a job runs for more than a second. Off: the job count glows in the status bar while jobs run, and a click on it opens the panel. |
 | `io_stats` | boolean | `true` | A job's details start with "Why is this slow?": its speeds, where the time went (moving, stalled, counting, queued, paused, waiting for an answer) and what holds it back. |
 | `offer_elevated_retry` | boolean | `true` | When an item fails with access denied, its error prompt offers "Retry as administrator": that item (only the failing ones) goes to a helper started with administrator rights (one UAC prompt on Windows, polkit on Linux). |
 | `elevated_retry_scope` | `"job"` \| `"item"` | `"job"` | After one "Retry as administrator", the job's later access-denied items: `job` = go to the helper without asking again, `item` = ask for every item. (`job`: One "Retry as administrator" covers the rest of the job; `item`: Every access-denied item asks again) |

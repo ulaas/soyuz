@@ -261,8 +261,9 @@ an extension** and kept as the extension `.` in `[[open.default_apps]]`.
 
 Every operation runs as a job; the window stays responsive. Small jobs finish quietly
 with a toast (with **Undo**; with nothing selected or filtered, Esc closes the newest toast,
-and Shift+Esc all of them); longer ones open the **activity panel** (`Ctrl+Shift+J`)
-automatically. Each job card shows progress, speed graph and ETA, and can be paused,
+and Shift+Esc all of them); while jobs run, their count glows in the status bar: click it, or
+press `Ctrl+Shift+J`, to open the **activity panel** (Settings → Jobs can open it
+automatically for jobs longer than a second). Each job card shows progress, speed graph and ETA, and can be paused,
 resumed, cancelled, reprioritized or started immediately.
 
 Several operations of the same kind share one toast, so deleting files one by one does not

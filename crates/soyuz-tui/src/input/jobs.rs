@@ -1,6 +1,6 @@
 //! Keys and mouse of the jobs panel (`TuiFocus::Jobs`) — Phase T3.
 //!
-//! The panel opens by itself when a job runs (`view::jobs`) without taking the keyboard;
+//! With `jobs.auto_open_activity` the panel opens by itself when a job runs (`view::jobs`) without taking the keyboard;
 //! `FocusActivityPanel` (Alt+J, [`focus`]) opens it and gives it the keyboard, a click on
 //! it does too. While it has the keyboard:
 //!

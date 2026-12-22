@@ -108,9 +108,6 @@ path = $(Q (D 'Projects\orbit-tracker'))
 path = $(Q (D 'Photos\2026 Summer trip'))
 name = "Summer trip"
 
-[jobs]
-auto_open_activity = true
-
 [tui]
 # Nerd Font glyphs show as boxes on GitHub; Unicode icons render everywhere.
 icons = "unicode"
@@ -161,7 +158,7 @@ enabled = false
         'keys:s', 'wait_for:dialog=closed', 'wait:500'
         'select_tab:2', 'wait_for:has=README.md', 'select:README.md', 'toggle_preview_pane', 'wait:1500') + (Shot 'preview' 'orbit') + @(
         'toggle_preview_pane'
-        'select_tab:3', 'wait_for:has=Telemetry dump.dat', 'select:Telemetry dump.dat', 'copy_to_other_pane', 'wait:3000') + (Shot 'jobs' 'Telemetry dump.dat') + @(
+        'select_tab:3', 'wait_for:has=Telemetry dump.dat', 'select:Telemetry dump.dat', 'copy_to_other_pane', 'toggle_activity_panel', 'wait:3000') + (Shot 'jobs' 'Telemetry dump.dat') + @(
         'jobs_cancel_all', 'wait:1000', 'jobs_clear_finished', 'toggle_activity_panel', 'wait:500'
         'select_tab:1', 'wait:300', 'keys:{Ctrl+,}', 'wait_for:settings=open'
         # Ctrl+PageDown: the next section, seven times to *Terminal UI*.

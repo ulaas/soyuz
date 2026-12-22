@@ -99,9 +99,6 @@ theme = "dark"
 [behaviour]
 restore_session = true
 
-[jobs]
-auto_open_activity = true
-
 [sidebar]
 # No devices / cloud sections: they would list this machine's drives (SOYUZ_DEMO_MASK also
 # genericizes volume labels and sizes wherever a volume still shows, e.g. the breadcrumb).
@@ -198,7 +195,7 @@ run_session main "$(IFS=';'; echo "${main_steps[*]}")"
 write_config
 write_session 0 'Downloads|Archive'
 activity_steps=(
-    'size:1600x1000' 'wait:2500' 'select:Telemetry dump.dat' 'copy_to_other_pane' 'wait:4500' "$(shot jobs.png)"
+    'size:1600x1000' 'wait:2500' 'select:Telemetry dump.dat' 'copy_to_other_pane' 'toggle_activity_panel' 'wait:4500' "$(shot jobs.png)"
     'jobs_cancel_all' 'wait:1500' 'quit'
 )
 run_session activity "$(IFS=';'; echo "${activity_steps[*]}")" SOYUZ_THROTTLE_MBPS=6

@@ -139,9 +139,6 @@ theme = "dark"
 [behaviour]
 restore_session = true
 
-[jobs]
-auto_open_activity = true
-
 [sidebar]
 mode = "places"
 sections = ["favorites", "smart", "tags", "trash"]
@@ -181,7 +178,7 @@ location = $(Q (D 'Archive'))
         $steps = [System.Collections.Generic.List[string]]::new()
         $shot = { param($name) $steps.Add('wait:700'); $steps.Add("shot:$rawDir\$name.png") }
         $set = { param($role, $family) $steps.Add("config:fonts.$role.family=`"$family`"") }
-        $steps.AddRange([string[]]@('size:1600x1000', 'wait:3000', 'select:Yedekleme arşivi.dat', 'copy_to_other_pane', 'wait:1500',
+        $steps.AddRange([string[]]@('size:1600x1000', 'wait:3000', 'select:Yedekleme arşivi.dat', 'copy_to_other_pane', 'toggle_activity_panel', 'wait:1500',
                 'toggle_terminal', 'wait:3000', 'focus_list', 'select:Ödeme planı.csv', 'wait:500'))
         # Interface fonts at 13 and 14 px (the monospace roles stay at the old Consolas).
         foreach ($k in 'terminal', 'code', 'hex') { & $set $k 'Consolas' }

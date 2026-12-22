@@ -1,8 +1,8 @@
 //! The bottom panel: running and finished jobs (activity) and their history — Phase T3.
 //!
 //! The panel is the core's activity panel (`ui.bottom.activity_shown()`): it opens by
-//! itself when a job runs for more than a second (`jobs.auto_open_activity`, like the GUI;
-//! the keyboard stays where it was), with `ToggleActivityPanel` (Ctrl+Shift+J) or
+//! itself when a job runs for more than a second if `jobs.auto_open_activity` is on (like
+//! the GUI; the keyboard stays where it was; off: the status line counts the jobs), with `ToggleActivityPanel` (Ctrl+Shift+J) or
 //! `FocusActivityPanel` (Alt+J, which also gives it the keyboard). It takes
 //! `[tui] jobs_rows` rows above the status line ([`rows`], `Regions::bottom`).
 //!

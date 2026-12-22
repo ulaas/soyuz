@@ -64,7 +64,32 @@ pub const MIGRATIONS: &[Migration] = &[
         describe: "updates: the opt-in weekly check is the daily check, on by default (auto_check)",
         apply: updates_auto_check_v7,
     },
+    Migration {
+        from: 7,
+        describe: "jobs: the activity panel no longer opens by itself (auto_open_activity = false)",
+        apply: activity_stays_closed_v8,
+    },
 ];
+
+/// v7 → v8: a running job glows in the status bar instead of opening the activity panel.
+/// Saved configs carry every key, so the old default `auto_open_activity = true` is
+/// indistinguishable from a choice and is turned off; it stays a setting.
+fn activity_stays_closed_v8(doc: &mut DocumentMut) -> Result<(), String> {
+    let Some(jobs) = doc.get_mut("jobs").and_then(|j| j.as_table_like_mut()) else { return Ok(()) };
+    let Some(item) = jobs.get_mut("auto_open_activity") else { return Ok(()) };
+    if !item.is_bool() {
+        return Err("`[jobs] auto_open_activity` must be true or false".into());
+    }
+    if item.as_bool() == Some(true)
+        && let Some(v) = item.as_value_mut()
+    {
+        // Keep the key's decor (comments) by editing the value in place.
+        let decor = v.decor().clone();
+        *v = toml_edit::Value::from(false);
+        *v.decor_mut() = decor;
+    }
+    Ok(())
+}
 
 /// v6 → v7: the update check runs by itself once a day unless `[updates] auto_check` is
 /// off; `weekly_check` is gone. Saved configs carry every key, so the old default
@@ -382,6 +407,21 @@ mod tests {
         // A new install, and an old file that never had the key: on.
         assert!(crate::config::Config::default().updates.auto_check);
         assert!(parse("").config.updates.auto_check);
+    }
+
+    #[test]
+    fn activity_v8_stops_opening_by_itself() {
+        let text = "schema = 7\n[jobs]\nmax_parallel = 2\nauto_open_activity = true # panel\n";
+        let (out, _) = migrate_text_with(text, MIGRATIONS, 8).unwrap().unwrap();
+        assert!(out.contains("auto_open_activity = false # panel") && out.contains("max_parallel = 2"), "{out}");
+        // No key: the default (off) applies. A bad value is an error.
+        let (out, _) = migrate_text_with("schema = 7\n[jobs]\n", MIGRATIONS, 8).unwrap().unwrap();
+        assert!(!out.contains("auto_open_activity"), "{out}");
+        assert!(!crate::config::Config::default().jobs.auto_open_activity);
+        assert!(migrate_text_with("schema = 7\n[jobs]\nauto_open_activity = 1\n", MIGRATIONS, 8).is_err());
+        // Turned on again afterwards: it stays on.
+        let on = "schema = 8\n[jobs]\nauto_open_activity = true\n";
+        assert_eq!(migrate_text_with(on, MIGRATIONS, 8).unwrap(), None);
     }
 
     #[test]

@@ -319,7 +319,7 @@ if ($phases -contains 'video' -or $phases -contains 'mediatools') {
     }
     if ($phases -contains 'mediatools') { $steps += @('focus_list', 'media_convert', 'wait:2500') + (Hold 'mediatools') + @('keys:{Escape}', 'wait:500') }
 }
-if ($phases -contains 'progress') { $steps += @('select_tab:2', 'wait:1200', 'select:Telemetry dump.dat', 'copy_to_other_pane', 'wait:2500') + (Hold 'progress') + @('jobs_cancel_all', 'wait:1500') }
+if ($phases -contains 'progress') { $steps += @('select_tab:2', 'wait:1200', 'select:Telemetry dump.dat', 'copy_to_other_pane', 'toggle_activity_panel', 'wait:2500') + (Hold 'progress') + @('jobs_cancel_all', 'wait:1500') }
 $steps += 'quit'
 
 New-Item -ItemType Directory -Path $data | Out-Null
@@ -339,9 +339,6 @@ $(if ($env:SOYUZ_WINDOW_POS) { 'native_dialogs = false' })
 
 [behaviour]
 restore_session = true
-
-[jobs]
-auto_open_activity = true
 
 [media]
 muted = true

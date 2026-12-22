@@ -47,6 +47,8 @@ pub struct StatusVm {
     pub hidden: String,
     /// "2 selected  (1.5 KB)", or empty.
     pub selected: String,
+    /// "2 jobs" / "Needs input" while jobs are pending and the jobs panel is closed, or empty.
+    pub jobs: String,
     /// On a smart folder: its name and the index status ("Photos · Index ready …"), or
     /// empty.
     pub smart: String,
@@ -123,6 +125,7 @@ impl StatusVm {
             counts,
             hidden,
             selected,
+            jobs: jobs_segment(core),
             smart: smart_segment(&pane.location),
             free,
             mode: mode_label(pane.view.mode).to_string(),
@@ -145,6 +148,17 @@ pub fn decorate_search(core: &AppCore, input: &crate::input::InputState, status:
         Stop::Pill(_) | Stop::Button(_) => tr!("tui-search-hint-controls"),
     }
     .to_string();
+}
+
+/// The jobs segment (the GUI's status bar indicator).
+fn jobs_segment(core: &AppCore) -> String {
+    let ind = soyuz_appcore::models::panels::indicator(core);
+    match ind.pending {
+        0 => String::new(),
+        _ if ind.panel_shown => String::new(),
+        _ if ind.waiting => tr!("panels-needs-input").to_string(),
+        n => tr!("panels-jobs-count", count = n),
+    }
 }
 
 /// The smart folder segment for a pane at `loc`: the folder's name, then the index status
@@ -284,9 +298,9 @@ pub fn draw_status(f: &mut Frame<'_>, rect: Rect, m: &StatusVm, theme: &TuiTheme
         hits.set_caret(Position { x: rect.x + c, y: rect.y });
     }
 
-    // Right: smart folder, free space, view mode, sort, hint; the last ones go first when
+    // Right: jobs, smart folder, free space, view mode, sort, hint; the last ones go first when
     // it is narrow.
-    let mut right: Vec<&str> = [&m.smart, &m.free, &m.mode, &m.sort, &m.hint]
+    let mut right: Vec<&str> = [&m.jobs, &m.smart, &m.free, &m.mode, &m.sort, &m.hint]
         .into_iter()
         .map(String::as_str)
         .filter(|s| !s.is_empty())
@@ -317,6 +331,7 @@ mod tests {
             counts: "3 of 10 items".into(),
             hidden: String::new(),
             selected: "1 selected  (2 KB)".into(),
+            jobs: String::new(),
             smart: String::new(),
             free: "12 GB free".into(),
             mode: "Details".into(),
@@ -410,6 +425,13 @@ mod tests {
         // Narrow: it stays while the others go.
         let (lines, _, _) = draw(&m, 60, 1, true);
         assert!(lines[0].trim_end().ends_with("Photos · 12 files"), "{:?}", lines[0]);
+    }
+
+    #[test]
+    fn pending_jobs_lead_the_right_side() {
+        let m = StatusVm { jobs: "2 jobs".into(), ..vm() };
+        let (lines, _, _) = draw(&m, 60, 1, true);
+        assert!(lines[0].trim_end().ends_with("2 jobs · 12 GB free"), "{:?}", lines[0]);
     }
 
     #[test]

@@ -404,6 +404,8 @@ pub mod motion {
     pub const PANEL: f32 = 0.18;
     pub const MODAL: f32 = 0.16;
     pub const TOAST: f32 = 0.2;
+    /// One breath of a glow (the status bar's job indicator).
+    pub const GLOW: f32 = 1.8;
 }
 
 /// Alpha multipliers for special entry states.

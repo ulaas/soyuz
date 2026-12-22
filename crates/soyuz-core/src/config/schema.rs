@@ -13,7 +13,7 @@ use crate::time::DateFormat;
 use super::keys::KeyPreset;
 
 /// Current schema version written by [`save_pretty`](super::save_pretty).
-pub const SCHEMA_VERSION: u32 = 7;
+pub const SCHEMA_VERSION: u32 = 8;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1003,7 +1003,8 @@ pub struct Jobs {
     /// When a volume has no trash: `ask`, delete `permanent`ly (still asking while
     /// `general.confirm_permanent_delete` is on) or `skip`.
     pub trash_unsupported: TrashUnsupportedPolicy,
-    /// Open the activity panel when a job runs for more than a second.
+    /// Open the activity panel when a job runs for more than a second. Off: the job count
+    /// glows in the status bar while jobs run, and a click on it opens the panel.
     pub auto_open_activity: bool,
     /// A job's details start with "Why is this slow?": its speeds, where the time went
     /// (moving, stalled, counting, queued, paused, waiting for an answer) and what holds

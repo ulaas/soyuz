@@ -217,6 +217,7 @@ fn base() -> ViewModel {
             counts: "11 items".into(),
             hidden: String::new(),
             selected: "1 selected (384 KB)".into(),
+            jobs: String::new(),
             smart: String::new(),
             free: "120 GB free".into(),
             mode: "Details".into(),

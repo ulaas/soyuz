@@ -379,7 +379,7 @@ def main():
         steps += ["focus_list", "select:Launch checklist.txt", "delete_permanent", "wait:1000"] + hold("confirm") + \
                  ["keys:{Escape}", "wait:600", f"expect:exists={D('Documents/Reports/Launch checklist.txt')}"]
     if "progress" in phases:
-        steps += ["select_tab:2", "wait:1200", "select:Telemetry dump.dat", "copy_to_other_pane", "wait:2500"] + \
+        steps += ["select_tab:2", "wait:1200", "select:Telemetry dump.dat", "copy_to_other_pane", "toggle_activity_panel", "wait:2500"] + \
                  hold("progress") + ["jobs_cancel_all", "wait:1500"]
     steps.append("quit")
 
@@ -394,9 +394,6 @@ theme = "dark"
 
 [behaviour]
 restore_session = true
-
-[jobs]
-auto_open_activity = true
 
 [sidebar]
 mode = "both"

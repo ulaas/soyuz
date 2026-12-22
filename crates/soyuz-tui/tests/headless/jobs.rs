@@ -16,6 +16,13 @@ use soyuz_tui::layout::HitTarget;
 
 use crate::common::{self, Run, Step, alt, ctrl, key};
 
+/// The panel opens by itself here (`jobs.auto_open_activity`, off by default).
+fn config() -> soyuz_core::config::Config {
+    let mut c = common::test_config();
+    c.jobs.auto_open_activity = true;
+    c
+}
+
 /// The single job's state.
 fn state(a: &App) -> Option<JobState> {
     a.core.fileops.jobs.snapshots().first().map(|s| s.state.clone())
@@ -63,7 +70,7 @@ fn copy_job_row_pause_resume_cancel() {
 }
 
 fn copy_job(data: PathBuf) {
-    let mut app = common::new_app(common::test_config(), &data.join("src"));
+    let mut app = common::new_app(config(), &data.join("src"));
     let src = vec![data.join("src").join("big.bin")];
     let dst = data.join("dst");
     let kind = JobKind::Copy { sources: src.clone(), dest_dir: dst.clone(), rename_to: None };
@@ -127,7 +134,7 @@ fn history_shows_the_finished_job_and_undoes_it() {
 }
 
 fn history(data: PathBuf) {
-    let mut app = common::new_app(common::test_config(), &data.join("src"));
+    let mut app = common::new_app(config(), &data.join("src"));
     let src = vec![data.join("src").join("a.txt")];
     let dst = data.join("dst");
     let moved = dst.join("a.txt");
@@ -186,7 +193,7 @@ fn button_at(a: &App, button: JobButton) -> Option<(u16, u16)> {
 }
 
 fn mouse(data: PathBuf) {
-    let mut app = common::new_app(common::test_config(), &data.join("src"));
+    let mut app = common::new_app(config(), &data.join("src"));
     let src = vec![data.join("src").join("big.bin")];
     let dst = data.join("dst");
     let kind = JobKind::Copy { sources: src.clone(), dest_dir: dst.clone(), rename_to: None };
@@ -250,7 +257,7 @@ fn toolbar_menu_and_log() {
 
 fn toolbar(data: PathBuf) {
     use crate::common::key_mods;
-    let mut app = common::new_app(common::test_config(), &data.join("src"));
+    let mut app = common::new_app(config(), &data.join("src"));
     let src = vec![data.join("src").join("big.bin")];
     let dst = data.join("dst");
     let kind = JobKind::Copy { sources: src.clone(), dest_dir: dst.clone(), rename_to: None };

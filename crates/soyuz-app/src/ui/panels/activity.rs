@@ -18,7 +18,7 @@ use crate::app::SoyuzApp;
 use crate::models::jobs_rows::{self, JobMenuCmd, JobMenuEntry, JobRow, RowButton, Tone, ToolbarButton};
 use crate::models::media_tools::MediaTool;
 use crate::services::jobs::{JobMeta, OpKind};
-use crate::theme::tokens::radius;
+use crate::theme::tokens::{motion, radius};
 use crate::theme::{Palette, icons as ticons, icons::ph, palette};
 
 use crate::theme::font::semibold;
@@ -90,7 +90,21 @@ pub fn ring(ui: &Ui, c: Pos2, r: f32, width: f32, frac: Option<f32>, color: Colo
     painter.add(Shape::line(pts, Stroke::new(width, color)));
 }
 
-/// Compact status-bar indicator; returns the response when shown.
+/// A soft halo around `rect` that breathes (steady with reduced motion).
+fn glow(ui: &Ui, rect: Rect, color: Color32) {
+    let level = if crate::theme::reduced_motion(ui.ctx()) {
+        0.6
+    } else {
+        ui.ctx().request_repaint_after(Duration::from_millis(33));
+        let t = (ui.input(|i| i.time) / f64::from(motion::GLOW)).fract() as f32;
+        0.5 - 0.5 * (t * TAU).cos()
+    };
+    let halo = egui::Shadow { offset: [0, 0], blur: 8, spread: 1, color: color.gamma_multiply(0.12 + 0.28 * level) };
+    ui.painter().add(halo.as_shape(rect, radius::same(6)));
+}
+
+/// Compact status-bar indicator; returns the response when shown. It glows while jobs
+/// work and the activity panel is closed.
 pub fn status_indicator(ui: &mut Ui, ind: &Indicator) -> Option<Response> {
     if ind.pending == 0 {
         return None;
@@ -105,14 +119,19 @@ pub fn status_indicator(ui: &mut Ui, ind: &Indicator) -> Option<Response> {
     };
     let text =
         if ind.waiting { tr!("panels-needs-input").to_string() } else { tr!("panels-jobs-count", count = ind.pending) };
-    let g = ui.painter().layout_no_wrap(text.clone(), crate::theme::font::ui(11.5), p.text_secondary);
+    // Full contrast on the glow.
+    let ink = if ind.glows() { p.text_primary } else { p.text_secondary };
+    let g = ui.painter().layout_no_wrap(text.clone(), crate::theme::font::ui(11.5), ink);
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 28.0, 18.0), Sense::click());
+    if ind.glows() {
+        glow(ui, r.expand2(vec2(3.0, 0.0)), color);
+    }
     if resp.hovered() {
         ui.painter().rect_filled(r.expand2(vec2(2.0, 1.0)), crate::theme::tokens::radius::same(4), p.bg_surface2);
     }
     let frac = if ind.paused || ind.waiting { ind.progress.or(Some(0.0)) } else { ind.progress };
     ring(ui, pos2(r.left() + 9.0, r.center().y), 5.5, 2.0, frac, color, p.border_strong);
-    ui.painter().galley(pos2(r.left() + 20.0, r.center().y - g.size().y / 2.0), g, p.text_secondary);
+    ui.painter().galley(pos2(r.left() + 20.0, r.center().y - g.size().y / 2.0), g, ink);
     let tip = tr!("panels-show-activity-tip");
     crate::ui::a11y::button(&resp, &format!("{text}, {tip}"));
     Some(resp.on_hover_text(tip))

@@ -204,15 +204,27 @@ pub struct Indicator {
     pub progress: Option<f32>,
     pub waiting: bool,
     pub paused: bool,
+    /// A job is working (not only queued or paused).
+    pub running: bool,
+    /// The activity panel is on screen.
+    pub panel_shown: bool,
+}
+
+impl Indicator {
+    /// Something happens in the activity panel while it is closed: the indicator glows.
+    pub fn glows(&self) -> bool {
+        !self.panel_shown && (self.running || self.waiting)
+    }
 }
 
 pub fn indicator(app: &AppCore) -> Indicator {
-    let mut ind = Indicator::default();
+    let mut ind = Indicator { panel_shown: app.ui.bottom.activity_shown(), ..Indicator::default() };
     let (mut done, mut total) = (0u64, 0u64);
     for s in app.fileops.jobs.pending() {
         ind.pending += 1;
         ind.waiting |= s.pending_prompt.is_some();
         ind.paused |= s.state == JobState::Paused;
+        ind.running |= s.state.is_active();
         done += s.progress.bytes_done;
         total += s.progress.bytes_total;
     }
@@ -290,6 +302,15 @@ mod tests {
         b.set_activity_placement(ActivityPlacement::Right);
         assert!(!b.open && b.activity_open && b.activity_shown());
         assert_eq!(b.tabs(), &[BottomTab::Terminal]);
+    }
+
+    #[test]
+    fn the_indicator_glows_only_while_the_panel_is_closed() {
+        let ind = Indicator { pending: 1, running: true, ..Indicator::default() };
+        assert!(ind.glows());
+        assert!(!Indicator { panel_shown: true, ..ind }.glows());
+        assert!(!Indicator { running: false, paused: true, ..ind }.glows(), "paused: nothing moves");
+        assert!(Indicator { running: false, waiting: true, ..ind }.glows(), "a question waits");
     }
 
     #[test]

@@ -318,7 +318,7 @@ impl Default for Jobs {
             copy_duplicates: DuplicatesPref::Clone,
             history_limit: 500,
             trash_unsupported: TrashUnsupportedPolicy::Ask,
-            auto_open_activity: true,
+            auto_open_activity: false,
             io_stats: true,
             offer_elevated_retry: true,
             elevated_retry_scope: ElevatedRetryScope::Job,
