@@ -87,6 +87,14 @@
   </requires>
 
   <releases>
+    <release version="0.9.8" date="2026-12-22" type="development">
+      <description>
+        <p>Quick operations (new folder, rename, trash, moves within one drive and their undo)
+        start at once instead of waiting in the job queue, and several jobs run at once on one
+        drive too. Running jobs glow in the status bar; the activity panel no longer opens by
+        itself.</p>
+      </description>
+    </release>
     <release version="0.9.7" date="2026-12-21" type="development">
       <description>
         <p>Dependencies updated to their latest versions, with TLS on aws-lc-rs.</p>

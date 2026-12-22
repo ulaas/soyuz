@@ -3,13 +3,13 @@
 #
 #   scripts/package.sh --rpm                       # builds the tarball, then this spec
 #   rpmbuild -bb installer/linux/soyuz.spec \
-#       --define "_sourcedir $PWD/dist" --define "soyuz_version 0.9.7"
+#       --define "_sourcedir $PWD/dist" --define "soyuz_version 0.9.8"
 #
 # The org.freedesktop.FileManager1 D-Bus activation file is deliberately NOT installed:
 # Soyuz writes it to the user's ~/.local/share/dbus-1/services/ only on opt-in
 # (docs/RELEASING.md, "Linux").
 
-%{!?soyuz_version: %global soyuz_version 0.9.7}
+%{!?soyuz_version: %global soyuz_version 0.9.8}
 %{!?soyuz_arch: %global soyuz_arch %{_arch}}
 # 1 when the tarball carries the FFmpeg runtime (scripts/package.sh --ffmpeg-dir sets it):
 # lib/soyuz/lib*.so.* go to %{_libdir}/soyuz/ (private; the exe looks in
@@ -114,6 +114,11 @@ fi
 %endif
 
 %changelog
+* Tue Dec 22 2026 The Soyuz contributors - 0.9.8-1
+- Version 0.9.8: quick operations start at once, jobs run in parallel on one
+  drive too, running jobs glow in the status bar instead of opening the
+  activity panel.
+
 * Mon Dec 21 2026 The Soyuz contributors - 0.9.7-1
 - Version 0.9.7: update dependencies to their latest versions, TLS on aws-lc-rs.
 

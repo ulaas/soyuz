@@ -5,6 +5,18 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.8 (2026-12-22)
+
+### Other features
+
+- feat(app): running jobs glow in the status bar, the activity panel no longer opens by itself (672d819)
+- feat(jobs): quick operations start at once, max_parallel holds on one drive too (867cc26)
+
+### Fixes and security
+
+- fix(fs): reading a watched file is not a change (2f73488)
+- fix(app): the process list repaints for a new row's flash only where it is seen (fa8150b)
+
 ## 0.9.7 (2026-12-21)
 
 ### Other
