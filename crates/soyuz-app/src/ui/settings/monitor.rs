@@ -200,6 +200,14 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
         r.row_kw(
+            tr!("settings-monitor-delete-kills"),
+            tr!("settings-monitor-delete-kills-desc"),
+            "delete key kill end at once",
+            |ui| {
+                switch(ui, &mut m.delete_kills_at_once);
+            },
+        );
+        r.row_kw(
             tr!("settings-monitor-remember-filter"),
             tr!("settings-monitor-remember-filter-desc"),
             "filter search remember",

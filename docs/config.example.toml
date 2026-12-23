@@ -495,6 +495,7 @@ snapshot_commands = "redacted"   # command lines in snapshots and exports: none 
 heat_cells = true                # tint table cells by load
 temperature_unit = "celsius"     # celsius | fahrenheit
 confirm_kill = true              # ask before ending, killing or suspending
+delete_kills_at_once = true      # Delete kills without asking (critical processes still ask); false: it ends, like Alt+Delete
 show_virtual_networks = false    # loopback, tunnels and bridges on the Network page
 collapsed_disks = []             # disks drawn as one summary line on the Disks page (device ids)
 collapsed_networks = []          # interfaces drawn as one summary line on the Network page (names)

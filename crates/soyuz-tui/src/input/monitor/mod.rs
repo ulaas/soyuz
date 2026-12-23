@@ -18,6 +18,7 @@
 //! | `d`, `[`, `]`, `{`, `}` | Processes | details, its tabs, its scroll |
 //! | `c`, `e` | Processes | column chooser, export CSV |
 //! | F9 or `k`, `K`, `t`, `s`, `r` | Processes | end, kill, end tree, suspend, resume (the core asks first) |
+//! | Del, Alt+Del | Processes | kill at once (`delete_kills_at_once`), end |
 //! | `p`, `a`, `o`, `y`, Enter | Processes | priority, processors, file location, copy, menu |
 //! | `v` | CPU, Network | core view; virtual interfaces |
 //! | `x`, `X`, `R` | Services | start, stop, restart |
@@ -541,6 +542,8 @@ fn process_key(app: &mut App, pane: PaneId, c: KeyChord) -> bool {
             let n = nav(app, pane);
             n.details_top = (n.details_top + 5).min(n.details_max);
         }
+        N::Delete if plain => push(app, pane, MonitorCmd::DeleteKey),
+        N::Delete if c.mods == Mods::ALT => signal(app, ProcSignal::Terminate, SignalScope::Selection),
         N::F9 if plain => signal(app, ProcSignal::Terminate, SignalScope::Selection),
         N::K if plain => signal(app, ProcSignal::Terminate, SignalScope::Selection),
         N::K if shifted => signal(app, ProcSignal::Kill, SignalScope::Selection),

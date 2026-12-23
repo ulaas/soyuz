@@ -90,6 +90,9 @@ pub enum MonitorCmd {
         scope: SignalScope,
         sig: ProcSignal,
     },
+    /// The Delete key: kill the selection without asking (critical processes still ask), or
+    /// end it like Alt+Delete when `[monitor] delete_kills_at_once` is off.
+    DeleteKey,
     /// The confirmed form of [`MonitorCmd::Signal`].
     SignalNow {
         keys: Vec<ProcKey>,
@@ -419,7 +422,11 @@ pub fn apply(app: &mut AppCore, pane: PaneId, cmd: MonitorCmd, host: &dyn Host) 
         C::ToggleDetails => update_config(app, host, |c| c.monitor.details_panel = !c.monitor.details_panel),
         C::SetDetailsHeight(h) => update_config(app, host, |c| c.monitor.details_height = h.clamp(80.0, 900.0)),
         C::SetDetailsTab(t) => app.ui.monitor.view(pane, &cfg).details.tab = t,
-        C::Signal { scope, sig } => ask_signal(app, pane, scope, sig),
+        C::Signal { scope, sig } => ask_signal(app, pane, scope, sig, false),
+        C::DeleteKey if cfg.delete_kills_at_once => {
+            ask_signal(app, pane, SignalScope::Selection, ProcSignal::Kill, true);
+        }
+        C::DeleteKey => ask_signal(app, pane, SignalScope::Selection, ProcSignal::Terminate, false),
         C::SignalNow { keys, tree, sig } => run_signal(app, keys, tree, sig),
         C::SetPriority(key, p) => {
             let Some(row) = app.ui.monitor.frame.as_ref().and_then(|f| f.proc(key).cloned()) else { return };
@@ -698,7 +705,17 @@ fn set_collapsed(list: &mut Vec<String>, ids: &[String], on: bool) {
     }
 }
 
-fn ask_signal(app: &mut AppCore, pane: PaneId, scope: SignalScope, sig: ProcSignal) {
+/// Whether a signal asks first. `confirm` is `[monitor] confirm_kill`; `at_once` is the Delete
+/// key's kill, which asks only for critical processes.
+fn asks_first(sig: ProcSignal, risk: ProcRisk, confirm: bool, at_once: bool) -> bool {
+    match risk {
+        ProcRisk::Critical => true,
+        ProcRisk::OtherUser => !at_once,
+        ProcRisk::Normal => confirm && !at_once && sig != ProcSignal::Resume,
+    }
+}
+
+fn ask_signal(app: &mut AppCore, pane: PaneId, scope: SignalScope, sig: ProcSignal, at_once: bool) {
     let cfg = app.config.monitor.clone();
     let Some(frame) = app.ui.monitor.frame.clone() else { return };
     let v = app.ui.monitor.view(pane, &cfg);
@@ -725,8 +742,7 @@ fn ask_signal(app: &mut AppCore, pane: PaneId, scope: SignalScope, sig: ProcSign
         }
     }
     let now = Cmd::Monitor(pane, MonitorCmd::SignalNow { keys: keys.clone(), tree, sig });
-    let harmless = matches!(sig, ProcSignal::Resume);
-    if (!cfg.confirm_kill || harmless) && risk == ProcRisk::Normal {
+    if !asks_first(sig, risk, cfg.confirm_kill, at_once) {
         app.cmds.push(now);
         return;
     }
@@ -900,7 +916,19 @@ pub fn size_style(app: &AppCore) -> SizeStyle {
 
 #[cfg(test)]
 mod tests {
-    use super::set_collapsed;
+    use super::{ProcRisk, ProcSignal, asks_first, set_collapsed};
+
+    #[test]
+    fn the_delete_key_asks_only_for_critical_processes() {
+        for confirm in [true, false] {
+            assert!(!asks_first(ProcSignal::Kill, ProcRisk::Normal, confirm, true));
+            assert!(!asks_first(ProcSignal::Kill, ProcRisk::OtherUser, confirm, true));
+            assert!(asks_first(ProcSignal::Kill, ProcRisk::Critical, confirm, true));
+            assert!(asks_first(ProcSignal::Terminate, ProcRisk::OtherUser, confirm, false));
+            assert!(!asks_first(ProcSignal::Resume, ProcRisk::Normal, confirm, false));
+            assert_eq!(asks_first(ProcSignal::Terminate, ProcRisk::Normal, confirm, false), confirm);
+        }
+    }
 
     #[test]
     fn collapsed_ids_are_added_once_and_removed() {

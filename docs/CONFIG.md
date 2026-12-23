@@ -812,6 +812,7 @@ A list of tables; empty by default. Defaults below are for a new entry's omitted
 | `heat_cells` | boolean | `true` | Tint table cells by load, like a heat map. |
 | `temperature_unit` | `"celsius"` \| `"fahrenheit"` | `"celsius"` | Temperature unit. |
 | `confirm_kill` | boolean | `true` | Ask before ending, killing or suspending a process. |
+| `delete_kills_at_once` | boolean | `true` | Delete in the process table kills at once, without asking (critical processes still ask). Off: Delete asks the program to close, like Alt+Delete. |
 | `show_virtual_networks` | boolean | `false` | List virtual network interfaces (loopback, tunnels, bridges) on the Network page. |
 | `collapsed_disks` | array of strings | `[]` | Disks drawn as one summary line on the Disks page (device ids, as the card's badge shows them). |
 | `collapsed_networks` | array of strings | `[]` | Network interfaces drawn as one summary line on the Network page (interface names, as the card titles show them). |

@@ -288,11 +288,24 @@ fn processes_keys(
             took = true;
         }
     }
-    if pressed(Modifiers::SHIFT, Key::Delete) {
-        cmds.push(MonitorCmd::Signal { scope: SignalScope::Selection, sig: ProcSignal::Kill });
+    // Holding the key down must not signal again. Alt and Shift go first: a plain
+    // `consume_key` also matches with them held.
+    let fresh = ctx.input(|i| {
+        i.events.iter().any(|e| matches!(e, Event::Key { key: Key::Delete, pressed: true, repeat: false, .. }))
+    });
+    let mut signal = |cmd: MonitorCmd| {
+        if fresh {
+            cmds.push(cmd);
+        }
+    };
+    if pressed(Modifiers::ALT, Key::Delete) {
+        signal(MonitorCmd::Signal { scope: SignalScope::Selection, sig: ProcSignal::Terminate });
+        took = true;
+    } else if pressed(Modifiers::SHIFT, Key::Delete) {
+        signal(MonitorCmd::Signal { scope: SignalScope::Selection, sig: ProcSignal::Kill });
         took = true;
     } else if pressed(Modifiers::NONE, Key::Delete) {
-        cmds.push(MonitorCmd::Signal { scope: SignalScope::Selection, sig: ProcSignal::Terminate });
+        signal(MonitorCmd::DeleteKey);
         took = true;
     }
     if pressed(Modifiers::NONE, Key::Escape) {

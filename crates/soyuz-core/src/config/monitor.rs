@@ -393,6 +393,8 @@ pub struct Monitor {
     pub temperature_unit: TempUnit,
     /// Ask before ending, killing or suspending a process.
     pub confirm_kill: bool,
+    /// Delete in the process table kills at once, without asking (critical processes still ask). Off: Delete asks the program to close, like Alt+Delete.
+    pub delete_kills_at_once: bool,
     /// List virtual network interfaces (loopback, tunnels, bridges) on the Network page.
     pub show_virtual_networks: bool,
     /// Disks drawn as one summary line on the Disks page (device ids, as the card's badge shows them).
@@ -478,6 +480,7 @@ impl Default for Monitor {
             heat_cells: true,
             temperature_unit: TempUnit::Celsius,
             confirm_kill: true,
+            delete_kills_at_once: true,
             show_virtual_networks: false,
             collapsed_disks: Vec::new(),
             collapsed_networks: Vec::new(),

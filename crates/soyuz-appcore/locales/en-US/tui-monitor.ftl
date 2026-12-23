@@ -232,6 +232,8 @@ tui-monitor-help-processes =
     d, [ and ]               details panel, its tabs
     Shift+[ and Shift+]      scroll the details
     F9 or k                  end the process (asks first)
+    Del                      kill at once, or end (see Settings)
+    Alt+Del                  end the process (asks first)
     K                        kill the process (asks first)
     t                        end the process and all it started
     s and r                  suspend, resume

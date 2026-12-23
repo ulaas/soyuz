@@ -886,7 +886,7 @@ Select a process for its details: CPU and memory over time, command line, thread
 and, where the system allows, open files, environment and sockets. From its menu you can end
 it, kill it, end its whole tree, suspend or resume it, change its priority and processors,
 open the folder of its program, and copy its PID, name, path or command line. Soyuz asks first
-(`confirm_kill`), and warns more clearly about processes the system relies on and about other
+(`confirm_kill`; the Delete key does not, see Keys), and warns more clearly about processes the system relies on and about other
 users' processes. It will not suspend critical processes. "End process" asks a program to
 close; on Windows it works for programs with a window, and Soyuz offers Kill for the rest.
 Without administrator rights, Windows hides some details of other accounts' processes and
@@ -896,8 +896,10 @@ Linux hides their I/O.
 
 In the process table of either interface: arrows, Page Up / Down and Home / End move; Left and
 Right fold and unfold; Space marks a process, and end, kill and suspend then act on all marked
-ones. `/` starts filtering and Esc clears the filter. In the window, Delete ends and Shift+Delete
-kills. In the terminal UI, press `?` on any page for its keys:
+ones. `/` starts filtering and Esc clears the filter. **Delete kills at once, without asking**;
+only processes the system relies on still ask. Alt+Delete ends: it asks the program to close
+(after a confirmation, `confirm_kill`). With `delete_kills_at_once = false` Delete ends too. In
+the window, Shift+Delete kills after a confirmation. In the terminal UI, press `?` on any page for its keys:
 
 | Key | Terminal UI |
 |---|---|
@@ -905,6 +907,7 @@ kills. In the terminal UI, press `?` on any page for its keys:
 | P, i | pause, next reading interval |
 | V, c, d | list / tree / by program / by user, choose columns, details panel |
 | `<`, `>`, I | sort column, turn the order around |
+| Del, Alt+Del | kill at once, end (asks first) |
 | F9 or k, K, t | end, kill, end with everything it started (asks first) |
 | s, r, p, a, o | suspend, resume, priority, processors, open the program's folder |
 | x, X, R | Services: start, stop, restart |

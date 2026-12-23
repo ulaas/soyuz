@@ -232,6 +232,8 @@ tui-monitor-help-processes =
     d, [ ve ]                ayrıntılar paneli, sekmeleri
     Shift+[ ve Shift+]       ayrıntıları kaydır
     F9 veya k                süreci sonlandır (önce sorar)
+    Del                      hemen öldür ya da sonlandır (Ayarlar'a bakın)
+    Alt+Del                  süreci sonlandır (önce sorar)
     K                        süreci öldür (önce sorar)
     t                        süreci ve başlattıklarını sonlandır
     s ve r                   askıya al, sürdür
