@@ -5,6 +5,12 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.9 (2026-12-23)
+
+### Other features
+
+- feat(app): Delete in the system monitor kills at once, Alt+Delete ends (1bdb8e9)
+
 ## 0.9.8 (2026-12-22)
 
 ### Other features

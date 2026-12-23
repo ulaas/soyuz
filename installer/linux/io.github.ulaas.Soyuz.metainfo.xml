@@ -87,6 +87,12 @@
   </requires>
 
   <releases>
+    <release version="0.9.9" date="2026-12-23" type="development">
+      <description>
+        <p>In the system monitor, Delete kills a process at once without asking (critical
+        processes still ask), and Alt+Delete asks the program to close.</p>
+      </description>
+    </release>
     <release version="0.9.8" date="2026-12-22" type="development">
       <description>
         <p>Quick operations (new folder, rename, trash, moves within one drive and their undo)
