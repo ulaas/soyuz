@@ -120,7 +120,7 @@ unsafe fn sym<F: Copy>(lib: *mut c_void, name: &CStr) -> Option<F> {
 
 /// Turns a C string buffer's content into text.
 fn c_text(buf: &[c_char]) -> String {
-    let bytes: Vec<u8> = buf.iter().take_while(|c| **c != 0).map(|c| *c as u8).collect();
+    let bytes: Vec<u8> = buf.iter().take_while(|c| **c != 0).map(|c| u8::from_ne_bytes(c.to_ne_bytes())).collect();
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
