@@ -144,7 +144,7 @@ impl Probe {
         if want.hardware {
             (out.sensors, out.hidden_sensors) = self.hw.sensors(want.all_sensors);
             out.cpu_temp_c = parse::hw::pick_cpu_temp(&out.sensors);
-            out.gpus = self.hw.gpus(&self.engine_totals);
+            out.gpus = self.hw.gpus(&self.engine_totals, &out.sensors);
             out.batteries = hw::batteries();
         }
         self.tick = self.tick.wrapping_add(1);

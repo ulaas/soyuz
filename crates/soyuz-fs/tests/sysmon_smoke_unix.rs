@@ -106,6 +106,22 @@ fn hidden_sensors_are_exactly_the_details() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn gpus_have_figures_when_programs_use_them() {
+    let mut probe = Probe::new();
+    let _ = probe.sample(Want::default());
+    // The per-process GPU pass runs every few seconds.
+    std::thread::sleep(std::time::Duration::from_millis(3500));
+    let s = probe.sample(Want::default());
+    let used: Vec<_> = s.processes.iter().flat_map(|p| p.gpu_adapters.iter().map(move |u| (p, u))).collect();
+    for (p, u) in &used {
+        println!("{} {} on {}: {:?} {:?}", p.key.pid, p.name, u.gpu, u.percent, u.mem);
+        assert!(s.gpus.iter().any(|g| g.id == *u.gpu), "{} is no listed adapter: {:?}", u.gpu, s.gpus);
+    }
+    println!("{:#?}", s.gpus);
+}
+
 #[test]
 fn sysmon_sample_cost() {
     let mut probe = Probe::new();

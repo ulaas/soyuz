@@ -187,6 +187,11 @@ pub(crate) mod smc {
         }
     }
 
+    /// The hottest point of the GPU.
+    pub(crate) fn gpu_temp(sensors: &[SensorRaw]) -> Option<f32> {
+        sensors.iter().find(|s| s.group == GPU && s.kind == SensorKind::Temperature && !s.detail).map(|s| s.value)
+    }
+
     /// The summary groups first, other chips next, the details last; otherwise in order.
     pub(crate) fn sort(sensors: &mut [SensorRaw]) {
         sensors.sort_by_key(|s| {
@@ -210,6 +215,20 @@ pub(crate) fn is_drm_card(name: &str) -> bool {
 /// The value of `KEY=value` in a uevent file.
 pub(crate) fn uevent_value<'a>(s: &'a str, key: &str) -> Option<&'a str> {
     s.lines().find_map(|l| l.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| v))
+}
+
+/// The number after `key` in a driver's `key value` lines; `None` for `unsupported`.
+pub(crate) fn stat_value(s: &str, key: &str) -> Option<u64> {
+    s.lines().find_map(|l| l.split_once(' ').filter(|(k, _)| *k == key))?.1.trim().parse().ok()
+}
+
+/// `Apple M4 Pro` from a device tree model (`Apple MacBook Pro (14-inch, M4 Pro)`).
+pub(crate) fn apple_chip(model: &str) -> Option<String> {
+    let chip = model.trim_end_matches('\0').split(['(', ',', ')']).map(str::trim).find(|w| {
+        let mut c = w.chars();
+        c.next() == Some('M') && c.next().is_some_and(|d| d.is_ascii_digit())
+    })?;
+    Some(format!("Apple {chip}"))
 }
 
 /// A PCI vendor id (`0x10de`, `10DE`) to the vendor's name; empty for an unknown one.
@@ -436,6 +455,20 @@ mod tests {
         smc::sort(&mut all);
         let groups: Vec<&str> = all.iter().map(|s| s.group.as_str()).collect();
         assert_eq!(groups, ["CPU", "CPU", "GPU", "nvme", "Other", "SMC temperatures"]);
+    }
+
+    #[test]
+    fn apple_gpu_files_and_names() {
+        let s = "utilisation_status stale\nutil_device_percent unsupported\nachieved_frequency_hz 1578000000\n";
+        assert_eq!(stat_value(s, "achieved_frequency_hz"), Some(1_578_000_000));
+        assert_eq!(stat_value(s, "util_device_percent"), None);
+        assert_eq!(stat_value("client_limit 5\nlimit 7\n", "limit"), Some(7));
+        assert_eq!(apple_chip("Apple MacBook Pro (14-inch, M4 Pro)\0").as_deref(), Some("Apple M4 Pro"));
+        assert_eq!(apple_chip("Apple Mac mini (M2, 2023)").as_deref(), Some("Apple M2"));
+        assert_eq!(apple_chip("Raspberry Pi 5 Model B"), None);
+        let gpu = sensor("GPU", "GPU", 60.0);
+        let point = SensorRaw { detail: true, ..sensor("GPU", "GPU Tg04", 90.0) };
+        assert_eq!(smc::gpu_temp(&[sensor("CPU", "CPU Die Max", 80.0), point, gpu]), Some(60.0));
     }
 
     #[test]

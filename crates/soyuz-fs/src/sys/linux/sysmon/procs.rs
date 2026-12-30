@@ -3,7 +3,7 @@
 //! reused, so a sample of hundreds of processes is reference counts plus counters. Kernel
 //! threads skip everything but `stat`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Read as _;
@@ -36,8 +36,8 @@ struct Cached {
     refreshed: Option<Instant>,
     filled: bool,
     seen: u64,
-    /// DRM file descriptors, rescanned in turns.
-    drm_fds: Vec<u32>,
+    /// DRM file descriptors and the node each has open (`renderD128`), rescanned in turns.
+    drm_fds: Vec<(u32, String)>,
     drm_scanned: bool,
     /// Previous counters per client and engine.
     gpu_prev: Vec<GpuCounter>,
@@ -55,7 +55,7 @@ struct GpuCounter {
     value: EngineUse,
 }
 
-/// Summed client load per `(PCI device, engine)` over all readable processes, percent.
+/// Summed client load per `(card id, engine)` over all readable processes, percent.
 pub(super) type EngineTotals = HashMap<(String, String), f32>;
 
 /// One collection of per-process GPU use, which runs less often than the samples.
@@ -63,6 +63,10 @@ pub(super) type EngineTotals = HashMap<(String, String), f32>;
 pub(super) struct GpuPass {
     pub nvml: HashMap<u32, nvml::ProcUse>,
     pub totals: EngineTotals,
+    /// `(card id, client id)` counted already. Children inherit the open GPU file of the program
+    /// that started them (a compositor's shells), which is no use of their own: a client counts
+    /// for the first process that has it, and `/proc` lists the oldest first.
+    pub seen: HashSet<(String, u64)>,
 }
 
 pub(super) struct ProcTable {
@@ -76,6 +80,8 @@ pub(super) struct ProcTable {
     stat_buf: Vec<u8>,
     buf: Vec<u8>,
     has_drm: bool,
+    /// The card behind each DRM node (`renderD128` → `card0`).
+    node_cards: HashMap<String, String>,
 }
 
 impl ProcTable {
@@ -91,6 +97,7 @@ impl ProcTable {
             stat_buf: Vec::with_capacity(1024),
             buf: Vec::with_capacity(4096),
             has_drm: Path::new("/dev/dri").exists(),
+            node_cards: HashMap::new(),
         }
     }
 
@@ -185,7 +192,7 @@ impl ProcTable {
                 c.gpu_mem = None;
                 c.gpu_adapters.clear();
                 if self.has_drm {
-                    self.gpu_from_fdinfo(pid, &mut c, &mut pass.totals);
+                    self.gpu_from_fdinfo(pid, &mut c, pass);
                 }
                 if let Some(u) = pass.nvml.get(&pid) {
                     c.gpu_percent = Some(c.gpu_percent.unwrap_or(0.0).max(u.percent));
@@ -302,15 +309,17 @@ impl ProcTable {
         self.users.entry(uid).or_insert_with(|| Arc::from(lookup_user(uid).unwrap_or_else(|| uid.to_string()))).clone()
     }
 
-    fn gpu_from_fdinfo(&mut self, pid: u32, c: &mut Cached, totals: &mut EngineTotals) {
+    fn gpu_from_fdinfo(&mut self, pid: u32, c: &mut Cached, pass: &mut GpuPass) {
         if !c.drm_scanned || (self.gpu_passes.wrapping_add(u64::from(pid))).is_multiple_of(DRM_RESCAN_PASSES) {
             c.drm_scanned = true;
             c.drm_fds.clear();
             if let Ok(dir) = fs::read_dir(self.leaf(pid, "fd")) {
                 for e in dir.flatten() {
-                    let is_drm = fs::read_link(e.path()).is_ok_and(|l| l.starts_with("/dev/dri/"));
-                    if let (true, Some(fd)) = (is_drm, e.file_name().to_str().and_then(|n| n.parse().ok())) {
-                        c.drm_fds.push(fd);
+                    let node = fs::read_link(e.path())
+                        .ok()
+                        .and_then(|l| l.strip_prefix("/dev/dri/").ok()?.to_str().map(str::to_owned));
+                    if let (Some(node), Some(fd)) = (node, e.file_name().to_str().and_then(|n| n.parse().ok())) {
+                        c.drm_fds.push((fd, node));
                     }
                 }
             }
@@ -320,15 +329,22 @@ impl ProcTable {
             return;
         }
         let mut clients: Vec<DrmClient> = Vec::with_capacity(c.drm_fds.len());
-        for fd in &c.drm_fds {
+        for (fd, node) in &c.drm_fds {
             self.path.clear();
             let _ = write!(self.path, "/proc/{pid}/fdinfo/{fd}");
             if !read_into(&self.path, &mut self.buf) {
                 continue;
             }
-            if let Some(cl) = ppid::parse_drm_fdinfo(&String::from_utf8_lossy(&self.buf)) {
+            if let Some(mut cl) = ppid::parse_drm_fdinfo(&String::from_utf8_lossy(&self.buf)) {
+                if cl.pdev.is_empty() {
+                    // Not a PCI device (Apple, ARM boards): it goes by its card, like `Card::id`.
+                    cl.pdev =
+                        self.node_cards.entry(node.clone()).or_insert_with(|| super::hw::card_of_node(node)).clone();
+                }
                 // Duplicated descriptors show the same client.
-                if !clients.iter().any(|o| o.client_id == cl.client_id && o.pdev == cl.pdev) {
+                if !clients.iter().any(|o| o.client_id == cl.client_id && o.pdev == cl.pdev)
+                    && (cl.client_id == 0 || pass.seen.insert((cl.pdev.clone(), cl.client_id)))
+                {
                     clients.push(cl);
                 }
             }
@@ -369,7 +385,7 @@ impl ProcTable {
             u.mem = Some(u.mem.unwrap_or(0).saturating_add(cl.memory));
         }
         for (pdev, engine, pct) in &engines {
-            *totals.entry(((*pdev).to_owned(), (*engine).to_owned())).or_insert(0.0) += pct;
+            *pass.totals.entry(((*pdev).to_owned(), (*engine).to_owned())).or_insert(0.0) += pct;
         }
         c.gpu_prev.clear();
         for cl in &clients {

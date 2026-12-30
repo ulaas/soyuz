@@ -229,7 +229,10 @@ monitor-gui-no-interfaces = No network interfaces to show.
 
 ## GPU
 
-monitor-gui-gpus-n = { $count } graphics adapters
+monitor-gui-gpus-n = { $count ->
+    [one] { $count } graphics adapter
+   *[other] { $count } graphics adapters
+}
 monitor-gui-no-gpu = No graphics adapter
 monitor-gui-no-gpu-sub = This system reports no GPU, or its driver gives no readings.
 monitor-gui-load-label = Load

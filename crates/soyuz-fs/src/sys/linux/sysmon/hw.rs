@@ -26,13 +26,14 @@ struct SensorSpec {
 
 struct Card {
     id: String,
-    pdev: Option<String>,
     device: String,
     name: String,
     vendor: String,
     hwmon: Option<String>,
     /// Intel clock files, whichever exists.
     clock_file: Option<String>,
+    /// Apple's GPU: its driver has files of its own, and the SMC chip has the temperature.
+    apple: bool,
 }
 
 pub(super) struct Hardware {
@@ -99,7 +100,7 @@ impl Hardware {
         (out, hidden)
     }
 
-    pub(super) fn gpus(&mut self, totals: &EngineTotals) -> Vec<GpuRaw> {
+    pub(super) fn gpus(&mut self, totals: &EngineTotals, sensors: &[SensorRaw]) -> Vec<GpuRaw> {
         let mut out = self.nvml().map(|n| n.gpus()).unwrap_or_default();
         let have_nvml = !out.is_empty();
         for card in &self.cards {
@@ -107,7 +108,11 @@ impl Hardware {
             if have_nvml && card.vendor == "NVIDIA" {
                 continue;
             }
-            out.push(read_card(card, totals));
+            let mut g = read_card(card, totals);
+            if card.apple {
+                g.temperature_c = g.temperature_c.or_else(|| smc::gpu_temp(sensors));
+            }
+            out.push(g);
         }
         out
     }
@@ -119,17 +124,11 @@ fn read_num(path: &str) -> Option<u64> {
 
 fn read_card(card: &Card, totals: &EngineTotals) -> GpuRaw {
     let dev = &card.device;
-    let mut engines: Vec<GpuEngine> = card
-        .pdev
-        .as_ref()
-        .map(|pdev| {
-            totals
-                .iter()
-                .filter(|((d, _), _)| d == pdev)
-                .map(|((_, e), pct)| GpuEngine { name: e.clone(), percent: pct.min(100.0) })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut engines: Vec<GpuEngine> = totals
+        .iter()
+        .filter(|((d, _), _)| *d == card.id)
+        .map(|((_, e), pct)| GpuEngine { name: e.clone(), percent: pct.min(100.0) })
+        .collect();
     engines.sort_by(|a, b| a.name.cmp(&b.name));
     let busy = read_num(&format!("{dev}/gpu_busy_percent")).map(|v| v.min(100) as f32);
     let percent = busy.or_else(|| engines.iter().map(|e| e.percent).reduce(f32::max));
@@ -157,6 +156,18 @@ fn read_card(card: &Card, totals: &EngineTotals) -> GpuRaw {
     }
     if g.clock_mhz.is_none() {
         g.clock_mhz = card.clock_file.as_ref().and_then(|f| read_num(f)).map(|v| v as u32);
+    }
+    if card.apple {
+        // The load in `agx_stats` stays 0 on a working GPU, so the clients' engines give it.
+        g.clock_mhz = g.clock_mhz.or_else(|| {
+            let hz = phw::stat_value(&read_text(&format!("{dev}/agx_stats"))?, "achieved_frequency_hz")?;
+            Some((hz / 1_000_000) as u32)
+        });
+        // Unified memory: what programs hold, of the most the driver lets the GPU have.
+        if let Some(t) = read_text(&format!("{dev}/gpu_memory")) {
+            g.mem_used = g.mem_used.or_else(|| phw::stat_value(&t, "user_committed"));
+            g.mem_total = g.mem_total.or_else(|| phw::stat_value(&t, "limit"));
+        }
     }
     g
 }
@@ -235,9 +246,18 @@ fn scan_sensors() -> Vec<SensorSpec> {
     out
 }
 
+/// The card whose device has this DRM node (`renderD128` → `card0`); the node when unknown.
+pub(super) fn card_of_node(node: &str) -> String {
+    dir_names(&format!("/sys/class/drm/{node}/device/drm"))
+        .into_iter()
+        .find(|n| phw::is_drm_card(n))
+        .unwrap_or_else(|| node.to_owned())
+}
+
 fn scan_cards(old: Vec<Card>) -> Vec<Card> {
     let mut names: HashMap<String, String> = old.into_iter().map(|c| (c.id, c.name)).collect();
     let mut out = Vec::new();
+    let mut display_only = Vec::new();
     for card in dir_names("/sys/class/drm") {
         if !phw::is_drm_card(&card) {
             continue;
@@ -254,11 +274,18 @@ fn scan_cards(old: Vec<Card>) -> Vec<Card> {
         let pci_id = phw::uevent_value(&uevent, "PCI_ID");
         let vendor_id = pci_id.and_then(|p| p.split(':').next()).map(str::to_ascii_lowercase);
         let device_id = pci_id.and_then(|p| p.split(':').nth(1)).map(str::to_ascii_lowercase);
-        let vendor = vendor_id.as_deref().map(phw::pci_vendor_name).unwrap_or("").to_owned();
+        let apple = phw::uevent_value(&uevent, "OF_COMPATIBLE_0").is_some_and(|c| c.starts_with("apple,agx"));
+        let vendor = match &vendor_id {
+            Some(v) => phw::pci_vendor_name(v).to_owned(),
+            None if apple => "Apple".to_owned(),
+            None => String::new(),
+        };
         let id = pdev.clone().unwrap_or_else(|| card.clone());
         let name = names.remove(&id).unwrap_or_else(|| {
             read_trimmed(&format!("{device}/product_name"))
                 .or_else(|| pci_name(vendor_id.as_deref()?, device_id.as_deref()?))
+                // The GPU is part of the chip and goes by its name.
+                .or_else(|| apple.then(|| phw::apple_chip(&read_text("/proc/device-tree/model")?))?)
                 .unwrap_or_else(|| if vendor.is_empty() { driver.clone() } else { format!("{vendor} {driver}") })
         });
         let hwmon = dir_names(&format!("{device}/hwmon")).into_iter().next().map(|h| format!("{device}/hwmon/{h}"));
@@ -269,9 +296,13 @@ fn scan_cards(old: Vec<Card>) -> Vec<Card> {
         ]
         .into_iter()
         .find(|p| std::path::Path::new(p).exists());
-        out.push(Card { id, pdev, device, name, vendor, hwmon, clock_file });
+        // Beside a GPU, systems on a chip have a display controller as a card of its own: it
+        // only shows pictures, draws nothing and has no figures.
+        let draws = pdev.is_some() || dir_names(&format!("{device}/drm")).iter().any(|n| n.starts_with("renderD"));
+        let card = Card { id, device, name, vendor, hwmon, clock_file, apple };
+        if draws { &mut out } else { &mut display_only }.push(card);
     }
-    out
+    if out.is_empty() { display_only } else { out }
 }
 
 fn pci_name(vendor: &str, device: &str) -> Option<String> {
