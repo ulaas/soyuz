@@ -7,9 +7,15 @@ with `cliff.toml`); commit hashes refer to the main branch.
 
 ## 0.9.11 (2026-12-30)
 
+### Other features
+
+- feat(app): the GPU page lists the programs that use each adapter, in the window and the terminal UI (6dfea4f)
+
 ### Fixes and security
 
+- fix(fs): the Windows system monitor builds again (the count of hidden sensors was missing) (ee6a205)
 - fix(fs): GPUs without a PCI address (Apple on Linux) have load, engines, memory, clock and temperature (9cfdbaf)
+- fix(tests): the script media test without FFmpeg has its own process (another test could load it) (b3fc72c)
 
 ## 0.9.10 (2026-12-30)
 
