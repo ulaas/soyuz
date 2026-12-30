@@ -320,8 +320,8 @@ impl ArchiveReader for RarReader {
             return Err(ArchiveError::PasswordRequired);
         }
         // Directories and links with a known target need no data.
-        for i in 0..listing.entries.len() {
-            if ex.wants(i) && !self.streamed(i) && !listing.extras[i].hardlink {
+        for (i, extra) in listing.extras.iter().enumerate() {
+            if ex.wants(i) && !self.streamed(i) && !extra.hardlink {
                 ex.handle(i, &mut OnceData { reader: Some(&mut io::empty()) })?;
             }
         }
@@ -354,8 +354,8 @@ impl ArchiveReader for RarReader {
             }
         }
         // Hard links last: their targets exist now.
-        for i in 0..listing.entries.len() {
-            if ex.wants(i) && listing.extras[i].hardlink {
+        for (i, extra) in listing.extras.iter().enumerate() {
+            if ex.wants(i) && extra.hardlink {
                 ex.handle(i, &mut OnceData { reader: Some(&mut io::empty()) })?;
             }
         }

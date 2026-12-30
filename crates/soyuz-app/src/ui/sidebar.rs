@@ -698,7 +698,7 @@ fn devices(ui: &mut Ui, s: &mut SidebarState, c: &mut SidebarCtx<'_>) {
     let vols = c.volumes;
     let desk_devices = devices::block_devices();
     for v in vols {
-        let usage = (v.total > 0).then(|| 1.0 - v.free as f32 / v.total as f32);
+        let usage = (v.total > 0).then_some(1.0 - v.free as f32 / v.total as f32);
         let label = volume_label(v);
         let active = matches!(c.current, Location::Dir(p) if p == &v.mount);
         let r = NavRow { icon: volume_glyph(v), label: &label, active, icon_color: None, usage }.show(ui);

@@ -155,10 +155,7 @@ impl Compiled {
                 return false;
             }
         }
-        if self.content.is_some() && !is_file_like(e.kind) {
-            return false;
-        }
-        true
+        self.content.is_none() || is_file_like(e.kind)
     }
 }
 

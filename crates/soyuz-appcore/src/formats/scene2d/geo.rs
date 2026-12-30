@@ -171,7 +171,7 @@ impl TrackStats {
 
     /// Distance over moving time, m/s.
     pub fn moving_speed(&self) -> Option<f64> {
-        (self.moving_s > 0.0).then(|| self.distance_m / self.moving_s)
+        (self.moving_s > 0.0).then_some(self.distance_m / self.moving_s)
     }
 
     /// Add `o`'s figures (totals of several lines).

@@ -120,6 +120,7 @@ pub fn set_files(mode: ClipMode, paths: &[PathBuf]) -> bool {
 /// blocks): Windows always; Linux once the native backend (Wayland `ext-data-control-v1`
 /// or X11) has been probed and works; never on other OSes or while the system clipboard
 /// is off.
+#[allow(clippy::needless_bool, reason = "what follows differs per platform")]
 pub fn text_available() -> bool {
     if !system() {
         return false;

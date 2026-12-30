@@ -196,6 +196,7 @@ static CLOSE_HANDLER: RwLock<Option<fn()>> = RwLock::new(None);
 
 /// `true` when stdin and stdout are both terminals (not pipes / files) and, on unix,
 /// `TERM` is not `dumb`: the conditions for drawing a full-screen TUI.
+#[allow(clippy::needless_bool, reason = "what follows differs per platform")]
 pub fn is_terminal_session() -> bool {
     use std::io::IsTerminal;
     if !(io::stdin().is_terminal() && io::stdout().is_terminal()) {

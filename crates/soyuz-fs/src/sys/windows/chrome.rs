@@ -563,6 +563,7 @@ mod tests {
                     // SAFETY: plain messages to a window that is checked to be there.
                     while unsafe { IsWindow(hwnd as HWND) } != 0 {
                         // Any message winit looks at the window's state for.
+                        // SAFETY: a message without arguments; a window gone meanwhile only fails it.
                         unsafe {
                             SendMessageTimeoutW(
                                 hwnd as HWND,

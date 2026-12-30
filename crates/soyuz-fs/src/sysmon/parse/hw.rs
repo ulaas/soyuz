@@ -168,7 +168,7 @@ pub(crate) fn parse_battery_uevent(name: &str, s: &str, on_ac: bool) -> Option<B
 
     let percent = num("POWER_SUPPLY_CAPACITY").or_else(|| {
         let (a, b) = (now_wh?, full_wh?);
-        (b > 0.0).then(|| a / b * 100.0)
+        (b > 0.0).then_some(a / b * 100.0)
     })?;
     let design = num("POWER_SUPPLY_ENERGY_FULL_DESIGN")
         .zip(num("POWER_SUPPLY_ENERGY_FULL"))

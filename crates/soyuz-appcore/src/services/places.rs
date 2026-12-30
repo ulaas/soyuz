@@ -355,7 +355,7 @@ pub fn usage_level(used: f32) -> UsageLevel {
 
 /// The share of `v`'s space in use (`None` when its size is unknown).
 pub fn used_share(v: &VolumeInfo) -> Option<f32> {
-    (v.total > 0).then(|| 1.0 - v.free as f32 / v.total as f32)
+    (v.total > 0).then_some(1.0 - v.free as f32 / v.total as f32)
 }
 
 /// Display name of a volume: its own label, else the localized kind name, followed by

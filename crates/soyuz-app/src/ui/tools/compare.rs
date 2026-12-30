@@ -155,7 +155,7 @@ impl CompareWindow {
             Stage::Submitted(job) => {
                 let snap = app.core.fileops.jobs.snapshot(*job);
                 let frac = snap.as_ref().and_then(|s| {
-                    (s.progress.items_total > 0).then(|| s.progress.items_done as f32 / s.progress.items_total as f32)
+                    (s.progress.items_total > 0).then_some(s.progress.items_done as f32 / s.progress.items_total as f32)
                 });
                 progress_bar(ui, ui.available_width(), frac);
                 ui.label(

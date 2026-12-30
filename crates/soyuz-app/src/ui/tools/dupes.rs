@@ -112,7 +112,7 @@ impl DupesWindow {
         ui.add_space(4.0);
         // Progress / summary line.
         if let Some((hashed, total, text)) = self.model.progress() {
-            let frac = (total > 0).then(|| hashed as f32 / total as f32);
+            let frac = (total > 0).then_some(hashed as f32 / total as f32);
             progress_bar(ui, ui.available_width(), frac);
             ui.label(RichText::new(text).font(crate::theme::font::ui(12.0)).color(p.text_secondary));
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));

@@ -42,9 +42,7 @@ pub fn show(ui: &mut Ui, app: &mut SoyuzApp, p: &Palette, acts: &mut Vec<PanelAc
         }
         let running = app.core.ai.running.as_ref().map(|r| r.task);
         let reduced = app.core.ui.reduced_motion;
-        let n = app.core.ai.chat.len();
-        for i in 0..n {
-            let item = &mut app.core.ai.chat[i];
+        for item in &mut app.core.ai.chat {
             match item {
                 ChatItem::User { text, mentions } => user(ui, p, text, mentions),
                 ChatItem::Assistant { text, reasoning, streaming, .. } => {

@@ -303,10 +303,8 @@ pub fn walk(
             }
         }
         let is_dir_entry = descend_kind;
-        if is_dir_entry && !descended && opts.post_order && sink(WalkItem::DirDone { path, depth }) == Control::Stop {
-            return Ok(false);
-        }
-        Ok(true)
+        let done = is_dir_entry && !descended && opts.post_order;
+        Ok(!done || sink(WalkItem::DirDone { path, depth }) != Control::Stop)
     };
 
     if !visit(root_entry, 0, &mut stats, &mut stack, sink)? {

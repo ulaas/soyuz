@@ -228,7 +228,7 @@ pub fn indicator(app: &AppCore) -> Indicator {
         done += s.progress.bytes_done;
         total += s.progress.bytes_total;
     }
-    ind.progress = (total > 0).then(|| (done as f64 / total as f64) as f32);
+    ind.progress = (total > 0).then_some((done as f64 / total as f64) as f32);
     ind
 }
 
