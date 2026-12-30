@@ -13,6 +13,7 @@ with `cliff.toml`); commit hashes refer to the main branch.
 
 ### Fixes and security
 
+- fix(deps): zbus 6.10.0 / 5.19.2 and zvariant 5.15.2 (RUSTSEC-2026-0724, -0740, -0741: hostile D-Bus messages) (302bb47)
 - fix(fs): the Windows system monitor builds again (the count of hidden sensors was missing) (ee6a205)
 - fix(fs): GPUs without a PCI address (Apple on Linux) have load, engines, memory, clock and temperature (9cfdbaf)
 - fix(tests): the script media test without FFmpeg has its own process (another test could load it) (b3fc72c)

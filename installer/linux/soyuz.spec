@@ -117,7 +117,8 @@ fi
 * Wed Dec 30 2026 The Soyuz contributors - 0.9.11-1
 - Version 0.9.11: the system monitor's GPU page has load, engines, memory,
   clock and temperature for Apple GPUs and lists the programs that use each
-  GPU; a GPU client shared by several processes counts once.
+  GPU; a GPU client shared by several processes counts once. The D-Bus
+  libraries have their security fixes.
 
 * Wed Dec 30 2026 The Soyuz contributors - 0.9.10-1
 - Version 0.9.10: the system monitor's Sensors page sums up the hundreds of
