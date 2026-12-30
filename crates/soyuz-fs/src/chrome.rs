@@ -107,6 +107,21 @@ pub fn set_backdrop(hwnd: isize, kind: Backdrop) -> bool {
     }
 }
 
+/// Keep the message of a taskbar that starts from the windowing library, which can wait for
+/// itself for good while answering it: for the main window `hwnd` and every window opened
+/// after this. Call once, on the window's thread. Returns false when it could not be done.
+pub fn ignore_taskbar_start(hwnd: isize) -> bool {
+    #[cfg(windows)]
+    {
+        crate::sys::windows::chrome::ignore_taskbar_start(hwnd)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        false
+    }
+}
+
 /// Install the window subclass on `hwnd` (call on the window thread; once per window, a
 /// repeated call keeps the first): the Snap Layouts hit test (active once
 /// [`set_max_button_rect`] publishes a rect) and, with `backdrop`, a black GDI background

@@ -68,6 +68,9 @@ pub fn set_restore_maximized(on: bool) {
 pub fn init(cc: &eframe::CreationContext<'_>, config: &Config, transparent: bool) {
     let Some(hwnd) = win32_hwnd(cc) else { return };
     HWND.store(hwnd, Ordering::Relaxed);
+    if !soyuz_fs::chrome::ignore_taskbar_start(hwnd) {
+        log::warn!("a taskbar that starts could freeze the window: its message could not be kept from winit");
+    }
     if RESTORE_MAXIMIZED.swap(false, Ordering::Relaxed) {
         let ok = soyuz_fs::chrome::maximize_hidden(hwnd);
         log::debug!("restored maximized: {ok}");

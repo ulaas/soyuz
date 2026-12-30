@@ -24,12 +24,13 @@ use windows_sys::Win32::UI::Controls::MARGINS;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GCLP_HBRBACKGROUND, GWL_STYLE, GetClientRect, GetWindowLongPtrW, GetWindowPlacement, HTCLIENT, HTMAXBUTTON,
-    IsWindowVisible, IsZoomed, SIZE_MAXIMIZED, SM_CXFRAME, SM_CXPADDEDBORDER, SM_CYFRAME, STYLESTRUCT, SW_HIDE,
-    SW_MAXIMIZE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
-    SetClassLongPtrW, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, ShowWindow, WINDOWPLACEMENT, WM_ERASEBKGND,
-    WM_MOUSEMOVE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
-    WM_NCMOUSEMOVE, WM_SIZE, WM_STYLECHANGING, WS_MAXIMIZE, WS_SYSMENU,
+    CallWindowProcW, DefWindowProcW, GCLP_HBRBACKGROUND, GCLP_WNDPROC, GWL_STYLE, GetClientRect, GetWindowLongPtrW,
+    GetWindowPlacement, HTCLIENT, HTMAXBUTTON, IsWindowVisible, IsZoomed, RegisterWindowMessageW, SIZE_MAXIMIZED,
+    SM_CXFRAME, SM_CXPADDEDBORDER, SM_CYFRAME, STYLESTRUCT, SW_HIDE, SW_MAXIMIZE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetClassLongPtrW, SetWindowLongPtrW, SetWindowPlacement,
+    SetWindowPos, ShowWindow, WINDOWPLACEMENT, WM_ERASEBKGND, WM_MOUSEMOVE, WM_NCDESTROY, WM_NCHITTEST,
+    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_SIZE, WM_STYLECHANGING,
+    WNDPROC, WS_MAXIMIZE, WS_SYSMENU,
 };
 
 use super::wide_str;
@@ -207,6 +208,85 @@ pub(crate) fn set_background(hwnd: isize, rgb: [u8; 3]) -> bool {
         }
     }
     true
+}
+
+// --- A taskbar that starts -----------------------------------------------------------
+
+/// Tells [`taskbar_subclass`] apart from the other subclass.
+const TASKBAR_SUBCLASS_ID: usize = 0x534F_5442; // "SOTB"
+
+/// The windowing library's own window procedure, once [`taskbar_class_proc`] stands before
+/// it (0: not yet).
+static CLASS_PROC: AtomicIsize = AtomicIsize::new(0);
+
+/// The message a taskbar sends every window when it has started (0: none was registered).
+fn taskbar_created() -> u32 {
+    static MESSAGE: OnceLock<u32> = OnceLock::new();
+    *MESSAGE.get_or_init(|| {
+        let name = wide_str("TaskbarCreated");
+        // SAFETY: NUL-terminated UTF-16 name that outlives the call.
+        unsafe { RegisterWindowMessageW(name.as_ptr()) }
+    })
+}
+
+fn is_taskbar_created(msg: u32) -> bool {
+    msg != 0 && msg == taskbar_created()
+}
+
+/// For the window that was there first.
+unsafe extern "system" fn taskbar_subclass(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    match comctl() {
+        // SAFETY: forwarding the message we were given to the next window procedure.
+        Some(c) if !is_taskbar_created(msg) => unsafe { (c.def)(hwnd, msg, wparam, lparam) },
+        // SAFETY: the message as it came, to the system's own procedure.
+        _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+/// For every window of the class made later.
+unsafe extern "system" fn taskbar_class_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let library = CLASS_PROC.load(Ordering::Acquire);
+    if library == 0 || is_taskbar_created(msg) {
+        // SAFETY: the message as it came, to the system's own procedure.
+        return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
+    }
+    // SAFETY: what the class had as its window procedure before this one.
+    unsafe { CallWindowProcW(transmute::<isize, WNDPROC>(library), hwnd, msg, wparam, lparam) }
+}
+
+/// Keep the message of a taskbar that starts from winit, for `hwnd` and for every window
+/// the app opens after this (all share one window class). Call once, on the window's
+/// thread, before other windows are opened.
+///
+/// winit 0.30 answers that message while it holds the window's state, and waits for the
+/// taskbar meanwhile. A message from another program that comes in during the wait (a
+/// window manager moving the window) wants the same state, and the window waits for itself
+/// for good. Nothing is lost without the answer: a taskbar finds the windows that are there
+/// by itself, and the app hides none through winit (dialogs and popups are owned windows).
+/// winit's next version lets go of the state first; this can go when eframe is on it.
+pub(crate) fn ignore_taskbar_start(hwnd: isize) -> bool {
+    let Some(c) = comctl() else { return false };
+    if hwnd == 0 {
+        return false;
+    }
+    let h = hwnd as HWND;
+    // SAFETY: a window of this thread and class; both procedures live for the program. The
+    // class's own procedure is stored before any window can be made with the new one,
+    // because windows of the class are only made on this thread.
+    unsafe {
+        if CLASS_PROC.load(Ordering::Acquire) == 0 {
+            let library = SetClassLongPtrW(h, GCLP_WNDPROC, taskbar_class_proc as *const () as isize);
+            CLASS_PROC.store(library as isize, Ordering::Release);
+        }
+        (c.set)(h, Some(taskbar_subclass), TASKBAR_SUBCLASS_ID, 0) != 0 && CLASS_PROC.load(Ordering::Acquire) != 0
+    }
 }
 
 // --- Snap Layouts subclass ----------------------------------------------------------
@@ -452,6 +532,59 @@ pub(crate) fn max_button_state(hwnd: isize) -> (bool, bool, bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Real windows, the first one and one opened later, hear of a new taskbar while another
+    /// thread sends them messages, as a window manager does that moves them. A window that
+    /// waits for itself never answers, so they have a thread of their own. (Without a
+    /// taskbar there is nothing to wait for, and this says nothing.)
+    #[test]
+    fn a_taskbar_that_starts_does_not_stop_any_window() {
+        use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindow, SMTO_NORMAL, SendMessageTimeoutW, WM_SETCURSOR};
+        use winit::platform::windows::{EventLoopBuilderExtWindows as _, WindowAttributesExtWindows as _};
+
+        let (done, answered) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let event_loop = winit::event_loop::EventLoop::builder().with_any_thread(true).build().unwrap();
+            let open = || {
+                let attributes =
+                    winit::window::Window::default_attributes().with_visible(false).with_skip_taskbar(true);
+                #[allow(deprecated)] // the loop is never run here
+                let window = event_loop.create_window(attributes).unwrap();
+                let RawWindowHandle::Win32(h) = window.window_handle().unwrap().as_raw() else { unreachable!() };
+                (h.hwnd.get(), window)
+            };
+            let (first, _first) = open();
+            assert!(ignore_taskbar_start(first));
+            let (later, _later) = open();
+            assert_ne!(taskbar_created(), 0);
+            for hwnd in [first, later] {
+                std::thread::spawn(move || {
+                    // SAFETY: plain messages to a window that is checked to be there.
+                    while unsafe { IsWindow(hwnd as HWND) } != 0 {
+                        // Any message winit looks at the window's state for.
+                        unsafe {
+                            SendMessageTimeoutW(
+                                hwnd as HWND,
+                                WM_SETCURSOR,
+                                0,
+                                0,
+                                SMTO_NORMAL,
+                                100,
+                                std::ptr::null_mut(),
+                            )
+                        };
+                    }
+                });
+                for _ in 0..500 {
+                    // SAFETY: a message without arguments to this thread's own window.
+                    unsafe { SendMessageW(hwnd as HWND, taskbar_created(), 0, 0) };
+                }
+            }
+            done.send(()).unwrap();
+        });
+        answered.recv_timeout(std::time::Duration::from_secs(20)).expect("the windows answer");
+    }
 
     #[test]
     fn maximized_rect_overhangs_the_work_area() {

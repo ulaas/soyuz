@@ -7488,6 +7488,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "windows-sys 0.101.0",
+ "winit",
  "x11rb 0.14.0",
  "xattr",
  "zbus 6.8.0",

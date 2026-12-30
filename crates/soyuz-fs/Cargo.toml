@@ -141,3 +141,7 @@ core-foundation.workspace = true
 objc2.workspace = true
 objc2-foundation.workspace = true
 objc2-app-kit.workspace = true
+
+# A real window of the version eframe uses, for the test in `sys/windows/chrome.rs`.
+[target.'cfg(windows)'.dev-dependencies]
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
