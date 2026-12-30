@@ -4,6 +4,8 @@
 //! runtime from `SOYUZ_FFMPEG_DIR` (or the usual search folders) and skip with a note when
 //! none loads, unless `SOYUZ_MEDIA_TESTS=1` makes that a failure. Everything happens in a
 //! temp dir.
+//! The case without the libraries is in `media_no_runtime.rs`: a loaded runtime stays for the
+//! whole process.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -110,20 +112,6 @@ fn settings_refuse_the_tools_clearly() {
         &ctx(),
     ));
     assert!(matches!(e, ToolError::Scope(_)), "{e}");
-}
-
-#[test]
-fn without_runtime_the_error_is_readable() {
-    if Runtime::loaded().is_some() {
-        eprintln!("skipped: a runtime is loaded in this process");
-        return;
-    }
-    let f = fixture(MediaAccess::default());
-    let clip = s(&f.root.join("clip.avi"));
-    let e = err_of(dispatch(&f.host, "media_info", json!({"path": clip}), &ctx()));
-    assert!(e.to_string().contains("FFmpeg libraries not loaded"), "{e}");
-    let e = err_of(dispatch(&f.host, "media_convert", json!({"path": clip, "preset": "mkv-copy"}), &ctx()));
-    assert!(e.to_string().contains("FFmpeg libraries not loaded"), "{e}");
 }
 
 #[test]
