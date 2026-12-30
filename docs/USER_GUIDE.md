@@ -836,7 +836,7 @@ two pages side by side.
 | Memory | Used, cached and free, swap, commit, paging |
 | Disks | Per physical disk: read and write rates, busy time, queue, operations per second |
 | Network | Per interface: receive and send rates, totals, link speed, addresses, errors |
-| GPU | Per adapter: load, engines, memory, temperature, power, fan, clocks |
+| GPU | Per adapter: load, engines, memory, temperature, power, fan, clocks, and the programs using it (`gpu_programs` sets how many); click one to see it on the Processes page |
 | Sensors | Temperatures, fans, power and batteries |
 | Connections | Open TCP and UDP sockets, with the process that owns each |
 | Services | Services and daemons, which you can start, stop and restart |

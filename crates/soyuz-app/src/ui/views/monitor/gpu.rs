@@ -1,10 +1,11 @@
 //! The GPU page: per adapter the load chart, the engines, memory (bar and chart),
-//! temperature, power, fan and clocks. Two or more adapters sit side by side, one column
+//! temperature, power, fan and clocks, and the programs that use it. Two or more adapters sit side by side, one column
 //! each, so the same row compares them; a narrow pane wraps the columns. A click on an
 //! adapter's title collapses its column to one line of figures (`[monitor] collapsed_gpus`).
 
 use egui::{Align2, Id, Rect, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
-use soyuz_sysmon::{GpuRaw, Metric, Pt};
+use soyuz_core::config::monitor::MonitorPage;
+use soyuz_sysmon::{GpuRaw, GpuUser, Metric, Pt, RowId};
 
 use super::charts::{Chart, Fmt, Hue, Series, Unit, hue, meter};
 use super::{FOLD_H, PageCtx, badge, card, card_title, fact};
@@ -40,6 +41,10 @@ fn engine_row() -> f32 {
     font::grow(22.0)
 }
 
+fn program_row() -> f32 {
+    font::grow(26.0)
+}
+
 pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
     let p = c.p.clone();
     let Some(frame) = c.frame.clone() else {
@@ -62,6 +67,18 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
     };
     let series: Vec<_> = (0..frame.gpus.len())
         .map(|i| (c.series(&Metric::GpuLoad(i as u16)), c.series(&Metric::GpuMem(i as u16))))
+        .collect();
+    // The rows of the programs card; `None`: no card.
+    let max_rows = c.cfg().gpu_program_rows();
+    let per_process = c.cfg().process_gpu;
+    let users: Vec<Vec<GpuUser<'_>>> = frame
+        .gpus
+        .iter()
+        .map(|g| {
+            let mut u = if per_process { soyuz_sysmon::gpu_users(&frame, &g.id) } else { Vec::new() };
+            u.truncate(max_rows);
+            u
+        })
         .collect();
     let n = frame.gpus.len();
     let titles: Vec<String> = frame.gpus.iter().enumerate().map(|(i, g)| gpu_title(i, g)).collect();
@@ -117,7 +134,11 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
                 let mh = font::grow(176.0);
                 let eng_top = load_h + GAP;
                 let mem_top = if eng_h > 0.0 { eng_top + eng_h + GAP } else { eng_top };
-                let full = mem_top + if two { mh } else { mh * 2.0 + GAP };
+                let prog_top = mem_top + if two { mh } else { mh * 2.0 + GAP } + GAP;
+                // Aligned across the adapters by the longest list; one row for the note when empty.
+                let rows = users[first..first + chunk.len()].iter().map(Vec::len).max().unwrap_or(0).max(1);
+                let prog_h = font::grow(46.0) + rows as f32 * program_row() + 8.0;
+                let full = if max_rows > 0 { prog_top + prog_h } else { prog_top - GAP };
                 let heights: Vec<f32> = (0..chunk.len()).map(|k| FOLD_H + (full - FOLD_H) * open[first + k]).collect();
                 let row_h = heights.iter().copied().fold(0.0, f32::max);
                 let (r, _) = ui.allocate_exact_size(vec2(w, row_h), Sense::hover());
@@ -158,6 +179,14 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
                     };
                     memory_card(&mut cu, mr, i, g, &series[i].1, &look);
                     sensors_card(&mut cu, sr, i, g, &look);
+                    if max_rows > 0 {
+                        let pr = Rect::from_min_size(pos2(left, r.top() + prog_top), vec2(cw, prog_h));
+                        if let Some(key) = programs_card(&mut cu, pr, i, &users[i], per_process, &look) {
+                            c.cmds.push(crate::cmd::Cmd::FocusPane(c.pane));
+                            c.cmd(MonitorCmd::SetPage(MonitorPage::Processes));
+                            c.cmd(MonitorCmd::Select(Some(RowId::Proc(key))));
+                        }
+                    }
                 }
                 ui.add_space(GAP);
             }
@@ -370,4 +399,55 @@ fn sensors_card(ui: &mut Ui, sr: Rect, i: usize, g: &GpuRaw, l: &Look<'_>) {
     for (label, value) in &facts {
         y = fact(&painter, p, fx, y, fw, label, value);
     }
+}
+
+/// The programs that use the adapter: name, pid, memory and load; returns the one clicked.
+fn programs_card(
+    ui: &mut Ui,
+    r: Rect,
+    i: usize,
+    users: &[GpuUser<'_>],
+    per_process: bool,
+    l: &Look<'_>,
+) -> Option<soyuz_sysmon::ProcKey> {
+    let p = l.p;
+    card(ui, p, r, Id::unique(("soyuz.monitor.gpu.programs", l.pane, i)), false);
+    let painter = ui.painter_at(r);
+    let mut y = card_title(&painter, p, r, ph::LIST_BULLETS, hue(p, Hue::Gpu), tr!("monitor-gui-gpu-programs")) + 2.0;
+    if users.is_empty() {
+        let note = if per_process { tr!("monitor-gui-gpu-programs-none") } else { tr!("monitor-gui-gpu-programs-off") };
+        painter.text(pos2(r.left() + 14.0, y), Align2::LEFT_TOP, note, font::ui(12.0), p.text_tertiary);
+        return None;
+    }
+    let mut clicked = None;
+    for (n, u) in users.iter().enumerate() {
+        let raw = &u.row.raw;
+        let rr = Rect::from_min_size(pos2(r.left() + 6.0, y), vec2(r.width() - 12.0, program_row()));
+        y += program_row();
+        let resp = ui.interact(rr, Id::unique(("soyuz.monitor.gpu.program", l.pane, i, n)), Sense::click());
+        if resp.hovered() {
+            let round = crate::theme::tokens::radius::same(crate::theme::tokens::radius::ROW);
+            painter.rect_filled(rr, round, p.bg_surface2);
+        }
+        let load = u.percent.map_or(l.dash.to_string(), labels::percent);
+        let mem = u.mem.map_or(l.dash.to_string(), |m| soyuz_core::format_size(m, l.style));
+        let (left, right, top) = (rr.left() + 8.0, rr.right() - 8.0, rr.top() + 3.0);
+        painter.text(pos2(right, top), Align2::RIGHT_TOP, &load, font::numbers(12.0), p.text_primary);
+        let mem_x = right - font::grow(62.0);
+        painter.text(pos2(mem_x, top), Align2::RIGHT_TOP, &mem, font::numbers(12.0), p.text_secondary);
+        let room = mem_x - font::grow(78.0) - left;
+        let pid = painter.layout_no_wrap(raw.key.pid.to_string(), font::numbers(11.0), p.text_tertiary);
+        let name_w = (room - pid.size().x - 8.0).max(40.0);
+        let name = crate::ui::widgets::trunc_galley(&painter, &raw.name, font::ui(12.5), p.text_primary, name_w);
+        let pid_x = left + name.size().x + 8.0;
+        painter.galley(pos2(left, top), name, p.text_primary);
+        painter.galley(pos2(pid_x, top + 1.0), pid, p.text_tertiary);
+        let bar = Rect::from_min_size(pos2(left, rr.bottom() - 5.0), vec2(right - left, 3.0));
+        meter(&painter, p, bar, u.percent.unwrap_or(0.0) / 100.0, hue(p, Hue::Gpu), &[]);
+        crate::ui::a11y::button(&resp, &format!("{} {load}, {mem}", raw.name));
+        if resp.on_hover_text(format!("{} · PID {}", raw.name, raw.key.pid)).clicked() {
+            clicked = Some(raw.key);
+        }
+    }
+    clicked
 }

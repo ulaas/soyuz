@@ -79,6 +79,14 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
             },
         );
         r.row_kw(
+            tr!("settings-monitor-gpu-programs"),
+            tr!("settings-monitor-gpu-programs-desc"),
+            "graphics processes list top",
+            |ui| {
+                number(ui, &mut m.gpu_programs, 0..=30, "");
+            },
+        );
+        r.row_kw(
             tr!("settings-monitor-all-sensors"),
             tr!("settings-monitor-all-sensors-desc"),
             "temperature smc raw codes hidden macbook",

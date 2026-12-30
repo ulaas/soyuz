@@ -376,6 +376,29 @@ fn the_process_filter_is_live_with_regex_and_errors() {
 }
 
 #[test]
+fn the_gpu_page_lists_the_programs_that_use_it() {
+    sandboxed("the_gpu_page_lists_the_programs_that_use_it", |data| {
+        let mut r = Rig::new(config(), &data, 120, 40);
+        let mut f = frames();
+        let last = f.last_mut().unwrap();
+        let mut procs = last.procs.to_vec();
+        procs[1].raw.gpu_percent = Some(12.5);
+        procs[1].raw.gpu_mem = Some(64 << 20);
+        let (user, other) = (procs[1].raw.name.to_string(), procs[2].raw.name.to_string());
+        last.procs = procs.into();
+        r.open(false);
+        r.app.core.ui.monitor.feed_test_frames(f, info());
+        r.goto(MonitorPage::Gpu);
+        let s = r.screen();
+        assert!(s.contains("Programs using the GPU") && s.contains("12.5%") && s.contains("64"), "{s}");
+        assert!(s.contains(&user) && !s.contains(&other), "{s}");
+        r.app.core.config.monitor.gpu_programs = 0;
+        r.frame(&[]);
+        assert!(!r.screen().contains("Programs using the GPU"), "{}", r.screen());
+    });
+}
+
+#[test]
 fn the_sensors_page_sums_up_shows_all_and_filters() {
     sandboxed("the_sensors_page_sums_up_shows_all_and_filters", |data| {
         let mut r = Rig::new(config(), &data, 120, 40);

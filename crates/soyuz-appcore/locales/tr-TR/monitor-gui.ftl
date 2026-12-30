@@ -230,6 +230,9 @@ monitor-gui-no-interfaces = Gösterilecek ağ arabirimi yok.
 ## GPU
 
 monitor-gui-gpus-n = { $count } grafik bağdaştırıcısı
+monitor-gui-gpu-programs = GPU kullanan programlar
+monitor-gui-gpu-programs-none = Şu anda bu GPU'yu kullanan program yok.
+monitor-gui-gpu-programs-off = Program başına GPU kullanımı Ayarlar'da kapalı.
 monitor-gui-no-gpu = Grafik bağdaştırıcısı yok
 monitor-gui-no-gpu-sub = Bu sistem GPU bildirmiyor ya da sürücüsü okuma vermiyor.
 monitor-gui-load-label = Yük
@@ -330,6 +333,8 @@ settings-monitor-core-view-desc = İşlemci sayfası mantıksal işlemcileri nas
 settings-monitor-temperature-unit = Sıcaklık birimi
 settings-monitor-virtual-networks = Sanal ağ arabirimleri
 settings-monitor-virtual-networks-desc = Ağ sayfasında geri döngü, tünel ve köprüleri de listele.
+settings-monitor-gpu-programs = GPU sayfasındaki programlar
+settings-monitor-gpu-programs-desc = Her grafik bağdaştırıcısı için en yoğundan başlayarak kaç program listeleneceği (0 = liste yok).
 settings-monitor-all-sensors = Tüm algılayıcıları göster
 settings-monitor-all-sensors-desc = Algılayıcılar sayfasında, normalde özetlenen ham kodlar ve çip içindeki tek tek noktalar dahil her algılayıcıyı listele. Linux çalıştıran Apple dizüstülerde yüzlerce vardır.
 settings-monitor-collapsed-disks = Daraltılmış diskler

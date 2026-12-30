@@ -233,6 +233,9 @@ monitor-gui-gpus-n = { $count ->
     [one] { $count } graphics adapter
    *[other] { $count } graphics adapters
 }
+monitor-gui-gpu-programs = Programs using the GPU
+monitor-gui-gpu-programs-none = No program uses this GPU now.
+monitor-gui-gpu-programs-off = GPU use per program is turned off in Settings.
 monitor-gui-no-gpu = No graphics adapter
 monitor-gui-no-gpu-sub = This system reports no GPU, or its driver gives no readings.
 monitor-gui-load-label = Load
@@ -336,6 +339,8 @@ settings-monitor-core-view-desc = How the CPU page draws its logical CPUs.
 settings-monitor-temperature-unit = Temperature unit
 settings-monitor-virtual-networks = Virtual network interfaces
 settings-monitor-virtual-networks-desc = List loopback, tunnels and bridges on the Network page.
+settings-monitor-gpu-programs = Programs on the GPU page
+settings-monitor-gpu-programs-desc = How many programs to list per graphics adapter, the busiest first (0 = no list).
 settings-monitor-all-sensors = Show all sensors
 settings-monitor-all-sensors-desc = List every sensor on the Sensors page, also raw codes and single points inside the chip that are otherwise summed up. Apple laptops running Linux have hundreds.
 settings-monitor-collapsed-disks = Collapsed disks

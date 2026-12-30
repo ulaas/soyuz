@@ -37,8 +37,8 @@ pub use rates::Rater;
 pub use sanitize::sanitize_text;
 pub use snapshot::{Snapshot, SnapshotMeta};
 pub use table::{
-    CellValue, RowId, RowKind, TableCache, TableOpts, TableRow, Totals, build, cell, cell_gpu, cell_total,
-    cell_total_gpu, position_of,
+    CellValue, GpuUser, RowId, RowKind, TableCache, TableOpts, TableRow, Totals, build, cell, cell_gpu, cell_total,
+    cell_total_gpu, gpu_users, position_of,
 };
 
 // The raw records the frontends handle, so that they need only one import path.

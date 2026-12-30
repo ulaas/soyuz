@@ -414,8 +414,17 @@ pub(super) fn gpu(cx: &mut Cx<'_>, m: &mut MonitorState, frame: &Frame, a: Area)
         return empty(cx, a, tr!("tui-monitor-no-gpus"));
     }
     let engines = list.iter().map(|g| g.engines.len().min(4)).max().unwrap_or(0) as u16;
-    let chart_h = cx.chart_h((a.h / list.len().clamp(1, 2) as u16).saturating_sub(6 + engines).clamp(3, 12));
-    let h = block_h(cx, chart_h, 2 + engines);
+    let max_rows = if cx.config.monitor.process_gpu { cx.config.monitor.gpu_program_rows() } else { 0 };
+    let users: Vec<Vec<_>> =
+        list.iter().map(|g| soyuz_sysmon::gpu_users(frame, &g.id).into_iter().take(max_rows).collect()).collect();
+    // A heading and the rows; nothing while no program uses a GPU.
+    let programs = match users.iter().map(Vec::len).max().unwrap_or(0) as u16 {
+        0 => 0,
+        n => n + 1,
+    };
+    let taken = 6 + engines + programs;
+    let chart_h = cx.chart_h((a.h / list.len().clamp(1, 2) as u16).saturating_sub(taken).clamp(3, 12));
+    let h = block_h(cx, chart_h, 2 + engines + programs);
     let unit = cx.config.monitor.temperature_unit;
     flow(cx, a, list.len(), 56, h, |cx, i, b| {
         let g = &list[i];
@@ -463,6 +472,24 @@ pub(super) fn gpu(cx: &mut Cx<'_>, m: &mut MonitorState, frame: &Frame, a: Area)
         if y < b.h {
             let row = b.row(y);
             cx.c.text(row.x, row.y, row.w, &facts.join(" · "), Role::Muted);
+        }
+        if users[i].is_empty() {
+            return;
+        }
+        // Under the facts, level across adapters with fewer engines.
+        let mut y = chart_h + 2 + engines;
+        let row = b.row(y);
+        cx.c.bold(row.x, row.y, row.w, tr!("monitor-gui-gpu-programs"), Role::GroupHeader);
+        for u in &users[i] {
+            y += 1;
+            let row = b.row(y);
+            let load = u.percent.map_or_else(|| "–".into(), labels::percent);
+            let mem = u.mem.map_or_else(|| "–".into(), |m| cx.size(m));
+            let name_w = row.w.saturating_sub(21);
+            let name = format!("{} · {}", u.row.raw.name, u.row.raw.key.pid);
+            cx.c.text(row.x, row.y, name_w, &name, Role::Text);
+            cx.c.right(row.x + name_w + 1, row.y, 11, &mem, Role::Muted);
+            cx.c.right(row.x + name_w + 13, row.y, 8, &load, Role::Text);
         }
     });
 }

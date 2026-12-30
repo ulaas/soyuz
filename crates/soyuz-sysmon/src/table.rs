@@ -130,6 +130,37 @@ fn gpu_share(split: &[ProcGpuUse], gpu: &str, percent: Option<f32>, mem: Option<
     if idle { (percent.map(|_| 0.0), mem.map(|_| 0)) } else { (None, None) }
 }
 
+/// A process that uses an adapter: see [`gpu_users`].
+#[derive(Clone, Copy, Debug)]
+pub struct GpuUser<'a> {
+    pub row: &'a ProcRow,
+    pub percent: Option<f32>,
+    pub mem: Option<u64>,
+}
+
+/// The processes that load adapter `gpu` (a `GpuRaw::id`) or hold memory on it, the busiest
+/// first and those with equal load by memory.
+pub fn gpu_users<'a>(frame: &'a Frame, gpu: &str) -> Vec<GpuUser<'a>> {
+    let mut out: Vec<GpuUser<'a>> = frame
+        .procs
+        .iter()
+        .filter_map(|row| {
+            let r = &row.raw;
+            let (percent, mem) = if r.gpu_adapters.is_empty() && frame.gpus.len() == 1 {
+                // With one adapter the process's whole use is on it.
+                (r.gpu_percent, r.gpu_mem)
+            } else {
+                gpu_share(&r.gpu_adapters, gpu, r.gpu_percent, r.gpu_mem)
+            };
+            (percent.unwrap_or(0.0) > 0.0 || mem.unwrap_or(0) > 0).then_some(GpuUser { row, percent, mem })
+        })
+        .collect();
+    // Tenths of a percent, as shown: less would shuffle idle programs at every reading.
+    let load = |u: &GpuUser<'_>| (u.percent.unwrap_or(0.0) * 10.0).round() as u32;
+    out.sort_by_key(|u| (std::cmp::Reverse((load(u), u.mem.unwrap_or(0))), u.row.raw.key.pid));
+    out
+}
+
 /// The value of the GPU or GPU memory column of one process on adapter `gpu` (a
 /// `GpuRaw::id`); other columns as [`cell`].
 pub fn cell_gpu(col: ProcColumn, row: &ProcRow, gpu: &str) -> CellValue {
@@ -1171,6 +1202,34 @@ mod tests {
         let rows = build(&f, &q, &opts(ProcView::ByName), &none());
         assert_eq!(names(&f, &rows), ["[chrome 1]", " chrome"]);
         assert_eq!(rows[0].totals.as_ref().unwrap().rss, 200);
+    }
+
+    #[test]
+    fn gpu_users_are_ranked_per_adapter() {
+        let user = |pid: u32, percent: f32, mem: u64, split: Vec<ProcGpuUse>| {
+            let mut p = ProcRow::default();
+            p.raw.key.pid = pid;
+            p.raw.gpu_percent = Some(percent);
+            p.raw.gpu_mem = Some(mem);
+            p.raw.gpu_adapters = split;
+            p
+        };
+        let on = |gpu: &str, percent, mem| ProcGpuUse { gpu: gpu.into(), percent: Some(percent), mem: Some(mem) };
+        let gpu = |id: &str| soyuz_fs::sysmon::GpuRaw { id: id.into(), ..Default::default() };
+        let pids = |f: &Frame, g: &str| gpu_users(f, g).iter().map(|u| u.row.raw.key.pid).collect::<Vec<_>>();
+        let mut f = Frame { gpus: vec![gpu("a"), gpu("b")], ..Default::default() };
+        f.procs = std::sync::Arc::from(vec![
+            user(1, 0.0, 0, vec![]),
+            user(2, 0.02, 10, vec![on("a", 0.02, 10)]),
+            user(3, 0.01, 90, vec![on("a", 0.01, 90)]),
+            user(4, 50.0, 5, vec![on("a", 5.0, 5), on("b", 50.0, 0)]),
+        ]);
+        assert_eq!(pids(&f, "a"), [4, 3, 2]);
+        assert_eq!(pids(&f, "b"), [4]);
+        // One adapter and no split: the process's whole use.
+        f.gpus.truncate(1);
+        f.procs = std::sync::Arc::from(vec![user(1, 0.0, 0, vec![]), user(2, 7.0, 0, vec![])]);
+        assert_eq!(pids(&f, "a"), [2]);
     }
 
     #[test]

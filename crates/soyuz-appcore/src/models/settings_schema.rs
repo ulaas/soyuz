@@ -122,6 +122,7 @@ pub const HINTS: &[(&str, Hint)] = &[
     ("monitor.background_interval_secs", Hint::Range(2.0, 3600.0)),
     ("monitor.history_days", Hint::Range(1.0, 90.0)),
     ("monitor.snapshots_kept", Hint::Range(1.0, 1000.0)),
+    ("monitor.gpu_programs", Hint::Range(0.0, 30.0)),
     ("monitor.alert_cpu_percent", Hint::Range(0.0, 100.0)),
     ("monitor.alert_memory_percent", Hint::Range(0.0, 100.0)),
     ("monitor.alert_temperature_c", Hint::Range(0.0, 130.0)),

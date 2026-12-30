@@ -403,6 +403,8 @@ pub struct Monitor {
     pub collapsed_networks: Vec<String>,
     /// Graphics adapters drawn as one summary line on the GPU page (adapter names, as the card titles show them).
     pub collapsed_gpus: Vec<String>,
+    /// Programs listed per graphics adapter on the GPU page, the busiest first (0 = no list, at most 30).
+    pub gpu_programs: u32,
     /// List every sensor the system has on the Sensors page, also raw codes and single points inside the chip that are otherwise summed up (Apple laptops running Linux have hundreds).
     pub show_all_sensors: bool,
     /// Sensor groups and batteries drawn as one summary line on the Sensors page (names, as the card titles show them).
@@ -437,6 +439,13 @@ impl Monitor {
     pub const GRAPH_SECONDS_MIN: u32 = 30;
     pub const GRAPH_SECONDS_MAX: u32 = 3_600;
     pub const HISTORY_DAYS_MAX: u32 = 90;
+
+    pub const GPU_PROGRAMS_MAX: u32 = 30;
+
+    /// Rows of the GPU page's program list; 0 when it is off.
+    pub fn gpu_program_rows(&self) -> usize {
+        self.gpu_programs.min(Self::GPU_PROGRAMS_MAX) as usize
+    }
 
     /// `graph_seconds` within its range (a hand-edited file can hold anything).
     pub fn graph_span(&self) -> u32 {
@@ -487,6 +496,7 @@ impl Default for Monitor {
             collapsed_disks: Vec::new(),
             collapsed_networks: Vec::new(),
             collapsed_gpus: Vec::new(),
+            gpu_programs: 8,
             show_all_sensors: false,
             collapsed_sensors: Vec::new(),
             background_history: false,
