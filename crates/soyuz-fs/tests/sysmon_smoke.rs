@@ -166,7 +166,13 @@ fn real_sample_is_sane_and_printed() {
 #[test]
 fn hardware_off_skips_the_slow_parts() {
     let mut probe = Probe::new();
-    let s = probe.sample(Want { processes: false, process_details: false, process_gpu: false, hardware: false });
+    let s = probe.sample(Want {
+        processes: false,
+        process_details: false,
+        process_gpu: false,
+        hardware: false,
+        all_sensors: false,
+    });
     assert!(s.processes.is_empty());
     assert!(s.gpus.is_empty());
     assert!(s.sensors.is_empty());
@@ -231,7 +237,8 @@ fn spawn_child() -> Child {
 }
 
 fn wait_for_state(probe: &mut Probe, pid: u32, f: impl Fn(ProcState) -> bool) -> bool {
-    let want = Want { processes: true, process_details: false, process_gpu: false, hardware: false };
+    let want =
+        Want { processes: true, process_details: false, process_gpu: false, hardware: false, all_sensors: false };
     let began = Instant::now();
     while began.elapsed() < Duration::from_secs(5) {
         let s = probe.sample(want);
@@ -350,7 +357,8 @@ fn process_gpu_keeps_its_own_cadence() {
 #[test]
 fn details_of_a_process_we_may_not_open_are_limited() {
     let mut probe = Probe::new();
-    let want = Want { processes: true, process_details: false, process_gpu: false, hardware: false };
+    let want =
+        Want { processes: true, process_details: false, process_gpu: false, hardware: false, all_sensors: false };
     let s = probe.sample(want);
     let idle = s.processes.iter().find(|p| p.key.pid == 0).expect("idle");
     let lists = DetailsWant { threads: true, modules: true, ..DetailsWant::default() };
@@ -481,9 +489,12 @@ fn sample_timings() {
     measure("no hardware", Want { hardware: false, process_gpu: false, ..Want::default() });
     measure(
         "processes, no details",
-        Want { hardware: false, process_gpu: false, process_details: false, processes: true },
+        Want { hardware: false, process_gpu: false, process_details: false, processes: true, all_sensors: false },
     );
-    measure("totals only", Want { processes: false, process_details: false, process_gpu: false, hardware: false });
+    measure(
+        "totals only",
+        Want { processes: false, process_details: false, process_gpu: false, hardware: false, all_sensors: false },
+    );
 }
 
 /// A window of a child of this test, off screen and never activated: `Terminate` closes it, and a

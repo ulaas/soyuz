@@ -853,6 +853,12 @@ current figures (and a small graph where there is one); click again to open it. 
 **Expand all** does every one at once. Collapsed cards are remembered (`[monitor] collapsed_disks`,
 `collapsed_networks`, `collapsed_gpus`, `collapsed_sensors`).
 
+Apple laptops running Linux report hundreds of sensors. The Sensors page shows the named ones,
+and one row each for the performance cores, the efficiency cores and the GPU with their hottest
+point and average. **Show all sensors** (`v` in the terminal UI, `[monitor] show_all_sensors`)
+adds the single points and the raw codes, which never count as the hottest temperature or for
+alerts. The filter box (`/`) finds sensors by name, group or code.
+
 ### Processes
 
 The table shows a **list**, a **tree** of parents and children, or groups **by program** or

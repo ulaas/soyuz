@@ -138,6 +138,7 @@ impl Rater {
             nets,
             mut gpus,
             mut sensors,
+            hidden_sensors,
             mut batteries,
             processes,
             total_threads,
@@ -286,6 +287,7 @@ impl Rater {
         for s in &mut sensors {
             s.max = s.max.filter(|v| v.is_finite());
             s.critical = s.critical.filter(|v| v.is_finite());
+            s.average = s.average.filter(|v| v.is_finite());
             clean_string(&mut s.group);
             clean_string(&mut s.label);
         }
@@ -338,6 +340,7 @@ impl Rater {
             nets: nets_frame,
             gpus,
             sensors,
+            hidden_sensors,
             batteries,
             procs: Arc::from(rows),
             counts,

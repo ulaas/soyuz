@@ -85,6 +85,121 @@ pub(crate) fn pick_cpu_temp(sensors: &[SensorRaw]) -> Option<f32> {
         .or_else(|| temp("cpu-thermal", None))
         .or_else(|| temp("coretemp", None))
         .or_else(|| temp("k10temp", None))
+        .or_else(|| temp(smc::CPU, Some("CPU Die")))
+        .or_else(|| temp(smc::CPU, Some("P-cluster")))
+}
+
+/// Apple's SMC chip on Linux (`macsmc_hwmon`) lists every channel of the controller, several
+/// hundred on an M-series MacBook: a few named ones, many temperature points inside the CPU
+/// and GPU, and raw four-letter codes nobody documents. This sorts them into a short list.
+pub(crate) mod smc {
+    use crate::sysmon::{SensorKind, SensorRaw};
+
+    pub(crate) const CPU: &str = "CPU";
+    const GPU: &str = "GPU";
+    const BATTERY: &str = "Battery";
+    const POWER: &str = "Power";
+    const FANS: &str = "Fans";
+    const OTHER: &str = "Other";
+    pub(crate) const THERMAL_ZONES: &str = "Thermal zones";
+
+    pub(crate) fn is_chip(name: &str) -> bool {
+        name.replace('-', "_") == "macsmc_hwmon"
+    }
+
+    /// Where a sensor goes on a machine with this chip.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub(crate) enum Place {
+        /// Shown as it is, in this group (`None`: the chip's own).
+        Shown(Option<&'static str>),
+        /// One of many points of this block (`P-cluster`): read for the block's summary.
+        Point(String),
+        /// Read only when all sensors are asked for.
+        Raw,
+    }
+
+    pub(crate) fn place(kind: SensorKind, label: &str) -> Place {
+        if label.starts_with("SMC ") {
+            return Place::Raw;
+        }
+        if kind == SensorKind::Temperature
+            && let Some((block, code)) = label.rsplit_once(' ')
+            && (block == GPU || block.ends_with("-cluster"))
+            && code.len() == 4
+            && code.starts_with('T')
+        {
+            return Place::Point(block.to_owned());
+        }
+        Place::Shown(Some(match label {
+            _ if kind == SensorKind::Fan => FANS,
+            l if l.starts_with("CPU") => CPU,
+            l if l.starts_with("GPU") => GPU,
+            l if l.starts_with("Battery") => BATTERY,
+            l if l.starts_with("Charge") || l.starts_with("AC ") || kind != SensorKind::Temperature => POWER,
+            _ => OTHER,
+        }))
+    }
+
+    /// The group of a sensor that is listed only with all sensors.
+    pub(crate) fn detail_group(kind: SensorKind, place: &Place) -> String {
+        match place {
+            Place::Point(block) => format!("{block} points"),
+            _ => match kind {
+                SensorKind::Temperature => "SMC temperatures",
+                SensorKind::Fan => "SMC fans",
+                SensorKind::Power => "SMC power",
+                SensorKind::Voltage => "SMC voltages",
+                SensorKind::Current => "SMC currents",
+            }
+            .to_owned(),
+        }
+    }
+
+    /// The hottest point and the average of each block, one sensor per block.
+    #[derive(Default)]
+    pub(crate) struct Blocks(Vec<(String, f32, f32, u32)>);
+
+    impl Blocks {
+        pub(crate) fn add(&mut self, block: &str, value: f32) {
+            // A part that is powered down reads 0.
+            if value <= 0.0 {
+                return;
+            }
+            match self.0.iter_mut().find(|b| b.0 == block) {
+                Some((_, max, sum, n)) => {
+                    *max = max.max(value);
+                    *sum += value;
+                    *n += 1;
+                }
+                None => self.0.push((block.to_owned(), value, value, 1)),
+            }
+        }
+
+        pub(crate) fn sensors(self) -> impl Iterator<Item = SensorRaw> {
+            self.0.into_iter().map(|(block, max, sum, n)| SensorRaw {
+                id: format!("smc:{block}"),
+                group: if block == GPU { GPU } else { CPU }.to_owned(),
+                label: block,
+                value: max,
+                average: Some(sum / n as f32),
+                ..SensorRaw::default()
+            })
+        }
+    }
+
+    /// The summary groups first, other chips next, the details last; otherwise in order.
+    pub(crate) fn sort(sensors: &mut [SensorRaw]) {
+        sensors.sort_by_key(|s| {
+            if s.detail {
+                return 7;
+            }
+            [CPU, GPU, BATTERY, POWER, FANS].iter().position(|g| *g == s.group).unwrap_or(if s.group == OTHER {
+                6
+            } else {
+                5
+            })
+        });
+    }
 }
 
 /// `card0` yes; `card0-DP-1`, `renderD128`, `version` no.
@@ -278,6 +393,49 @@ mod tests {
         assert_eq!(pick_cpu_temp(&[sensor("nvme", "Composite", 30.0)]), None);
         let fan = SensorRaw { group: "coretemp".into(), kind: SensorKind::Fan, ..SensorRaw::default() };
         assert_eq!(pick_cpu_temp(&[fan]), None);
+    }
+
+    #[test]
+    fn smc_channels_are_sorted_into_a_short_list() {
+        use SensorKind as K;
+        use smc::{Place, place};
+        let shown = |g| Place::Shown(Some(g));
+        assert_eq!(place(K::Temperature, "SMC TVMR"), Place::Raw);
+        assert_eq!(place(K::Power, "SMC PP4b"), Place::Raw);
+        assert_eq!(place(K::Temperature, "P-cluster Tp0U"), Place::Point("P-cluster".into()));
+        assert_eq!(place(K::Temperature, "E-cluster Te04"), Place::Point("E-cluster".into()));
+        assert_eq!(place(K::Temperature, "GPU Tg04"), Place::Point("GPU".into()));
+        assert_eq!(place(K::Temperature, "CPU Die Max"), shown("CPU"));
+        assert_eq!(place(K::Temperature, "Battery Hotspot"), shown("Battery"));
+        assert_eq!(place(K::Voltage, "Battery Cell 1"), shown("Battery"));
+        assert_eq!(place(K::Temperature, "Charge Regulator Temp"), shown("Power"));
+        assert_eq!(place(K::Power, "Total System Power"), shown("Power"));
+        assert_eq!(place(K::Fan, "Fan 1"), shown("Fans"));
+        // "Temp" looks like a code, but the words before it are no block of the chip.
+        assert_eq!(place(K::Temperature, "WiFi/BT Module Temp"), shown("Other"));
+        assert!(smc::is_chip("macsmc_hwmon") && !smc::is_chip("macsmc_battery"));
+    }
+
+    #[test]
+    fn smc_blocks_have_the_hottest_point_and_the_average() {
+        let mut b = smc::Blocks::default();
+        for v in [60.0, 0.0, 80.0] {
+            b.add("P-cluster", v);
+        }
+        b.add("GPU", 50.0);
+        let mut all: Vec<SensorRaw> = b.sensors().collect();
+        assert_eq!((all[0].group.as_str(), all[0].value, all[0].average), ("CPU", 80.0, Some(70.0)));
+        assert_eq!((all[1].group.as_str(), all[1].value), ("GPU", 50.0));
+        // Without a die sensor the hottest performance core stands for the CPU.
+        assert_eq!(pick_cpu_temp(&all), Some(80.0));
+        all.insert(0, SensorRaw { detail: true, ..sensor("SMC temperatures", "SMC TVMR", 116.0) });
+        all.insert(1, sensor("Other", "NAND", 36.0));
+        all.insert(2, sensor("nvme", "Composite", 30.0));
+        all.push(sensor("CPU", "CPU Die Max", 84.0));
+        assert_eq!(pick_cpu_temp(&all), Some(84.0));
+        smc::sort(&mut all);
+        let groups: Vec<&str> = all.iter().map(|s| s.group.as_str()).collect();
+        assert_eq!(groups, ["CPU", "CPU", "GPU", "nvme", "Other", "SMC temperatures"]);
     }
 
     #[test]

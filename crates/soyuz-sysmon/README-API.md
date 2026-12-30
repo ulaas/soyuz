@@ -34,7 +34,7 @@ For the frontend agents: everything is at the crate root unless a module is name
 | `trait Source { sample(&mut self, Want) -> RawSample; system_info(); connections() }` | Where samples come from. |
 
 ## frame
-`Frame { at_ms, uptime_secs, load, first, gap, elapsed_ms, cpu: CpuFrame, memory: MemFrame, disks: Vec<DiskFrame>, nets: Vec<NetFrame>, gpus: Vec<GpuRaw>, sensors: Vec<SensorRaw>, batteries: Vec<BatteryRaw>, procs: Arc<[ProcRow]>, counts: Counts, added: Vec<ProcKey>, removed: Vec<ProcKey> }`
+`Frame { at_ms, uptime_secs, load, first, gap, elapsed_ms, cpu: CpuFrame, memory: MemFrame, disks: Vec<DiskFrame>, nets: Vec<NetFrame>, gpus: Vec<GpuRaw>, sensors: Vec<SensorRaw>, hidden_sensors: u32, batteries: Vec<BatteryRaw>, procs: Arc<[ProcRow]>, counts: Counts, added: Vec<ProcKey>, removed: Vec<ProcKey> }`
 - `frame.ncpu()`, `frame.disk_totals() -> (read, write)`, `frame.net_totals() -> (rx, tx)`, `frame.max_temp_c()`, `frame.proc(key) -> Option<&ProcRow>`.
 - `CpuFrame { percent, user, system, iowait, steal, irq, cores: Vec<CoreFrame{percent,user,system,mhz}>, mhz_avg, temp_c, ctx_per_sec, irq_per_sec }`, percent of the machine. `percent = 1 - d(idle + iowait)/d(all)`: waiting for a disk counts as idle, as in htop.
 - `MemFrame { raw: MemoryRaw, used, percent, swap_percent, page_in_rate, page_out_rate }`.

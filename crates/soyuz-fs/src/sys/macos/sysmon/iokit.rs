@@ -239,6 +239,7 @@ pub(super) fn batteries() -> (Vec<BatteryRaw>, Vec<SensorRaw>) {
                     value,
                     max: None,
                     critical: None,
+                    ..SensorRaw::default()
                 });
             }
         };

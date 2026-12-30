@@ -376,6 +376,43 @@ fn the_process_filter_is_live_with_regex_and_errors() {
 }
 
 #[test]
+fn the_sensors_page_sums_up_shows_all_and_filters() {
+    sandboxed("the_sensors_page_sums_up_shows_all_and_filters", |data| {
+        let mut r = Rig::new(config(), &data, 120, 40);
+        let mut f = frames();
+        let last = f.last_mut().unwrap();
+        last.hidden_sensors = 454;
+        last.sensors.push(SensorRaw {
+            id: "smc:P-cluster".into(),
+            group: "CPU".into(),
+            label: "P-cluster".into(),
+            value: 84.0,
+            average: Some(63.0),
+            ..SensorRaw::default()
+        });
+        r.open(false);
+        r.app.core.ui.monitor.feed_test_frames(f, info());
+        r.goto(MonitorPage::Sensors);
+        let s = r.screen();
+        assert!(s.contains("454 sensors not shown") && s.contains("P-cluster") && s.contains("avg 63"), "{s}");
+        r.press(key(KeyCode::Char('v')));
+        assert!(r.app.core.config.monitor.show_all_sensors);
+        r.press(key(KeyCode::Char('v')));
+        assert!(!r.app.core.config.monitor.show_all_sensors);
+        r.press(key(KeyCode::Char('/')));
+        r.typed("cluster");
+        let s = r.screen();
+        assert!(s.contains("1 of 2") && s.contains("P-cluster") && !s.contains("coretemp"), "{s}");
+        r.typed("zz");
+        assert!(r.screen().contains("0 of 2"), "{}", r.screen());
+        // Enter leaves the field with the filter on; Esc on the page clears it.
+        r.press(key(KeyCode::Enter));
+        r.press(key(KeyCode::Esc));
+        assert!(r.screen().contains("coretemp"), "{}", r.screen());
+    });
+}
+
+#[test]
 fn views_cycle_and_the_tree_folds() {
     sandboxed("views_cycle_and_the_tree_folds", |data| {
         let mut r = Rig::new(config(), &data, 120, 40);

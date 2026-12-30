@@ -133,8 +133,8 @@ fn frame(i: i64, now_ms: i64, gpus: usize) -> Frame {
         label: label.into(),
         kind,
         value,
-        max: None,
         critical,
+        ..SensorRaw::default()
     };
     Frame {
         at_ms: now_ms - (SECONDS - 1 - i) * 1000,

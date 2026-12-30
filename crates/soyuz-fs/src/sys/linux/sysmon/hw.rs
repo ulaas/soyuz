@@ -6,6 +6,7 @@ use std::fs;
 use super::procs::EngineTotals;
 use super::{nvml, read_text, read_trimmed};
 use crate::sysmon::parse::hw as phw;
+use crate::sysmon::parse::hw::smc::{self, Place};
 use crate::sysmon::{BatteryRaw, GpuEngine, GpuRaw, SensorKind, SensorRaw};
 
 /// Sensors and cards are listed again this often (in samples); values are read every time.
@@ -18,6 +19,7 @@ struct SensorSpec {
     group: String,
     label: String,
     kind: SensorKind,
+    place: Place,
     max: Option<f32>,
     critical: Option<f32>,
 }
@@ -54,18 +56,30 @@ impl Hardware {
         self.nvml().map(|n| n.process_usage()).unwrap_or_default()
     }
 
-    pub(super) fn sensors(&mut self) -> Vec<SensorRaw> {
+    /// The sensors, and how many details were left out because `all` is off.
+    pub(super) fn sensors(&mut self, all: bool) -> (Vec<SensorRaw>, u32) {
         if self.tick.is_multiple_of(RESCAN_TICKS) {
             self.specs = scan_sensors();
             self.cards = scan_cards(std::mem::take(&mut self.cards));
         }
         self.tick = self.tick.wrapping_add(1);
-        self.specs
-            .iter()
-            .filter_map(|s| {
-                // Some chips answer with an error while asleep: no value, no record.
-                let value = phw::hwmon_value(s.kind, &read_text(&s.input)?)?;
-                Some(SensorRaw {
+        let (mut out, mut hidden) = (Vec::new(), 0);
+        let mut blocks = smc::Blocks::default();
+        for s in &self.specs {
+            let detail = !matches!(s.place, Place::Shown(_));
+            if detail && !all {
+                hidden += 1;
+                if s.place == Place::Raw {
+                    continue;
+                }
+            }
+            // Some chips answer with an error while asleep: no value, no record.
+            let Some(value) = read_text(&s.input).and_then(|t| phw::hwmon_value(s.kind, &t)) else { continue };
+            if let Place::Point(block) = &s.place {
+                blocks.add(block, value);
+            }
+            if !detail || all {
+                out.push(SensorRaw {
                     id: s.id.clone(),
                     group: s.group.clone(),
                     label: s.label.clone(),
@@ -73,9 +87,16 @@ impl Hardware {
                     value,
                     max: s.max,
                     critical: s.critical,
-                })
-            })
-            .collect()
+                    average: None,
+                    detail,
+                });
+            }
+        }
+        if self.specs.iter().any(|s| s.place != Place::Shown(None)) {
+            out.extend(blocks.sensors());
+            smc::sort(&mut out);
+        }
+        (out, hidden)
     }
 
     pub(super) fn gpus(&mut self, totals: &EngineTotals) -> Vec<GpuRaw> {
@@ -161,6 +182,7 @@ fn scan_sensors() -> Vec<SensorSpec> {
             (dir, chip)
         })
         .collect();
+    let apple = chips.iter().any(|(_, c)| smc::is_chip(c));
     for (dir, chip) in &chips {
         let device = link_name(&format!("{dir}/device")).unwrap_or_default();
         // Two drives of one kind print identical labels: name the device then.
@@ -173,12 +195,17 @@ fn scan_sensors() -> Vec<SensorSpec> {
                     .filter(|v| *v > 0.0)
             };
             let base = read_trimmed(&format!("{dir}/{}_label", ch.prefix)).unwrap_or_else(|| ch.prefix.clone());
+            let place = if smc::is_chip(chip) { smc::place(ch.kind, &base) } else { Place::Shown(None) };
             out.push(SensorSpec {
                 input: format!("{dir}/{}", ch.input),
                 id: format!("hwmon:{chip}:{device}:{}", ch.prefix),
-                group: chip.clone(),
+                group: match &place {
+                    Place::Shown(g) => g.map_or_else(|| chip.clone(), str::to_owned),
+                    p => smc::detail_group(ch.kind, p),
+                },
                 label: if twins && !device.is_empty() { format!("{base} ({device})") } else { base },
                 kind: ch.kind,
+                place,
                 max: extra("max"),
                 critical: extra("crit"),
             });
@@ -189,12 +216,18 @@ fn scan_sensors() -> Vec<SensorSpec> {
             continue;
         }
         let dir = format!("/sys/class/thermal/{zone}");
+        let name = read_trimmed(&format!("{dir}/type")).unwrap_or_else(|| "thermal".to_owned());
+        let id = format!("thermal:{zone}");
+        // Beside the SMC chip the zones only repeat its CPU, GPU and battery temperatures.
+        let (group, label, place) =
+            if apple { (smc::THERMAL_ZONES.to_owned(), name, Place::Raw) } else { (name, zone, Place::Shown(None)) };
         out.push(SensorSpec {
             input: format!("{dir}/temp"),
-            id: format!("thermal:{zone}"),
-            group: read_trimmed(&format!("{dir}/type")).unwrap_or_else(|| "thermal".to_owned()),
-            label: zone,
+            id,
+            group,
+            label,
             kind: SensorKind::Temperature,
+            place,
             max: None,
             critical: None,
         });

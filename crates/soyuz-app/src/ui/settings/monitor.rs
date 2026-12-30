@@ -78,6 +78,14 @@ pub fn page(ui: &mut Ui, app: &mut SoyuzApp, q: &str) -> bool {
                 switch(ui, &mut m.show_virtual_networks);
             },
         );
+        r.row_kw(
+            tr!("settings-monitor-all-sensors"),
+            tr!("settings-monitor-all-sensors-desc"),
+            "temperature smc raw codes hidden macbook",
+            |ui| {
+                switch(ui, &mut m.show_all_sensors);
+            },
+        );
         r.block(tr!("settings-monitor-collapsed-disks"), tr!("settings-monitor-collapsed-disks-desc"), |ui| {
             super::pages::lines_editor(ui, "monitor.collapsed_disks", &mut m.collapsed_disks, 2);
         });

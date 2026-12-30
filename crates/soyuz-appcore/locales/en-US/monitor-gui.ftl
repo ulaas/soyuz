@@ -243,7 +243,15 @@ monitor-gui-mem-clock = Memory clock
 
 ## Sensors
 
-monitor-gui-sensor-groups-n = { $count } sensor groups
+monitor-gui-sensor-groups-n = { $count ->
+    [one] { $count } sensor group
+   *[other] { $count } sensor groups
+}
+monitor-gui-all-sensors = Show all sensors
+monitor-gui-all-sensors-n = Show all sensors ({ $count } more)
+monitor-gui-sensor-filter-hint = Filter sensors by name
+monitor-gui-sensor-no-match = No sensor matches the filter
+monitor-sensor-average = avg { $value }
 monitor-gui-no-sensors = No sensors
 monitor-gui-no-sensors-sub = This system offers no temperature, fan or power readings.
 monitor-gui-time-left = Time left
@@ -325,6 +333,8 @@ settings-monitor-core-view-desc = How the CPU page draws its logical CPUs.
 settings-monitor-temperature-unit = Temperature unit
 settings-monitor-virtual-networks = Virtual network interfaces
 settings-monitor-virtual-networks-desc = List loopback, tunnels and bridges on the Network page.
+settings-monitor-all-sensors = Show all sensors
+settings-monitor-all-sensors-desc = List every sensor on the Sensors page, also raw codes and single points inside the chip that are otherwise summed up. Apple laptops running Linux have hundreds.
 settings-monitor-collapsed-disks = Collapsed disks
 settings-monitor-collapsed-disks-desc = Disks drawn as one summary line on the Disks page, one device id per line. Clicking a card's title does the same.
 settings-monitor-collapsed-networks = Collapsed network interfaces

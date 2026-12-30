@@ -1,7 +1,7 @@
 //! The CPU, Memory, Disks, Network, GPU and Sensors pages, in btop's boxes: blocks per
 //! device that reflow with the width and scroll with the arrows and Page Up / Page Down.
 
-use soyuz_appcore::models::monitor::{MonitorState, labels};
+use soyuz_appcore::models::monitor::{MonitorState, labels, sensors as model};
 use soyuz_appcore::tr;
 use soyuz_core::config::monitor::{CoreView, MonitorPage};
 use soyuz_sysmon::{DiskFrame, Frame, Metric, NetFrame, SensorKind};
@@ -10,6 +10,7 @@ use super::boxes::{Frame as BoxFrame, hue};
 use super::canvas::Area;
 use super::chart::Chart;
 use super::{Cx, flow, percent_axis, series_of};
+use crate::input::monitor::FieldKind;
 use crate::theme::{Ramp, Role};
 use crate::view::text;
 
@@ -476,14 +477,35 @@ fn kind_label(k: SensorKind) -> &'static str {
     }
 }
 
-pub(super) fn sensors(cx: &mut Cx<'_>, frame: &Frame, a: Area) {
-    if frame.sensors.is_empty() && frame.batteries.is_empty() {
+pub(super) fn sensors(cx: &mut Cx<'_>, filter: &str, frame: &Frame, mut a: Area) {
+    let has_details = model::has_details(frame);
+    if frame.sensors.is_empty() && frame.batteries.is_empty() && !has_details {
         return empty(cx, a, tr!("tui-monitor-no-sensors"));
     }
     let unit = cx.config.monitor.temperature_unit;
-    let mut sorted: Vec<_> = frame.sensors.iter().collect();
+    if has_details && a.h >= 4 {
+        let left = match frame.hidden_sensors {
+            0 => String::new(),
+            n => tr!("tui-monitor-sensors-hidden", count = n),
+        };
+        let row = a.take_top(1);
+        cx.info(row, &left, tr!("tui-monitor-hint-sensors"));
+    }
+    let editing = cx.nav.field.as_ref().is_some_and(|f| f.kind == FieldKind::ListFilter);
+    let filter_row = ((editing || !filter.is_empty()) && a.h >= 3).then(|| a.take_bottom(1));
+    let batteries: Vec<_> = frame.batteries.iter().filter(|b| model::battery_shown(&b.name, filter)).collect();
+    let mut sorted = model::shown(frame, filter);
+    if let Some(r) = filter_row {
+        let count = (sorted.len() + batteries.len(), frame.sensors.len() + frame.batteries.len());
+        cx.filter_line(r, FieldKind::ListFilter, filter, Some(count), "");
+    }
     sorted.sort_by(|x, y| {
-        x.group.cmp(&y.group).then_with(|| (x.kind as u8).cmp(&(y.kind as u8))).then_with(|| x.label.cmp(&y.label))
+        // Raw details after everything a person can read.
+        x.detail
+            .cmp(&y.detail)
+            .then_with(|| x.group.cmp(&y.group))
+            .then_with(|| (x.kind as u8).cmp(&(y.kind as u8)))
+            .then_with(|| x.label.cmp(&y.label))
     });
     let mut groups = 0;
     let mut last = None;
@@ -493,7 +515,7 @@ pub(super) fn sensors(cx: &mut Cx<'_>, frame: &Frame, a: Area) {
             last = Some(&s.group);
         }
     }
-    let total = frame.batteries.len() * 2 + usize::from(!frame.batteries.is_empty()) + sorted.len() + groups * 2;
+    let total = batteries.len() * 2 + usize::from(!batteries.is_empty()) + sorted.len() + groups * 2;
     let hottest = frame.max_temp_c().map_or(String::new(), |t| labels::temperature(t, unit));
     let title = labels::page_title(MonitorPage::Sensors);
     let a = if cx.look.sr {
@@ -501,9 +523,12 @@ pub(super) fn sensors(cx: &mut Cx<'_>, frame: &Frame, a: Area) {
     } else {
         cx.boxed(a, BoxFrame { title, info: &hottest, ..BoxFrame::default() }, hue::SENSORS)
     };
+    if total == 0 {
+        return empty(cx, a, tr!("tui-monitor-no-matches"));
+    }
     scrolled(cx, a, total, |cx, r| {
         let mut y = 0u16;
-        for b in &frame.batteries {
+        for b in &batteries {
             let state = if b.charging {
                 tr!("tui-monitor-battery-charging")
             } else if b.on_ac {
@@ -526,7 +551,7 @@ pub(super) fn sensors(cx: &mut Cx<'_>, frame: &Frame, a: Area) {
             cx.bar(Area { w: bar.w.min(50), ..bar }, b.percent / 100.0, Ramp::Charge);
             y += 2;
         }
-        if !frame.batteries.is_empty() {
+        if !batteries.is_empty() {
             y += 1;
         }
         let mut last: Option<&str> = None;
@@ -545,7 +570,12 @@ pub(super) fn sensors(cx: &mut Cx<'_>, frame: &Frame, a: Area) {
             let lw = (row.w / 3).clamp(10, 36).min(row.w);
             let kw = 12u16;
             let label = if s.label.is_empty() { s.id.as_str() } else { s.label.as_str() };
-            cx.c.text(row.x, row.y, lw, label, Role::Text);
+            let average = s.average.map(|v| labels::sensor_value(s.kind, v, unit));
+            let label = match &average {
+                Some(v) => format!("{label} · {}", tr!("monitor-sensor-average", value = v.as_str())),
+                None => label.to_string(),
+            };
+            cx.c.text(row.x, row.y, lw, &label, Role::Text);
             let value = labels::sensor_value(s.kind, s.value, unit);
             let limit = s.critical.or(s.max).filter(|l| *l > 0.0);
             let ramp = if s.kind == SensorKind::Temperature { Ramp::Temp } else { Ramp::Heat };

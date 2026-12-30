@@ -58,6 +58,7 @@ impl SensorReader {
                         value,
                         max: None,
                         critical: None,
+                        ..SensorRaw::default()
                     });
                 }
             });
@@ -78,6 +79,7 @@ impl SensorReader {
                         value: (milliwatts / 1000.0) as f32,
                         max: None,
                         critical: None,
+                        ..SensorRaw::default()
                     });
                 }
             });

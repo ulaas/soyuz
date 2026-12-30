@@ -201,6 +201,7 @@ impl Probe {
                         value: t,
                         max: self.gpu.temperature_limits(&g.id).0,
                         critical: self.gpu.temperature_limits(&g.id).1,
+                        ..SensorRaw::default()
                     });
                 }
                 if let Some(rpm) = g.fan_rpm {
@@ -212,6 +213,7 @@ impl Probe {
                         value: rpm as f32,
                         max: None,
                         critical: None,
+                        ..SensorRaw::default()
                     });
                 }
             }

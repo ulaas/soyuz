@@ -129,6 +129,9 @@ pub enum MonitorCmd {
     CollapseGpus(Vec<String>, bool),
     /// Collapse the cards of these sensor groups and batteries (by name) to a summary line (`true`) or open them again.
     CollapseSensors(Vec<String>, bool),
+    /// List raw and single-point sensors too (`[monitor] show_all_sensors`).
+    ToggleAllSensors,
+    SensorsFilter(String),
     /// Export the process table as CSV.
     ExportProcesses,
     // ---- list pages ----
@@ -545,6 +548,8 @@ pub fn apply(app: &mut AppCore, pane: PaneId, cmd: MonitorCmd, host: &dyn Host) 
         C::CollapseSensors(ids, on) => {
             update_config(app, host, |c| set_collapsed(&mut c.monitor.collapsed_sensors, &ids, on))
         }
+        C::ToggleAllSensors => update_config(app, host, |c| c.monitor.show_all_sensors = !c.monitor.show_all_sensors),
+        C::SensorsFilter(t) => app.ui.monitor.view(pane, &cfg).sensors_filter = t,
         C::ExportProcesses => export_processes(app, pane),
         C::ConnectionsSort(c) => app.ui.monitor.view(pane, &cfg).connections.sort_by(c),
         C::ConnectionsFilter(t) => app.ui.monitor.view(pane, &cfg).connections.set_filter(t),

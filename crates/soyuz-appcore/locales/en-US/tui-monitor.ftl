@@ -94,6 +94,7 @@ tui-monitor-no-disks = This system reports no disks
 tui-monitor-no-networks = No network interfaces to show
 tui-monitor-no-gpus = This system reports no graphics processor
 tui-monitor-no-sensors = This system reports no sensors
+tui-monitor-sensors-hidden = { $count } sensors not shown
 
 ## Processes
 
@@ -200,6 +201,7 @@ tui-monitor-export-csv = Export processes as CSV
 tui-monitor-hint-processes = / filter · V view · c columns · ? keys
 tui-monitor-hint-cpu = v view · ? keys
 tui-monitor-hint-network = v virtual · ? keys
+tui-monitor-hint-sensors = v all sensors · / filter · ? keys
 tui-monitor-hint-connections = / filter · < > sort · Enter process
 tui-monitor-hint-services = x start · X stop · R restart · / filter
 tui-monitor-hint-lists = / filter · < > sort · ? keys
@@ -245,6 +247,10 @@ tui-monitor-help-processes =
 tui-monitor-help-cpu =
     v                        graphs, heat grid or bars per CPU
 tui-monitor-help-devices =
+    Up, Down                 scroll
+tui-monitor-help-sensors =
+    v                        show or hide raw and single-point sensors
+    / and Esc                filter by name, clear the filter
     Up, Down                 scroll
 tui-monitor-help-network =
     v                        show or hide virtual interfaces

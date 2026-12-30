@@ -28,6 +28,8 @@ pub struct Frame {
     pub nets: Vec<NetFrame>,
     pub gpus: Vec<GpuRaw>,
     pub sensors: Vec<SensorRaw>,
+    /// Detail sensors that exist but were not read (`[monitor] show_all_sensors` is off).
+    pub hidden_sensors: u32,
     pub batteries: Vec<BatteryRaw>,
     pub procs: Arc<[ProcRow]>,
     pub counts: Counts,
@@ -176,9 +178,17 @@ impl Frame {
         self.nets.iter().filter(|n| n.in_totals()).fold((0.0, 0.0), |(r, t), n| (r + n.rx_rate, t + n.tx_rate))
     }
 
+    /// The hottest temperature sensor, leaving out raw details ([`SensorRaw::detail`]).
+    pub fn hottest_sensor(&self) -> Option<&SensorRaw> {
+        self.sensors
+            .iter()
+            .filter(|s| s.kind == SensorKind::Temperature && !s.detail && s.value.is_finite())
+            .max_by(|a, b| a.value.total_cmp(&b.value))
+    }
+
     /// The hottest temperature known: temperature sensors, the CPU package, GPUs.
     pub fn max_temp_c(&self) -> Option<f32> {
-        let sensors = self.sensors.iter().filter(|s| s.kind == SensorKind::Temperature).map(|s| s.value);
+        let sensors = self.hottest_sensor().map(|s| s.value).into_iter();
         let gpus = self.gpus.iter().filter_map(|g| g.temperature_c);
         sensors.chain(gpus).chain(self.cpu.temp_c).filter(|v| v.is_finite()).reduce(f32::max)
     }

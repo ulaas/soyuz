@@ -359,7 +359,7 @@ fn draw_page(cx: &mut Cx<'_>, m: &mut MonitorState, pane: PaneId, page: MonitorP
         MonitorPage::Disks => hardware::disks(cx, m, &frame, a),
         MonitorPage::Network => hardware::network(cx, m, &frame, a),
         MonitorPage::Gpu => hardware::gpu(cx, m, &frame, a),
-        MonitorPage::Sensors => hardware::sensors(cx, &frame, a),
+        MonitorPage::Sensors => hardware::sensors(cx, &m.view(pane, &cfg).sensors_filter.clone(), &frame, a),
         MonitorPage::History => history::draw(cx, m.view(pane, &cfg), &frame, a),
         MonitorPage::Connections | MonitorPage::Services | MonitorPage::Startup | MonitorPage::Snapshots => {}
     }

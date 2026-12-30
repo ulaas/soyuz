@@ -183,10 +183,7 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
             title: Cow::Borrowed(tr!("monitor-gui-hottest")),
             value: labels::temperature(t, temp_unit),
             sub: frame
-                .sensors
-                .iter()
-                .filter(|s| s.kind == soyuz_sysmon::SensorKind::Temperature)
-                .max_by(|a, b| a.value.total_cmp(&b.value))
+                .hottest_sensor()
                 .map(|s| if s.label.is_empty() { s.group.clone() } else { format!("{} · {}", s.group, s.label) })
                 .unwrap_or_default(),
             series: vec![Series::new(tr!("monitor-gui-hottest"), hue(&p, Hue::Temp), pts)],

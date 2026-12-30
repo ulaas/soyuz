@@ -237,6 +237,7 @@ impl DiskReader {
                     value: t.celsius,
                     max: t.warning,
                     critical: t.critical,
+                    ..SensorRaw::default()
                 })
             })
             .collect()

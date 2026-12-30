@@ -15,9 +15,8 @@ fn page_text(page: MonitorPage) -> &'static str {
         MonitorPage::Overview => tr!("tui-monitor-help-overview"),
         MonitorPage::Processes => tr!("tui-monitor-help-processes"),
         MonitorPage::Cpu => tr!("tui-monitor-help-cpu"),
-        MonitorPage::Memory | MonitorPage::Disks | MonitorPage::Gpu | MonitorPage::Sensors => {
-            tr!("tui-monitor-help-devices")
-        }
+        MonitorPage::Memory | MonitorPage::Disks | MonitorPage::Gpu => tr!("tui-monitor-help-devices"),
+        MonitorPage::Sensors => tr!("tui-monitor-help-sensors"),
         MonitorPage::Network => tr!("tui-monitor-help-network"),
         MonitorPage::Connections => tr!("tui-monitor-help-connections"),
         MonitorPage::Services => tr!("tui-monitor-help-services"),

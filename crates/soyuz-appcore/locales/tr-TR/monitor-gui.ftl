@@ -244,6 +244,11 @@ monitor-gui-mem-clock = Bellek saati
 ## Sensors
 
 monitor-gui-sensor-groups-n = { $count } algılayıcı grubu
+monitor-gui-all-sensors = Tüm algılayıcıları göster
+monitor-gui-all-sensors-n = Tüm algılayıcıları göster ({ $count } tane daha)
+monitor-gui-sensor-filter-hint = Algılayıcıları ada göre filtrele
+monitor-gui-sensor-no-match = Filtreyle eşleşen algılayıcı yok
+monitor-sensor-average = ort. { $value }
 monitor-gui-no-sensors = Algılayıcı yok
 monitor-gui-no-sensors-sub = Bu sistem sıcaklık, fan ya da güç okuması sunmuyor.
 monitor-gui-time-left = Kalan süre
@@ -325,6 +330,8 @@ settings-monitor-core-view-desc = İşlemci sayfası mantıksal işlemcileri nas
 settings-monitor-temperature-unit = Sıcaklık birimi
 settings-monitor-virtual-networks = Sanal ağ arabirimleri
 settings-monitor-virtual-networks-desc = Ağ sayfasında geri döngü, tünel ve köprüleri de listele.
+settings-monitor-all-sensors = Tüm algılayıcıları göster
+settings-monitor-all-sensors-desc = Algılayıcılar sayfasında, normalde özetlenen ham kodlar ve çip içindeki tek tek noktalar dahil her algılayıcıyı listele. Linux çalıştıran Apple dizüstülerde yüzlerce vardır.
 settings-monitor-collapsed-disks = Daraltılmış diskler
 settings-monitor-collapsed-disks-desc = Diskler sayfasında tek özet satırı olarak çizilen diskler; her satıra bir aygıt kimliği. Kartın başlığına tıklamak da aynı işi görür.
 settings-monitor-collapsed-networks = Daraltılmış ağ arabirimleri

@@ -94,6 +94,7 @@ tui-monitor-no-disks = Bu sistem disk bildirmiyor
 tui-monitor-no-networks = Gösterilecek ağ arabirimi yok
 tui-monitor-no-gpus = Bu sistem grafik işlemcisi bildirmiyor
 tui-monitor-no-sensors = Bu sistem algılayıcı bildirmiyor
+tui-monitor-sensors-hidden = { $count } algılayıcı gösterilmiyor
 
 ## Süreçler
 
@@ -200,6 +201,7 @@ tui-monitor-export-csv = Süreçleri CSV olarak dışa aktar
 tui-monitor-hint-processes = / filtre · V görünüm · c sütunlar · ? tuşlar
 tui-monitor-hint-cpu = v görünüm · ? tuşlar
 tui-monitor-hint-network = v sanal · ? tuşlar
+tui-monitor-hint-sensors = v tüm algılayıcılar · / filtre · ? tuşlar
 tui-monitor-hint-connections = / filtre · < > sırala · Enter süreç
 tui-monitor-hint-services = x başlat · X durdur · R yeniden başlat · / filtre
 tui-monitor-hint-lists = / filtre · < > sırala · ? tuşlar
@@ -245,6 +247,10 @@ tui-monitor-help-processes =
 tui-monitor-help-cpu =
     v                        CPU başına grafik, ısı ızgarası veya çubuk
 tui-monitor-help-devices =
+    Yukarı, Aşağı            kaydır
+tui-monitor-help-sensors =
+    v                        ham ve tek noktalı algılayıcıları göster veya gizle
+    / ve Esc                 ada göre filtrele, filtreyi temizle
     Yukarı, Aşağı            kaydır
 tui-monitor-help-network =
     v                        sanal arabirimleri göster veya gizle

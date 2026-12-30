@@ -24,11 +24,14 @@ pub struct Want {
     pub process_gpu: bool,
     /// GPU adapters, sensors, batteries (slower reads).
     pub hardware: bool,
+    /// With `hardware`: also the sensors marked [`SensorRaw::detail`]. Off, they are only
+    /// counted ([`RawSample::hidden_sensors`]), not read.
+    pub all_sensors: bool,
 }
 
 impl Default for Want {
     fn default() -> Self {
-        Want { processes: true, process_details: true, process_gpu: true, hardware: true }
+        Want { processes: true, process_details: true, process_gpu: true, hardware: true, all_sensors: false }
     }
 }
 
@@ -180,6 +183,13 @@ pub struct SensorRaw {
     pub value: f32,
     pub max: Option<f32>,
     pub critical: Option<f32>,
+    /// `value` is the highest of several points on the chip; this is their average.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub average: Option<f32>,
+    /// A raw or single-point reading that a summary covers or nobody can name. Never part of
+    /// the hottest temperature, so alerts and history do not depend on whether it is shown.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub detail: bool,
 }
 
 /// State of one battery.
@@ -221,6 +231,8 @@ pub struct RawSample {
     pub nets: Vec<NetRaw>,
     pub gpus: Vec<GpuRaw>,
     pub sensors: Vec<SensorRaw>,
+    /// Detail sensors left out because [`Want::all_sensors`] was off.
+    pub hidden_sensors: u32,
     pub batteries: Vec<BatteryRaw>,
     pub processes: Vec<ProcRaw>,
     /// Threads and handles system-wide, where counted separately from the process table.

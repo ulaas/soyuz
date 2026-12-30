@@ -403,6 +403,8 @@ pub struct Monitor {
     pub collapsed_networks: Vec<String>,
     /// Graphics adapters drawn as one summary line on the GPU page (adapter names, as the card titles show them).
     pub collapsed_gpus: Vec<String>,
+    /// List every sensor the system has on the Sensors page, also raw codes and single points inside the chip that are otherwise summed up (Apple laptops running Linux have hundreds).
+    pub show_all_sensors: bool,
     /// Sensor groups and batteries drawn as one summary line on the Sensors page (names, as the card titles show them).
     pub collapsed_sensors: Vec<String>,
     /// While recording, keep going at `background_interval_secs` with no monitor tab open.
@@ -485,6 +487,7 @@ impl Default for Monitor {
             collapsed_disks: Vec::new(),
             collapsed_networks: Vec::new(),
             collapsed_gpus: Vec::new(),
+            show_all_sensors: false,
             collapsed_sensors: Vec::new(),
             background_history: false,
             record_history: false,

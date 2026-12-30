@@ -91,14 +91,37 @@ fn sysmon_sample_is_sane() {
 }
 
 #[test]
+fn hidden_sensors_are_exactly_the_details() {
+    let mut probe = Probe::new();
+    let short = probe.sample(Want { processes: false, ..Want::default() });
+    let all = probe.sample(Want { processes: false, all_sensors: true, ..Want::default() });
+    assert!(short.sensors.iter().all(|s| !s.detail));
+    assert_eq!(all.hidden_sensors, 0);
+    let details = all.sensors.iter().filter(|s| s.detail).count();
+    // A sleeping sensor is counted as hidden but has no reading.
+    assert!(details <= short.hidden_sensors as usize, "{details} of {}", short.hidden_sensors);
+    println!("cpu {:?}, {} hidden", short.cpu_temp_c, short.hidden_sensors);
+    for s in &short.sensors {
+        println!("{} | {} | {:?} {} avg {:?}", s.group, s.label, s.kind, s.value, s.average);
+    }
+}
+
+#[test]
 fn sysmon_sample_cost() {
     let mut probe = Probe::new();
     let _ = probe.sample(Want::default());
     for (label, want) in [
         ("full", Want::default()),
+        ("all sensors", Want { all_sensors: true, ..Want::default() }),
         ("no gpu", Want { process_gpu: false, ..Want::default() }),
-        ("no details", Want { process_details: false, process_gpu: false, hardware: true, processes: true }),
-        ("totals", Want { processes: false, process_details: false, process_gpu: false, hardware: false }),
+        (
+            "no details",
+            Want { process_details: false, process_gpu: false, hardware: true, processes: true, all_sensors: false },
+        ),
+        (
+            "totals",
+            Want { processes: false, process_details: false, process_gpu: false, hardware: false, all_sensors: false },
+        ),
     ] {
         let started = Instant::now();
         let mut n = 0;
@@ -235,7 +258,10 @@ fn sysmon_cost_with_400_processes() {
         ("full", Want::default()),
         ("no hardware", Want { hardware: false, ..Want::default() }),
         ("no gpu, no hardware", Want { hardware: false, process_gpu: false, ..Want::default() }),
-        ("no details", Want { process_details: false, process_gpu: false, hardware: false, processes: true }),
+        (
+            "no details",
+            Want { process_details: false, process_gpu: false, hardware: false, processes: true, all_sensors: false },
+        ),
     ] {
         let started = Instant::now();
         let mut n = 0;

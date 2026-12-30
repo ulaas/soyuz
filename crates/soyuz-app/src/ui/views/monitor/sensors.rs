@@ -1,13 +1,14 @@
 //! The Sensors page: temperatures grouped by chip with meters to their maximum and
 //! critical points, fans, power, voltages, currents, and the batteries. A click on a card's
-//! title collapses it to one line (`[monitor] collapsed_sensors`).
+//! title collapses it to one line (`[monitor] collapsed_sensors`). Raw and single-point sensors
+//! show only with `[monitor] show_all_sensors`; the filter box searches what is listed.
 
 use egui::{Align2, Id, Rect, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
 use soyuz_sysmon::{SensorKind, SensorRaw};
 
 use super::charts::{Hue, hue, meter};
-use super::{FOLD_H, PageCtx, card, card_title, fact, grid_cols};
-use crate::models::monitor::{MonitorCmd, labels};
+use super::{FOLD_H, PageCtx, card, card_title, fact, filter_box, grid_cols};
+use crate::models::monitor::{MonitorCmd, labels, sensors as model};
 use crate::theme::{font, icons::ph};
 use crate::ui::widgets::chip;
 
@@ -19,7 +20,8 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
         super::empty(ui, rect, ph::THERMOMETER, tr!("monitor-no-data"), tr!("monitor-gui-waiting"));
         return;
     };
-    if frame.sensors.is_empty() && frame.batteries.is_empty() {
+    let has_details = model::has_details(&frame);
+    if frame.sensors.is_empty() && frame.batteries.is_empty() && !has_details {
         super::empty(ui, rect, ph::THERMOMETER, tr!("monitor-gui-no-sensors"), tr!("monitor-gui-no-sensors-sub"));
         return;
     }
@@ -27,9 +29,33 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
     let fmt = c.fmt();
     let pane = c.pane.0;
     let dash = PageCtx::dash().to_string();
+    // Toolbar: the filter.
+    let (filter, focus) = {
+        let v = c.view();
+        (v.sensors_filter.clone(), std::mem::take(&mut v.focus_sensors_filter))
+    };
+    let field = Rect::from_min_size(
+        pos2(rect.left(), rect.top() + 6.0),
+        vec2(rect.width().min(font::grow(420.0)), font::grow(28.0)),
+    );
+    let hint = tr!("monitor-gui-sensor-filter-hint");
+    let (changed, resp) =
+        filter_box(ui, field, Id::unique(("soyuz.monitor.sensors.filter", pane)), &filter, hint, focus);
+    if let Some(t) = changed {
+        c.cmd(MonitorCmd::SensorsFilter(t));
+    }
+    if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if filter.is_empty() {
+            resp.surrender_focus();
+        } else {
+            c.cmd(MonitorCmd::SensorsFilter(String::new()));
+        }
+    }
+    let rect = rect.with_min_y(field.bottom() + 6.0);
+    let filtering = !filter.trim().is_empty();
     // Groups in order of first appearance.
     let mut groups: Vec<(&str, Vec<&SensorRaw>)> = Vec::new();
-    for s in &frame.sensors {
+    for s in model::shown(&frame, &filter) {
         match groups.iter_mut().find(|(g, _)| *g == s.group.as_str()) {
             Some((_, v)) => v.push(s),
             None => groups.push((s.group.as_str(), vec![s])),
@@ -39,12 +65,15 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
         .iter()
         .map(|(name, _)| if name.is_empty() { tr!("monitor-page-sensors").to_string() } else { (*name).to_string() })
         .collect();
-    let battery_titles: Vec<String> = frame
+    let (batteries, battery_titles): (Vec<&soyuz_sysmon::BatteryRaw>, Vec<String>) = frame
         .batteries
         .iter()
-        .map(|b| if b.name.is_empty() { tr!("monitor-gui-battery").to_string() } else { b.name.clone() })
-        .collect();
-    let folded = |t: &String| c.cfg().collapsed_sensors.contains(t);
+        .map(|b| (b, if b.name.is_empty() { tr!("monitor-gui-battery").to_string() } else { b.name.clone() }))
+        .filter(|(_, t)| model::battery_shown(t, &filter))
+        .unzip();
+    let show_all = c.cfg().show_all_sensors;
+    // A filter opens the cards: a match must not hide in a collapsed one.
+    let folded = |t: &String| !filtering && c.cfg().collapsed_sensors.contains(t);
     let groups_folded: Vec<bool> = group_titles.iter().map(folded).collect();
     let batteries_folded: Vec<bool> = battery_titles.iter().map(folded).collect();
     let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
@@ -61,6 +90,19 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
                         .color(p.text_primary),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if has_details {
+                        let label = if !show_all && frame.hidden_sensors > 0 {
+                            tr!("monitor-gui-all-sensors-n", count = frame.hidden_sensors)
+                        } else {
+                            tr!("monitor-gui-all-sensors").to_string()
+                        };
+                        if chip(ui, Some(ph::EYE), &label, show_all).clicked() {
+                            c.cmd(MonitorCmd::ToggleAllSensors);
+                        }
+                    }
+                    if filtering {
+                        return;
+                    }
                     let (glyph, label) = if all {
                         (ph::ARROWS_OUT_LINE_VERTICAL, tr!("monitor-gui-expand-all"))
                     } else {
@@ -73,8 +115,12 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
                 });
             });
             ui.add_space(6.0);
+            if groups.is_empty() && batteries.is_empty() {
+                ui.label(egui::RichText::new(tr!("monitor-gui-sensor-no-match")).color(p.text_tertiary));
+                return;
+            }
             // ---- batteries ----
-            if !frame.batteries.is_empty() {
+            if !batteries.is_empty() {
                 let (cols, cw) = grid_cols(w, font::grow(300.0), GAP);
                 let h = font::grow(170.0);
                 let open: Vec<f32> = battery_titles
@@ -85,14 +131,14 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
                 let heights: Vec<f32> = open.iter().map(|t| FOLD_H + (h - FOLD_H) * t).collect();
                 let (rects, total) = super::stack_columns(&heights, cols, cw, GAP);
                 let (r, _) = ui.allocate_exact_size(vec2(w, total), Sense::hover());
-                for (k, b) in frame.batteries.iter().enumerate() {
+                for (k, b) in batteries.iter().enumerate() {
                     let cr = rects[k].translate(r.min.to_vec2());
                     card(ui, &p, cr, Id::unique(("soyuz.monitor.battery", pane, k)), false);
                     let painter = ui.painter_at(cr);
                     let glyph = if b.charging { ph::BATTERY_CHARGING } else { ph::BATTERY_HIGH };
                     let title = &battery_titles[k];
                     let head = Id::unique(("soyuz.monitor.battery.head", pane, k));
-                    if super::fold_header(ui, &p, cr, head, title, !batteries_folded[k]) {
+                    if super::fold_header(ui, &p, cr, head, title, !batteries_folded[k]) && !filtering {
                         c.cmd(MonitorCmd::CollapseSensors(vec![title.clone()], !batteries_folded[k]));
                     }
                     let state = if b.charging {
@@ -193,7 +239,7 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
                 };
                 let title = &group_titles[gi];
                 let head = Id::unique(("soyuz.monitor.sensor.head", pane, gi));
-                if super::fold_header(ui, &p, cr, head, title, !groups_folded[gi]) {
+                if super::fold_header(ui, &p, cr, head, title, !groups_folded[gi]) && !filtering {
                     c.cmd(MonitorCmd::CollapseSensors(vec![title.clone()], !groups_folded[gi]));
                 }
                 if open[gi] <= 0.0 {
@@ -215,16 +261,27 @@ pub fn show(ui: &mut Ui, rect: Rect, c: &mut PageCtx<'_>) {
                     .filter(|s| s.kind == SensorKind::Fan)
                     .map(|s| s.max.unwrap_or(s.value))
                     .fold(1.0f32, f32::max);
+                let clip = ui.clip_rect();
                 for s in sensors {
+                    // A card can have a hundred rows: draw those on screen.
+                    if y > clip.bottom() || y + row_h < clip.top() {
+                        y += row_h;
+                        continue;
+                    }
                     let label = if s.label.is_empty() { s.id.as_str() } else { s.label.as_str() };
                     let lg =
                         crate::ui::widgets::trunc_galley(&painter, label, font::ui(11.5), p.text_secondary, fw * 0.4);
                     painter.galley(pos2(fx, y + 3.0), lg, p.text_secondary);
-                    let value = labels::sensor_value(s.kind, s.value, unit);
+                    let mut value = labels::sensor_value(s.kind, s.value, unit);
+                    if let Some(avg) = s.average {
+                        let avg = labels::sensor_value(s.kind, avg, unit);
+                        value = format!("{value} · {}", tr!("monitor-sensor-average", value = avg.as_str()));
+                    }
                     let vg = painter.layout_no_wrap(value, font::numbers(11.5), p.text_primary);
-                    painter.galley(pos2(fx + fw - vg.size().x, y + 3.0), vg, p.text_primary);
+                    let vw = vg.size().x;
+                    painter.galley(pos2(fx + fw - vw, y + 3.0), vg, p.text_primary);
                     let bar_x = fx + fw * 0.42;
-                    let bar_w = fw * 0.58 - 70.0;
+                    let bar_w = fw * 0.58 - (vw + 12.0).max(70.0);
                     if bar_w > 30.0 {
                         let bar = Rect::from_min_size(pos2(bar_x, y + 9.0), vec2(bar_w, 5.0));
                         match s.kind {

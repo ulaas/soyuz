@@ -14,6 +14,7 @@ pub mod demo;
 pub mod labels;
 pub mod lists;
 pub mod saved_filters;
+pub mod sensors;
 pub mod snapshots;
 
 use std::collections::{HashMap, HashSet};
@@ -185,6 +186,9 @@ pub struct MonitorView {
     pub connections: ListState<soyuz_sysmon::Connection>,
     pub services: ListState<soyuz_sysmon::ServiceInfo>,
     pub startup: ListState<soyuz_sysmon::StartupItem>,
+    /// The Sensors page's filter as typed, and the request to put the keyboard into its box.
+    pub sensors_filter: String,
+    pub focus_sensors_filter: bool,
     pub history: HistoryState,
     pub snapshots: SnapshotsState,
     /// The process table sorts by this adapter's column (an index into `frame.gpus`) when
@@ -219,6 +223,8 @@ impl MonitorView {
             connections: ListState::new(lists::Column::Pid as u8, false),
             services: ListState::new(0, false),
             startup: ListState::new(0, false),
+            sensors_filter: String::new(),
+            focus_sensors_filter: false,
             history: HistoryState::default(),
             snapshots: SnapshotsState::default(),
             sort_gpu: None,
@@ -425,6 +431,7 @@ pub fn pump(app: &mut AppCore) {
             process_details: true,
             process_gpu: app.config.monitor.process_gpu,
             hardware: true,
+            all_sensors: app.config.monitor.show_all_sensors,
         };
         if !m.sub.as_ref().is_some_and(|(_, i, w)| *i == interval && *w == want) {
             m.sub = Some((hub.subscribe(interval, want, app.wake.clone()), interval, want));

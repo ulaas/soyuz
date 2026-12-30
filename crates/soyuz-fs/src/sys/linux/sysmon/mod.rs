@@ -142,7 +142,7 @@ impl Probe {
             self.engine_totals.clear();
         }
         if want.hardware {
-            out.sensors = self.hw.sensors();
+            (out.sensors, out.hidden_sensors) = self.hw.sensors(want.all_sensors);
             out.cpu_temp_c = parse::hw::pick_cpu_temp(&out.sensors);
             out.gpus = self.hw.gpus(&self.engine_totals);
             out.batteries = hw::batteries();

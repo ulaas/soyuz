@@ -450,7 +450,8 @@ fn plan(c: &Control) -> Option<(u64, Want)> {
         return None;
     }
     let mut interval = u64::MAX;
-    let mut want = Want { processes: false, process_details: false, process_gpu: false, hardware: false };
+    let mut want =
+        Want { processes: false, process_details: false, process_gpu: false, hardware: false, all_sensors: false };
     if wants_background(c) {
         interval = u64::from(c.config.background_interval_secs.max(1)) * 1000;
         // So that top lists in history still work.
@@ -463,6 +464,7 @@ fn plan(c: &Control) -> Option<(u64, Want)> {
         want.process_details |= s.want.process_details;
         want.process_gpu |= s.want.process_gpu;
         want.hardware |= s.want.hardware;
+        want.all_sensors |= s.want.all_sensors;
     }
     want.process_gpu &= c.config.process_gpu;
     Some((interval, want))
@@ -758,7 +760,8 @@ mod tests {
         }
     }
 
-    const WANT_MIN: Want = Want { processes: false, process_details: false, process_gpu: false, hardware: false };
+    const WANT_MIN: Want =
+        Want { processes: false, process_details: false, process_gpu: false, hardware: false, all_sensors: false };
 
     #[test]
     fn no_interest_no_worker() {
@@ -888,7 +891,10 @@ mod tests {
         assert!(hub.worker_running());
         // Background sampling asks only for what top lists need.
         let want = fake.calls.lock()[0].1;
-        assert_eq!(want, Want { processes: true, process_details: false, process_gpu: false, hardware: true });
+        assert_eq!(
+            want,
+            Want { processes: true, process_details: false, process_gpu: false, hardware: true, all_sensors: false }
+        );
     }
 
     #[test]

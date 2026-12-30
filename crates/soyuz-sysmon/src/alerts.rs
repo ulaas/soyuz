@@ -234,6 +234,10 @@ mod tests {
         ];
         let kinds: Vec<_> = w.check_limits(&f, &l).iter().map(|a| a.kind).collect();
         assert_eq!(kinds, [AlertKind::Memory, AlertKind::Temperature]);
+        // A raw code nobody can name never fires an alert.
+        f.memory.percent = 0.0;
+        f.sensors = vec![SensorRaw { value: 116.0, detail: true, ..Default::default() }];
+        assert!(AlertWatcher::new().check_limits(&f, &l).is_empty());
         // No temperature known: no alert, never a fake value.
         let mut w = AlertWatcher::new();
         assert!(w.check_limits(&frame(0.0, 1000), &l).is_empty());

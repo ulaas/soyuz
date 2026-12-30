@@ -20,7 +20,8 @@
 //! | F9 or `k`, `K`, `t`, `s`, `r` | Processes | end, kill, end tree, suspend, resume (the core asks first) |
 //! | Del, Alt+Del | Processes | kill at once (`delete_kills_at_once`), end |
 //! | `p`, `a`, `o`, `y`, Enter | Processes | priority, processors, file location, copy, menu |
-//! | `v` | CPU, Network | core view; virtual interfaces |
+//! | `v` | CPU, Network, Sensors | core view; virtual interfaces; all sensors |
+//! | `/`, Esc | Sensors | filter, clear it |
 //! | `x`, `X`, `R` | Services | start, stop, restart |
 //! | `+`, `-`, Left, Right, `L`, `,`, `.` | History | range, pan, live, cursor |
 //! | `n`, F2 or `r`, Del, `e`, `a`, `b`, Enter | Snapshots | new, rename, delete, export, sides, compare |
@@ -57,7 +58,7 @@ use crate::widgets::line_edit::{EditOutcome, LineEdit};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldKind {
     ProcFilter,
-    /// The filter of the Connections, Services or Startup page.
+    /// The filter of the Connections, Services, Startup or Sensors page.
     ListFilter,
     DiffFilter,
 }
@@ -241,6 +242,7 @@ fn set_filter(app: &mut App, pane: PaneId, kind: FieldKind, text: String) {
         (FieldKind::DiffFilter, _) => MonitorCmd::DiffFilter(text),
         (FieldKind::ListFilter, MonitorPage::Services) => MonitorCmd::ServicesFilter(text),
         (FieldKind::ListFilter, MonitorPage::Startup) => MonitorCmd::StartupFilter(text),
+        (FieldKind::ListFilter, MonitorPage::Sensors) => MonitorCmd::SensorsFilter(text),
         (FieldKind::ListFilter, _) => MonitorCmd::ConnectionsFilter(text),
     };
     push(app, pane, cmd);
@@ -254,6 +256,7 @@ fn open_field(app: &mut App, pane: PaneId, kind: FieldKind) {
         (FieldKind::DiffFilter, _) => v.snapshots.filter.clone(),
         (FieldKind::ListFilter, MonitorPage::Services) => v.services.filter_text.clone(),
         (FieldKind::ListFilter, MonitorPage::Startup) => v.startup.filter_text.clone(),
+        (FieldKind::ListFilter, MonitorPage::Sensors) => v.sensors_filter.clone(),
         (FieldKind::ListFilter, _) => v.connections.filter_text.clone(),
     };
     let edit = LineEdit::at_end(&text);
@@ -469,6 +472,21 @@ fn page_key(app: &mut App, pane: PaneId, page: MonitorPage, c: KeyChord) -> bool
             push(app, pane, MonitorCmd::ToggleVirtualNets);
             true
         }
+        MonitorPage::Sensors if c.mods.is_empty() => match c.key {
+            KeyName::V => {
+                push(app, pane, MonitorCmd::ToggleAllSensors);
+                true
+            }
+            KeyName::Slash => {
+                open_field(app, pane, FieldKind::ListFilter);
+                true
+            }
+            KeyName::Escape if !view(app, pane).sensors_filter.is_empty() => {
+                set_filter(app, pane, FieldKind::ListFilter, String::new());
+                true
+            }
+            _ => false,
+        },
         MonitorPage::Connections | MonitorPage::Services | MonitorPage::Startup => list_key(app, pane, page, c),
         MonitorPage::History => history_key(app, pane, c),
         MonitorPage::Snapshots => snapshot_key(app, pane, c),

@@ -40,7 +40,11 @@ pub fn handle(app: &mut SoyuzApp, ctx: &egui::Context) -> bool {
     // `/` and Ctrl+F put the keyboard into the filter box of the pages that have one.
     let has_filter = matches!(
         page,
-        MonitorPage::Processes | MonitorPage::Connections | MonitorPage::Services | MonitorPage::Startup
+        MonitorPage::Processes
+            | MonitorPage::Connections
+            | MonitorPage::Services
+            | MonitorPage::Startup
+            | MonitorPage::Sensors
     );
     if has_filter
         && (pressed(Modifiers::NONE, Key::Slash)
@@ -53,6 +57,7 @@ pub fn handle(app: &mut SoyuzApp, ctx: &egui::Context) -> bool {
             MonitorPage::Processes => v.focus_filter = true,
             MonitorPage::Connections => v.connections.focus_filter = true,
             MonitorPage::Services => v.services.focus_filter = true,
+            MonitorPage::Sensors => v.focus_sensors_filter = true,
             _ => v.startup.focus_filter = true,
         }
         return true;
