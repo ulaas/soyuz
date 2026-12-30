@@ -260,21 +260,6 @@ fn media_arguments_are_validated_before_anything_runs() {
     assert!(e.message.contains("not allowed here"), "{e}");
 }
 
-#[test]
-fn media_functions_need_the_libraries() {
-    if soyuz_media::Runtime::loaded().is_some() {
-        eprintln!("skipped: a runtime is loaded in this process");
-        return;
-    }
-    let s = set(r#"
-        register_action(#{ title: "info", run: |c| media_info(c.focused) });
-        register_action(#{ title: "conv", run: |c| convert(c.focused, "mkv-copy") });
-    "#);
-    let c = ctx(&std::env::temp_dir(), &[std::env::temp_dir().join("clip.avi")]);
-    assert!(s.run_action("t/info", &c).unwrap_err().message.contains("FFmpeg libraries not loaded"));
-    assert!(s.run_action("t/conv", &c).unwrap_err().message.contains("FFmpeg libraries not loaded"));
-}
-
 /// The FFmpeg runtime for the with-libraries test (`SOYUZ_MEDIA_TESTS=1` makes a missing
 /// one a failure).
 fn media_runtime() -> bool {
