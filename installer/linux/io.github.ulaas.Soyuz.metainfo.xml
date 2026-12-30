@@ -87,6 +87,13 @@
   </requires>
 
   <releases>
+    <release version="0.9.11" date="2026-12-30" type="development">
+      <description>
+        <p>The system monitor's GPU page shows load, engines, memory, clock and temperature
+        on Apple laptops running Linux, and GPU use that several processes share counts
+        once.</p>
+      </description>
+    </release>
     <release version="0.9.10" date="2026-12-30" type="development">
       <description>
         <p>On Apple laptops running Linux, the system monitor's Sensors page sums up the

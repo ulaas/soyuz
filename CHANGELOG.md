@@ -5,6 +5,12 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.11 (2026-12-30)
+
+### Fixes and security
+
+- fix(fs): GPUs without a PCI address (Apple on Linux) have load, engines, memory, clock and temperature (9cfdbaf)
+
 ## 0.9.10 (2026-12-30)
 
 ### Other features
