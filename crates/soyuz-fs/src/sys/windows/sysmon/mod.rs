@@ -235,6 +235,7 @@ impl Probe {
             nets,
             gpus,
             sensors,
+            hidden_sensors: 0,
             batteries,
             total_threads: if want.processes { Some(table.threads) } else { self.cpu.total_threads() },
             total_handles: if want.processes { Some(table.handles) } else { self.cpu.total_handles() },
