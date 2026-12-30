@@ -87,6 +87,13 @@
   </requires>
 
   <releases>
+    <release version="0.9.10" date="2026-12-30" type="development">
+      <description>
+        <p>On Apple laptops running Linux, the system monitor's Sensors page sums up the
+        hundreds of sensors into a short list and shows the CPU temperature; a switch lists
+        every sensor and a filter finds one by name.</p>
+      </description>
+    </release>
     <release version="0.9.9" date="2026-12-23" type="development">
       <description>
         <p>In the system monitor, Delete kills a process at once without asking (critical

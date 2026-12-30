@@ -5,6 +5,23 @@ original milestones, R = rigidity, B = looks, F = features, A = AI,
 D = distribution. Generated from `git log` by `scripts/changelog.ps1` (or `git cliff`
 with `cliff.toml`); commit hashes refer to the main branch.
 
+## 0.9.10 (2026-12-30)
+
+### Other features
+
+- feat(app): the Sensors page sums up Apple's SMC sensors on Linux, with a show-all switch and a filter (c2f2f6c)
+
+### Fixes and security
+
+- fix(app): a taskbar that starts does not freeze the windows (fc43fda)
+- fix(fs): the NVML reader passes clippy on ARM Linux, where c_char is unsigned (c5e614b)
+- fix(tests): the media tools' no-runtime test has its own process (another test could load FFmpeg under it) (d757280)
+
+### Other
+
+- chore(deps): bring fuzz/Cargo.lock in line with the app's lock file (303b9a7)
+- build: pin toolchain to Rust 1.101.0 (was 1.99.1) (9e418d9)
+
 ## 0.9.9 (2026-12-23)
 
 ### Other features
