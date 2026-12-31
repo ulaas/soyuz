@@ -251,8 +251,8 @@ pub struct PlaceRow {
     pub kind: RowKind,
     /// The text of each of [`PlacesVm::columns`] after the name (empty for the bar).
     pub cells: Vec<String>,
-    /// The drive's usage bar (per mille used, level), shown in the column whose cell is
-    /// empty.
+    /// The drive's usage bar (per mille used, level), shown in the first column after the
+    /// name.
     pub usage: Option<(u16, UsageLevel)>,
     pub cursor: bool,
     pub selected: bool,
@@ -479,17 +479,7 @@ pub fn computer_vm(drives: &[VolumeInfo], n: Nav, focused: bool, icons: IconSet)
         summary: String::new(),
         buttons: vec![ButtonVm { id: button::REFRESH, label: tr!("views-trash-refresh").into(), danger: false }],
         name_label: soyuz_appcore::i18n::labels::column(soyuz_core::Column::Name).into(),
-        columns: {
-            let mut c = vec![
-                ColVm { label: tr!("tui-places-usage").into(), share: 22, right: false, min_width: 48 },
-                ColVm { label: tr!("tui-places-free").into(), share: 28, right: false, min_width: 30 },
-                ColVm { label: tr!("tui-places-filesystem").into(), share: 12, right: false, min_width: 64 },
-            ];
-            if health_on {
-                c.push(ColVm { label: tr!("views-health-column").into(), share: 30, right: false, min_width: 90 });
-            }
-            c
-        },
+        columns: computer_columns(health_on),
         rows,
         top: n.top,
         total: drives.len(),
@@ -498,6 +488,21 @@ pub fn computer_vm(drives: &[VolumeInfo], n: Nav, focused: bool, icons: IconSet)
         icons,
         details: None,
     }
+}
+
+/// The Computer page's columns after the name. With the Health column the others give way,
+/// so the drive's name keeps its room.
+fn computer_columns(health_on: bool) -> Vec<ColVm> {
+    let (usage, free, fs) = if health_on { (16, 22, 11) } else { (22, 28, 12) };
+    let mut c = vec![
+        ColVm { label: tr!("tui-places-usage").into(), share: usage, right: false, min_width: 48 },
+        ColVm { label: tr!("tui-places-free").into(), share: free, right: false, min_width: 30 },
+        ColVm { label: tr!("tui-places-filesystem").into(), share: fs, right: false, min_width: 64 },
+    ];
+    if health_on {
+        c.push(ColVm { label: tr!("views-health-column").into(), share: 25, right: false, min_width: 90 });
+    }
+    c
 }
 
 /// The icon of a drive (the GUI's glyphs, as far as the terminal sets have them).
@@ -545,7 +550,7 @@ pub fn draw(buf: &mut Buffer, rect: Rect, pane: PaneId, m: &PlacesVm, theme: &Tu
         draw_empty(buf, area, title, body, *failed, theme);
         return;
     }
-    let cols = place_columns(&m.columns, rect.width, prefix_w(m.icons));
+    let cols = place_columns(&m.columns, rect, prefix_w(m.icons));
     if !g.labels.is_empty() {
         let style = theme.style(Role::Muted);
         put(buf, g.labels.x + prefix_w(m.icons), g.labels.y, &m.name_label, cols.name_w, style);
@@ -587,7 +592,9 @@ pub fn draw(buf: &mut Buffer, rect: Rect, pane: PaneId, m: &PlacesVm, theme: &Tu
                 continue;
             }
             let (Some(c), Some(t)) = (m.columns.get(i), row.cells.get(i)) else { continue };
-            match row.usage.filter(|_| t.is_empty()) {
+            // The bar goes in the first column only: another empty cell (a drive without
+            // health data) stays blank.
+            match row.usage.filter(|_| i == 0) {
                 Some((used, level)) => usage_bar(buf, *cx, r.y, *w, used, level, ascii, theme),
                 None => cell(buf, *cx, r.y, *w, t, c.right, theme.style(Role::Muted)),
             }
@@ -733,18 +740,20 @@ fn prefix_w(icons: IconSet) -> u16 {
 #[derive(Debug, PartialEq, Eq)]
 struct Placed {
     name_w: u16,
-    /// (x offset from the row's left, width) per column; width 0: left out.
+    /// (screen column, width) per column; width 0: left out.
     cells: Vec<(u16, u16)>,
 }
 
-fn place_columns(columns: &[ColVm], width: u16, prefix: u16) -> Placed {
+/// Place `columns` in rows as wide as `row`, from its left edge.
+fn place_columns(columns: &[ColVm], row: Rect, prefix: u16) -> Placed {
+    let width = row.width;
     let widths: Vec<u16> = columns
         .iter()
         .map(|c| if width >= c.min_width { (u32::from(width) * u32::from(c.share) / 100) as u16 } else { 0 })
         .collect();
     let used: u16 = widths.iter().map(|w| if *w > 0 { w + 1 } else { 0 }).sum();
     let name_w = width.saturating_sub(prefix + used);
-    let mut x = prefix + name_w;
+    let mut x = row.x + prefix + name_w;
     let mut cells = Vec::new();
     for w in widths {
         if w == 0 {
@@ -890,6 +899,7 @@ mod tests {
     }
 
     fn draw_vm(m: &PlacesVm, w: u16, h: u16, theme: &TuiTheme) -> (Vec<String>, Hits) {
+        crate::view::shift::check((w, h), |f, area, hits| draw(f.buffer_mut(), area, PaneId(1), m, theme, hits));
         let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
         let mut hits = Hits::default();
         t.draw(|f| {
@@ -976,6 +986,22 @@ mod tests {
         let m = computer_vm(&vols, nav_rows(10), true, IconSet::Unicode);
         let (lines, _) = draw_vm(&m, 100, 6, &TuiTheme::plain().with_icons(IconSet::Unicode));
         assert!(lines[2].contains('█') && lines[2].contains('░'), "{lines:?}");
+    }
+
+    /// With the Health column: the names stay readable, and a drive without health data
+    /// has an empty cell there, not a second usage bar.
+    #[test]
+    fn health_column_leaves_room_for_the_name() {
+        let vols = [vol("/", 500, 1000), vol("/mnt/b", 500, 1000)];
+        let mut m = computer_vm(&vols, nav_rows(10), true, IconSet::Unicode);
+        m.columns = computer_columns(true);
+        m.rows[0].cells.push("Healthy".into());
+        m.rows[1].cells.push(String::new());
+        for w in [90u16, 108, 160] {
+            let (lines, _) = draw_vm(&m, w, 6, &TuiTheme::plain().with_icons(IconSet::Unicode));
+            assert!(lines[2].contains("Disk /") && lines[2].ends_with("Healthy"), "{w}: {lines:?}");
+            assert!(lines[3].contains("Disk /mnt/b") && lines[3].ends_with("ext4"), "{w}: {lines:?}");
+        }
     }
 
     #[test]

@@ -488,7 +488,7 @@ fn sizes(buf: &mut Buffer, r: Rect, m: &DupesVm, theme: &TuiTheme, hits: &mut Hi
     }
     let find = if m.running { format!("Esc {}", m.labels.stop) } else { format!("F5 {}", m.labels.find) };
     let fw = chrome::button_w(&find);
-    let end = r.right().saturating_sub(fw);
+    let end = r.right().saturating_sub(fw).max(r.x);
     let mut x = label(buf, Rect::new(r.x, r.y, end.saturating_sub(r.x), 1), &m.labels.min_size, m.sizes_focused, theme);
     for (i, s) in m.sizes.iter().enumerate() {
         if x >= end {
@@ -518,7 +518,7 @@ fn summary(buf: &mut Buffer, r: Rect, m: &DupesVm, theme: &TuiTheme, hits: &mut 
     hits.push(r, HitTarget::ScreenButton(button::SETUP));
     let find = if m.running { format!("Esc {}", m.labels.stop) } else { format!("F5 {}", m.labels.find) };
     let fw = chrome::button_w(&find);
-    let end = r.right().saturating_sub(fw);
+    let end = r.right().saturating_sub(fw).max(r.x);
     put(buf, r.x, r.y, end, &crate::borders::ascii_text(theme.ascii_only(), &m.summary), theme.style(Role::Muted));
     chrome::button(buf, end, r.y, r.right(), &find, Role::Button, theme, hits, HitTarget::ScreenButton(button::FIND));
 }

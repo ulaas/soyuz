@@ -38,6 +38,7 @@ fn build(p: &Pane, config: &Config) -> PaneVm {
 
 /// Draw `m` into a `w` × `h` terminal: the lines (right-trimmed), the buffer and the hits.
 fn draw(m: &PaneVm, w: u16, h: u16) -> (Vec<String>, Buffer, Hits) {
+    crate::view::shift::check((w, h), |f, area, hits| draw_pane(f, area, m, &TuiTheme::plain(), hits));
     let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
     let mut hits = Hits::default();
     t.draw(|f| draw_pane(f, Rect::new(0, 0, w, h), m, &TuiTheme::plain(), &mut hits)).unwrap();

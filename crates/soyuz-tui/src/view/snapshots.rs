@@ -114,6 +114,7 @@ fn render_with_cursor(
         m.panes.retain(|p| regions.panes.iter().any(|r| r.index == p.index));
     }
     assert_eq!(m.panes.len(), regions.panes.len(), "one pane model per drawn pane");
+    shift::check_frame(&m, (w, h), &facts, &theme);
     let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
     let mut hits = Hits::default();
     t.draw(|f| {

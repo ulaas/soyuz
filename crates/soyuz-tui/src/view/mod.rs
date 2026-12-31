@@ -253,6 +253,81 @@ pub fn draw(f: &mut Frame<'_>, m: &ViewModel, regions: &Regions, theme: &TuiThem
     }
 }
 
+/// The check that a view stays inside its area, for the views' own tests.
+#[cfg(test)]
+pub(crate) mod shift {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::buffer::Buffer;
+    use ratatui::layout::{Position, Rect};
+
+    use crate::layout::{HitTarget, Hits};
+
+    /// How far from the screen's corner the second drawing goes.
+    pub const BY: (u16, u16) = (9, 4);
+
+    /// Draw a view of `size` cells in the screen's corner and again moved by [`BY`], both
+    /// on a larger screen: the cells, targets and caret must move along, and nothing may
+    /// be written or recorded outside the area. Catches offsets used as screen positions,
+    /// which look right only at column 0.
+    pub fn check(size: (u16, u16), mut draw: impl FnMut(&mut ratatui::Frame<'_>, Rect, &mut Hits)) {
+        let (w, h) = size;
+        let mut at = |x: u16, y: u16| -> (Buffer, Vec<(Rect, HitTarget)>, Option<Position>) {
+            let area = Rect::new(x, y, w, h);
+            let mut t = Terminal::new(TestBackend::new(w + 2 * BY.0, h + 2 * BY.1)).unwrap();
+            let mut hits = Hits::default();
+            t.draw(|f| {
+                for c in &mut f.buffer_mut().content {
+                    c.set_symbol("~");
+                }
+                draw(f, area, &mut hits);
+            })
+            .unwrap();
+            let buf = t.backend().buffer().clone();
+            for p in buf.area.positions().filter(|p| !area.contains(*p)) {
+                assert_eq!(buf[p].symbol(), "~", "drawn at {p:?}, outside {area:?}");
+                assert_eq!(
+                    buf[p].style(),
+                    ratatui::buffer::Cell::new("~").style(),
+                    "styled at {p:?}, outside {area:?}"
+                );
+            }
+            let targets: Vec<_> = hits.iter().copied().collect();
+            for (r, target) in &targets {
+                assert_eq!(r.intersection(area), *r, "{target:?} reaches outside {area:?}");
+            }
+            (buf, targets, hits.caret())
+        };
+        let (a, a_hits, a_caret) = at(0, 0);
+        let (b, b_hits, b_caret) = at(BY.0, BY.1);
+        for p in Rect::new(0, 0, w, h).positions() {
+            let q = Position { x: p.x + BY.0, y: p.y + BY.1 };
+            assert_eq!(a[p], b[q], "the cell at {p:?} of {w}x{h} changed when the area moved");
+        }
+        let moved = |r: Rect| Rect { x: r.x + BY.0, y: r.y + BY.1, ..r };
+        assert_eq!(a_hits.iter().map(|(r, t)| (moved(*r), *t)).collect::<Vec<_>>(), b_hits);
+        assert_eq!(a_caret.map(|p| Position { x: p.x + BY.0, y: p.y + BY.1 }), b_caret);
+    }
+
+    /// [`check`] for a whole frame of `m` (an open menu's anchor moves along).
+    pub fn check_frame(
+        m: &super::ViewModel,
+        size: (u16, u16),
+        facts: &crate::layout::Facts,
+        theme: &crate::theme::TuiTheme,
+    ) {
+        check(size, |f, area, hits| {
+            let regions = super::Regions::compute(area, &Default::default(), facts);
+            let mut m = m.clone();
+            if let Some(menu) = &mut m.menu.menu {
+                menu.anchor.0 += area.x;
+                menu.anchor.1 += area.y;
+            }
+            super::draw(f, &m, &regions, theme, hits);
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ratatui::Terminal;
@@ -269,6 +344,7 @@ mod tests {
     use crate::layout::{Facts, HitTarget};
 
     pub(crate) fn screen(m: &ViewModel, facts: &Facts, w: u16, h: u16) -> (Vec<String>, ratatui::buffer::Buffer, Hits) {
+        shift::check_frame(m, (w, h), facts, &TuiTheme::plain());
         let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
         let regions = Regions::compute(Rect::new(0, 0, w, h), &TuiSection::default(), facts);
         let mut hits = Hits::default();

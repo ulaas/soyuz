@@ -789,7 +789,7 @@ fn side_row(buf: &mut Buffer, r: Rect, row: &SideRowVm, focused: bool, theme: &T
             st(row.mark.map_or(bucket_role(row.bucket), mark_role)),
         );
         put(buf, r.x + 2 + fill, y, r.x + 2 + bw, &empty.repeat(usize::from(bw - fill)), st(Role::Faint));
-        put(buf, r.right().saturating_sub(pw - 1), y, r.right(), &row.pct, st(Role::Muted));
+        put(buf, r.right().saturating_sub(pw - 1).max(r.x), y, r.right(), &row.pct, st(Role::Muted));
     }
 }
 

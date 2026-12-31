@@ -241,6 +241,8 @@ pub fn draw_dialog(f: &mut Frame<'_>, area: Rect, d: &DialogVm, theme: &TuiTheme
     let block = borders::overlay_block(theme.borders(), border).title(format!(" {title} "));
     let inner = block.inner(r);
     f.render_widget(block, r);
+    // What is drawn stays inside the box, also when it has no room between its lines.
+    let inner_w = usize::from(inner.width);
     // The blank line after a group, when a later group is shown.
     let sep = |later: u16| u16::from(!tight && later > 0);
     let buf = f.buffer_mut();

@@ -983,7 +983,7 @@ fn table(buf: &mut Buffer, g: &Geometry, t: &TableVm, theme: &TuiTheme, hits: &m
             if g.meta_w > 0 {
                 put(buf, r.x, r.y, r.x + g.meta_w, &t.cols[0], muted);
                 let rw = text::width(&t.cols[2]) as u16;
-                put(buf, r.right().saturating_sub(rw), r.y, r.right(), &t.cols[2], muted);
+                put(buf, r.right().saturating_sub(rw).max(r.x), r.y, r.right(), &t.cols[2], muted);
             }
             put(buf, name_x + 2, r.y, g.act_x, &t.cols[1], muted);
         }
