@@ -126,7 +126,8 @@ has a `.sha256`, and `SHA256SUMS-<os>.txt` lists them all.
 | `soyuz-<version>-windows-x64.msi` | Per-user install to `%LOCALAPPDATA%\Programs\Soyuz`, no admin rights. Optional "Open in Soyuz" folder context-menu entry and PATH entry. |
 | `soyuz-<version>-windows-x64.zip` | Unzip anywhere and run `soyuz.exe`. Settings go to `%APPDATA%\soyuz`. |
 | `soyuz-<version>-windows-x64-portable.zip` | Same, plus an empty `portable` file next to the exe: settings stay in `portable-data\` beside it. |
-| `soyuz-<version>-linux-x64.tar.gz` | Unpack anywhere and run `soyuz`. |
+| `soyuz-<version>-linux-x86_64.tar.gz` | Extract the whole archive and run `bin/soyuz` inside the extracted directory. For a per-user install, replace `<version>` and run `mkdir -p ~/.local && tar -C ~/.local --strip-components=1 -xf soyuz-<version>-linux-x86_64.tar.gz`, then start `~/.local/bin/soyuz`. |
+| `soyuz-<version>-1.x86_64.rpm` | On Fedora, replace `<version>` and run `sudo dnf install ./soyuz-<version>-1.x86_64.rpm` from the download directory. |
 | `soyuz-<version>-macos-arm64.dmg` | Apple silicon, macOS 11 or later. Open it and drag Soyuz to Applications. Signed with an Apple Developer ID and notarized, so it opens without a warning. **Update and restart** replaces the app with the next notarized release (when your account can write to its folder). |
 | `soyuz-<version>-macos-arm64.tar.gz` | Apple silicon. Unpack and run `soyuz` from a terminal; unsigned (right-click → Open the first time). |
 
