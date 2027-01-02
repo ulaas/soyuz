@@ -164,51 +164,152 @@ pub fn small_icon_button(ui: &mut Ui, glyph: &str, tip: &str) -> Response {
 /// Tri-state value for multi-selection editing (the core's).
 pub use crate::models::attrs_edit::Tri;
 
-/// Checkbox with a third "mixed" state (dash). A click turns mixed/off on, on off.
-pub fn tri_check(ui: &mut Ui, state: &mut Tri, label: &str, enabled: bool) -> Response {
+/// Side of the checkbox square.
+const BOX: f32 = 16.0;
+
+/// Paints a checkbox square centred on `center`, with the focus ring of `resp`.
+fn paint_box(ui: &Ui, center: egui::Pos2, state: Tri, resp: &Response, enabled: bool) {
     let p = palette(ui.ctx());
-    let font = crate::theme::font::ui(12.5);
-    let g = ui.painter().layout_no_wrap(label.to_string(), font, p.text_primary);
-    let (r, resp) = ui.allocate_exact_size(
-        vec2(18.0 + 8.0 + g.size().x, 22.0),
-        if enabled { Sense::click() } else { Sense::hover() },
-    );
-    let bx = Rect::from_center_size(pos2(r.left() + 8.0, r.center().y), vec2(15.0, 15.0));
-    let on = *state != Tri::Off;
-    let alpha = if enabled { 1.0 } else { 0.45 };
-    if on {
-        ui.painter().rect_filled(
-            bx,
-            crate::theme::tokens::radius::same(radius::CONTROL),
-            p.accent.gamma_multiply(alpha),
-        );
-    } else {
-        ui.painter().rect_filled(bx, crate::theme::tokens::radius::same(radius::CONTROL), p.bg_surface2);
+    let bx = Rect::from_center_size(center, vec2(BOX, BOX));
+    let corner = crate::theme::tokens::radius::same(radius::CONTROL);
+    if state == Tri::Off {
+        ui.painter().rect_filled(bx, corner, p.bg_sunken);
         let stroke = if resp.hovered() { p.text_tertiary } else { p.border_strong };
-        ui.painter().rect_stroke(
-            bx,
-            crate::theme::tokens::radius::same(radius::CONTROL),
-            Stroke::new(1.0, stroke),
-            StrokeKind::Inside,
-        );
+        ui.painter().rect_stroke(bx, corner, Stroke::new(1.0, stroke), StrokeKind::Inside);
+    } else {
+        let fill = if resp.hovered() { p.accent_hover } else { p.accent };
+        ui.painter().rect_filled(bx, corner, fill.gamma_multiply(if enabled { 1.0 } else { 0.45 }));
     }
     match state {
         Tri::On => {
-            ui.painter().text(bx.center(), Align2::CENTER_CENTER, ph::CHECK, icons::font(11.0), Color32::WHITE);
+            ui.painter().text(bx.center(), Align2::CENTER_CENTER, ph::CHECK, icons::font(11.0), p.on_accent());
         }
         Tri::Mixed => {
-            let l = Rect::from_center_size(bx.center(), vec2(7.0, 2.0));
-            ui.painter().rect_filled(l, crate::theme::tokens::radius::same(1), Color32::WHITE);
+            let l = Rect::from_center_size(bx.center(), vec2(8.0, 2.0));
+            ui.painter().rect_filled(l, crate::theme::tokens::radius::same(1), p.on_accent());
         }
         Tri::Off => {}
     }
-    let tc = if enabled { p.text_primary } else { p.text_tertiary };
-    let tg = ui.painter().layout_no_wrap(label.to_string(), crate::theme::font::ui(12.5), tc);
-    ui.painter().galley(pos2(bx.right() + 8.0, r.center().y - tg.size().y / 2.0), tg, tc);
-    if resp.clicked() {
-        *state = if *state == Tri::On { Tri::Off } else { Tri::On };
+    show_focus(ui, bx, resp);
+}
+
+/// The focus ring around `rect` while `resp` has the keyboard; scrolls it into view when
+/// Tab gets there.
+pub fn show_focus(ui: &Ui, rect: Rect, resp: &Response) {
+    if resp.has_focus() {
+        crate::ui::widgets::focus_ring(ui, rect);
     }
+    if resp.gained_focus() {
+        resp.scroll_to_me(None);
+    }
+}
+
+/// Names a checkbox for assistive technology, mixed state included.
+fn check_info(resp: &Response, state: Tri, label: &str) {
+    use egui::accesskit::{Role, Toggled};
+    crate::ui::a11y::toggle(resp, label, state == Tri::On);
+    crate::ui::a11y::with(&resp.ctx, resp.id, |n| {
+        n.set_role(Role::CheckBox);
+        n.set_toggled(match state {
+            Tri::On => Toggled::True,
+            Tri::Off => Toggled::False,
+            Tri::Mixed => Toggled::Mixed,
+        });
+    });
+}
+
+/// What a click does: mixed / off turn on, on turns off.
+fn flip(state: &mut Tri) {
+    *state = if *state == Tri::On { Tri::Off } else { Tri::On };
+}
+
+/// Checkbox with a third "mixed" state (dash). A click turns mixed/off on, on off.
+pub fn tri_check(ui: &mut Ui, state: &mut Tri, label: &str, enabled: bool) -> Response {
+    let p = palette(ui.ctx());
+    let tc = if enabled { p.text_primary } else { p.text_tertiary };
+    let g = ui.painter().layout_no_wrap(label.to_string(), crate::theme::font::ui(12.5), tc);
+    let (r, resp) = ui.allocate_exact_size(
+        vec2(BOX + 8.0 + g.size().x, crate::theme::font::height(22.0, 12.5)),
+        if enabled { Sense::click() } else { Sense::hover() },
+    );
+    if resp.clicked() {
+        flip(state);
+    }
+    paint_box(ui, pos2(r.left() + BOX / 2.0, r.center().y), *state, &resp, enabled);
+    ui.painter().galley(pos2(r.left() + BOX + 8.0, r.center().y - g.size().y / 2.0), g, tc);
+    check_info(&resp, *state, label);
     resp
+}
+
+/// A checkbox centred in a table cell; the whole cell takes the click. `name` is what
+/// assistive technology reads.
+pub fn check_cell(ui: &mut Ui, size: egui::Vec2, state: &mut Tri, name: &str) -> Response {
+    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+    if resp.clicked() {
+        flip(state);
+    }
+    hover_fill(ui, r, &resp);
+    paint_box(ui, r.center(), *state, &resp, true);
+    check_info(&resp, *state, name);
+    resp
+}
+
+/// The tint of a hovered row or cell.
+pub fn hover_fill(ui: &Ui, rect: Rect, resp: &Response) {
+    if resp.hovered() {
+        let ink = palette(ui.ctx()).ink();
+        ui.painter().rect_filled(rect, crate::theme::tokens::radius::same(radius::ROW), ink.gamma_multiply(0.05));
+    }
+}
+
+/// A full-width flag row: checkbox and label, "changed" while it differs from `orig`, the
+/// hint at the right edge (cut when there is no room; the tooltip has all of it). The whole
+/// row takes the click.
+pub fn flag_row(ui: &mut Ui, state: &mut Tri, orig: Tri, label: &str, hint: &str) {
+    let p = palette(ui.ctx());
+    let size = vec2(ui.available_width(), crate::theme::font::height(22.0, 12.5));
+    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+    if resp.clicked() {
+        flip(state);
+    }
+    hover_fill(ui, r.expand2(vec2(6.0, 2.0)), &resp);
+    paint_box(ui, pos2(r.left() + BOX / 2.0, r.center().y), *state, &resp, true);
+    let mut x = r.left() + BOX + 8.0;
+    let mut text = |s: &str, size: f32, color: Color32| {
+        let g = ui.painter().layout_no_wrap(s.to_string(), crate::theme::font::ui(size), color);
+        let w = g.size().x;
+        ui.painter().galley(pos2(x, r.center().y - g.size().y / 2.0), g, color);
+        x += w + 8.0;
+    };
+    text(label, 12.5, p.text_primary);
+    if *state != orig {
+        text(tr!("dialogs-props-changed"), 10.5, p.accent);
+    }
+    let room = r.right() - x - 8.0;
+    if room > 40.0 {
+        let font = crate::theme::font::ui(11.0);
+        let g = crate::ui::widgets::trunc_galley(ui.painter(), hint, font, p.text_tertiary, room);
+        ui.painter().galley(pos2(r.right() - g.size().x, r.center().y - g.size().y / 2.0), g, p.text_tertiary);
+    }
+    check_info(&resp, *state, label);
+    resp.on_hover_text(hint);
+}
+
+/// A group of related rows on its own quiet surface.
+pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let p = palette(ui.ctx());
+    let r = egui::Frame::new()
+        .fill(p.bg_surface2.gamma_multiply(0.5))
+        .stroke(Stroke::new(1.0, p.border_subtle))
+        .corner_radius(crate::theme::tokens::radius::same(radius::ROW))
+        .inner_margin(egui::Margin { left: 14, right: 14, top: 6, bottom: 10 })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner;
+    ui.add_space(4.0);
+    r
 }
 
 /// Two-state checkbox in the same style as [`tri_check`].

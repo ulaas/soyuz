@@ -113,6 +113,13 @@ impl AttrEdit {
             r.2 = r.1;
         }
     }
+
+    /// Back to the flags the items have.
+    pub fn revert(&mut self) {
+        for r in &mut self.rows {
+            r.1 = r.2;
+        }
+    }
 }
 
 /// Mode bits in grid order: setuid, setgid, sticky, then r/w/x for owner, group, other.
@@ -203,6 +210,25 @@ impl ModeEdit {
             self.bits[i] = if m & b != 0 { Tri::On } else { Tri::Off };
         }
         true
+    }
+
+    /// The octal field holds text that is not a mode (empty is fine: nothing typed).
+    pub fn octal_bad(&self) -> bool {
+        !self.octal.trim().is_empty() && parse_octal(&self.octal).is_none()
+    }
+
+    /// Switch `bits` (indices into [`MODE_BITS`]) on together, or off when all are on.
+    pub fn toggle_all(&mut self, bits: [usize; 3]) {
+        let to = if bits.iter().all(|&i| self.bits[i] == Tri::On) { Tri::Off } else { Tri::On };
+        for i in bits {
+            self.bits[i] = to;
+        }
+    }
+
+    /// Back to the modes the items have.
+    pub fn revert(&mut self) {
+        self.bits = self.orig;
+        self.sync_octal();
     }
 
     pub fn changed(&self) -> bool {
@@ -345,6 +371,15 @@ mod tests {
         assert!(!me.set_octal("9"));
         assert_eq!(me.uniform(), Some(0o600));
         assert!(ModeEdit::new(&[entry("/w", None, Attributes::empty())]).is_none());
+        // A whole column (execute), then back.
+        me.toggle_all([5, 8, 11]);
+        assert_eq!(me.uniform(), Some(0o711));
+        me.toggle_all([5, 8, 11]);
+        assert_eq!(me.uniform(), Some(0o600));
+        me.octal = "9".into();
+        assert!(me.octal_bad());
+        me.revert();
+        assert!(!me.octal_bad() && !me.changed());
     }
 
     #[test]

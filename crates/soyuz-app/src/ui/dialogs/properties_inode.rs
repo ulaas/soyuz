@@ -16,7 +16,7 @@ use soyuz_core::{FsError, FsErrorKind};
 use soyuz_fs::attrs::InodeFlags;
 
 use super::properties::Bg;
-use super::properties_widgets::{Tri, caption, tri_check};
+use super::properties_widgets::{Tri, caption, flag_row};
 use crate::theme::palette;
 
 /// The editable flags with their labels and hints, in display order.
@@ -145,20 +145,7 @@ impl InodeEdit {
         }
         let labels = flags();
         for (row, (_, label, hint)) in self.rows.iter_mut().zip(labels.iter()) {
-            ui.horizontal(|ui| {
-                let mut t = row.1;
-                if tri_check(ui, &mut t, label, true).on_hover_text(*hint).clicked() {
-                    row.1 = t;
-                }
-                if row.1 != row.2 {
-                    ui.label(
-                        RichText::new(tr!("dialogs-props-changed")).font(crate::theme::font::ui(10.5)).color(p.accent),
-                    );
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(*hint).font(crate::theme::font::ui(11.0)).color(p.text_tertiary));
-                });
-            });
+            flag_row(ui, &mut row.1, row.2, label, hint);
         }
         if self.changes().is_some_and(|(s, c)| (s | c).intersects(InodeFlags::IMMUTABLE | InodeFlags::APPEND)) {
             ui.label(

@@ -1774,6 +1774,10 @@ you install system-wide yourself.
   (`<mount>/.zfs/snapshot`) and Timeshift snapshots. Snapper's `.snapshots` folder is usually
   readable only by root; Soyuz then tells you how many snapshots it could not read. Let your
   account read them with `sudo snapper -c root set-config ALLOW_USERS=<you> SYNC_ACL=yes`.
+- **Permissions** — in *Set attributes…* and Properties → *Attributes*, a click on *Read*,
+  *Write* or *Execute* switches the whole column, and one on *Owner*, *Group* or *Others* the
+  whole row; the octal field and the 600 / 644 / 700 / 755 buttons set all of them. A dash
+  means the selected items differ: they keep their own value until you change it.
 - **Inode flags and ACLs** — Properties → *Attributes* shows and edits the inode flags
   (append-only, no dump, no access time, no copy-on-write, compress, immutable — what `chattr`
   sets); immutable and append-only need root. The *Security* tab shows the POSIX ACL entries

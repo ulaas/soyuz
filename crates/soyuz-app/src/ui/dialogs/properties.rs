@@ -670,7 +670,7 @@ impl Dialog for PropertiesDialog {
         tab_strip(ui, &labels, &mut self.tab);
         let tab = self.tabs[self.tab];
         // Fixed body height so switching tabs doesn't make the modal jump.
-        let body_h = 380.0;
+        let body_h = 400.0;
         let (body, _) = ui.allocate_exact_size(vec2(ui.available_width(), body_h), Sense::hover());
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body).layout(Layout::top_down(Align::Min)));
         child.set_clip_rect(body.expand(4.0));
